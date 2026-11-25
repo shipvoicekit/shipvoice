@@ -13,7 +13,7 @@ def test_graphiti_fails_fast_without_api_key(monkeypatch):
     s = SimpleNamespace(key="", url="")
     s.url = "bolt://localhost"
     s.key = ""
-    with pytest.raises(ValueError, match="has no key. Set it in the console, Memory"):
+    with pytest.raises(ValueError, match=r"has no key\. Set it in the console, Memory"):
         gm.GraphitiMemory(s)
 
 
