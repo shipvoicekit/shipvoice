@@ -1,19 +1,19 @@
 """Graphiti: the memory plugin behind the LongTermMemory contract (moved from the core suite, phase 58)."""
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
-from settings import Settings
 
 
 def test_graphiti_fails_fast_without_api_key(monkeypatch):
     # A provider selected with a blank key fails at construction.
     import shipvoice_plugins.graphiti as gm
 
-    s = Settings()
-    monkeypatch.setattr(s, "graphiti_url", "bolt://localhost")
-    monkeypatch.setattr(s, "graphiti_api_key", "")
-    with pytest.raises(ValueError, match="GRAPHITI_API_KEY"):
+    s = SimpleNamespace(key="", url="")
+    s.url = "bolt://localhost"
+    s.key = ""
+    with pytest.raises(ValueError, match="has no key. Set it in the console, Memory"):
         gm.GraphitiMemory(s)
 
 
@@ -32,9 +32,9 @@ def test_graphiti_adapter_maps_search(monkeypatch):
             return [FakeEdge()]
 
     monkeypatch.setattr(gm.GraphitiMemory, "_make_client", lambda self: FakeGraphiti())
-    s = Settings()
-    monkeypatch.setattr(s, "graphiti_url", "bolt://localhost")
-    monkeypatch.setattr(s, "graphiti_api_key", "key")
+    s = SimpleNamespace(key="", url="")
+    s.url = "bolt://localhost"
+    s.key = "key"
     mem = gm.GraphitiMemory(s)
 
     hits = asyncio.run(mem.search("user-3", "history"))

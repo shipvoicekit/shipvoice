@@ -11,18 +11,13 @@ class GraphitiMemory(LongTermMemory):
     """Keeps and recalls memories in a Graphiti knowledge graph."""
 
     def __init__(self, settings: Any) -> None:
-        if not settings.graphiti_url:
+        if not settings.url:
             raise ValueError(
-                "Graphiti memory selected but SHIPVOICE_GRAPHITI_URL is empty. "
-                "Cause: SHIPVOICE_MEMORY_PROVIDER=graphiti with no endpoint. "
-                "Fix: set SHIPVOICE_GRAPHITI_URL or blank the provider for Null."
+                "This client's Graphiti memory has no address. Set it in the console, Memory."
             )
-        if not reveal(settings.graphiti_api_key):
+        if not reveal(settings.key):
             raise ValueError(
-                "Graphiti memory selected but SHIPVOICE_GRAPHITI_API_KEY is "
-                "empty. Cause: an authenticated endpoint needs a key; without "
-                "one the SDK fails opaquely on the first call. "
-                "Fix: set SHIPVOICE_GRAPHITI_API_KEY or blank the provider for Null."
+                "This client's Graphiti memory has no key. Set it in the console, Memory."
             )
         self._settings = settings
         self._client_obj = None
@@ -30,9 +25,7 @@ class GraphitiMemory(LongTermMemory):
     def _make_client(self):  # pragma: no cover - exercised via a stub in tests
         from graphiti_core import Graphiti
 
-        return Graphiti(
-            self._settings.graphiti_url, api_key=reveal(self._settings.graphiti_api_key)
-        )
+        return Graphiti(self._settings.url, api_key=reveal(self._settings.key))
 
     @property
     def _client(self):
@@ -66,5 +59,5 @@ plugin = Feature(
     "memory",
     "graphiti",
     GraphitiMemory,
-    credentials=("SHIPVOICE_GRAPHITI_URL", "SHIPVOICE_GRAPHITI_API_KEY"),
+    credentials=(),
 )

@@ -1,8 +1,7 @@
 """Mem0: the memory plugin behind the LongTermMemory contract (moved from the core suite, phase 58)."""
 
 import asyncio
-
-from settings import Settings
+from types import SimpleNamespace
 
 
 def _fake_mem0_client(seen):
@@ -35,8 +34,8 @@ def test_mem0_adapter_maps_add_and_search(monkeypatch):
     monkeypatch.setattr(
         mm.Mem0Memory, "_make_client", lambda self: _fake_mem0_client(seen)
     )
-    s = Settings()
-    monkeypatch.setattr(s, "mem0_api_key", "key")
+    s = SimpleNamespace(key="", url="")
+    s.key = "key"
     mem = mm.Mem0Memory(s)
 
     new_id = asyncio.run(mem.add("user-9", "likes tea"))

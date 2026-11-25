@@ -13,23 +13,19 @@ class ZepMemory(LongTermMemory):
     """Keeps and recalls memories in Zep."""
 
     def __init__(self, settings: Any) -> None:
-        if not reveal(settings.zep_api_key):
+        if not reveal(settings.key):
             raise ValueError(
-                "Zep memory selected but SHIPVOICE_ZEP_API_KEY is empty. "
-                "Cause: SHIPVOICE_MEMORY_PROVIDER=zep with no key. "
-                "Fix: set SHIPVOICE_ZEP_API_KEY or blank the provider for Null."
+                "This client's Zep memory has no key. Set it in the console, Memory."
             )
         self._settings = settings
         # A blank URL falls back to the hosted default.
-        self._base_url = settings.zep_url or _DEFAULT_ZEP_URL
+        self._base_url = settings.url or _DEFAULT_ZEP_URL
         self._client_obj = None
 
     def _make_client(self):  # pragma: no cover - exercised via a stub in tests
         from zep_cloud.client import AsyncZep
 
-        return AsyncZep(
-            api_key=reveal(self._settings.zep_api_key), base_url=self._base_url
-        )
+        return AsyncZep(api_key=reveal(self._settings.key), base_url=self._base_url)
 
     @property
     def _client(self):
@@ -67,4 +63,4 @@ class ZepMemory(LongTermMemory):
         )
 
 
-plugin = Feature("memory", "zep", ZepMemory, credentials=("SHIPVOICE_ZEP_API_KEY",))
+plugin = Feature("memory", "zep", ZepMemory, credentials=())
