@@ -1,0 +1,90 @@
+"""Noise cancellation on LiveKit Cloud (moved from the core suite, phase 58)."""
+
+import asyncio
+import sys
+import types
+
+import pytest
+from settings import Settings
+from shipvoice_plugins.noise import ManagedEnhancer
+
+
+async def _drain(stream):
+    return [f async for f in stream]
+
+
+async def _frames(items):
+    for item in items:
+        yield item
+
+def _install_fake_krisp(monkeypatch):
+    # Stands in for livekit.plugins.noise_cancellation, which is not installed.
+    fake = types.ModuleType("livekit.plugins.noise_cancellation")
+    seen = {}
+
+    class _BVC:
+        def __init__(self):
+            seen["ctor"] = "BVC"
+
+    class _NC:
+        def __init__(self):
+            seen["ctor"] = "NC"
+
+    fake.BVC = _BVC
+    fake.NC = _NC
+    monkeypatch.setitem(sys.modules, "livekit.plugins.noise_cancellation", fake)
+    return seen
+
+
+def test_managed_krisp_isolation_returns_bvc_object(monkeypatch):
+    seen = _install_fake_krisp(monkeypatch)
+    enh = ManagedEnhancer(
+        Settings(
+            enhancer="managed", enhancer_model="krisp", enhancer_profile="isolation"
+        )
+    )
+    assert enh.mode == "managed"
+    obj = enh.noise_cancellation()
+    assert obj is not None
+    assert seen["ctor"] == "BVC"  # voice isolation -> Krisp BVC
+
+
+def test_managed_krisp_background_returns_nc_object(monkeypatch):
+    seen = _install_fake_krisp(monkeypatch)
+    enh = ManagedEnhancer(
+        Settings(
+            enhancer="managed", enhancer_model="krisp", enhancer_profile="background"
+        )
+    )
+    enh.noise_cancellation()
+    assert seen["ctor"] == "NC"  # background suppression -> Krisp NC
+
+
+def test_managed_enhance_is_passthrough(monkeypatch):
+    _install_fake_krisp(monkeypatch)
+    enh = ManagedEnhancer(Settings(enhancer="managed", enhancer_model="krisp"))
+    out = asyncio.run(_drain(enh.enhance(_frames(["x", "y"]), model_settings=None)))
+    assert out == ["x", "y"]
+
+
+def test_managed_missing_plugin_raises_problem_cause_fix(monkeypatch):
+    # LiveKit's plugin is missing: importing it raises ImportError.
+    import importlib
+
+    real_import = importlib.import_module
+
+    def _no_krisp(name, *a, **k):
+        if name == "livekit.plugins.noise_cancellation":
+            raise ImportError("No module named 'livekit.plugins.noise_cancellation'")
+        return real_import(name, *a, **k)
+
+    monkeypatch.setattr(importlib, "import_module", _no_krisp)
+    enh = ManagedEnhancer(Settings(enhancer="managed", enhancer_model="krisp"))
+    with pytest.raises(RuntimeError) as exc:
+        enh.noise_cancellation()
+    msg = str(exc.value)
+    assert "Problem" in msg and "Cause" in msg and "Fix" in msg
+    # The fix names the one command that installs this package.
+    assert "shipvoice plugins add noise" in msg
+
+
