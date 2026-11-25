@@ -7,9 +7,8 @@ import json
 
 from core.features.knowledge.contract import Document, RetrievedChunk
 from core.secrets import reveal
-from settings import Settings
-
 from plugins.feature import Feature
+from settings import Settings
 
 _TABLE = "rag_chunks"
 

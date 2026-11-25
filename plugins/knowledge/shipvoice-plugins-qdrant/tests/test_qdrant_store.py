@@ -7,8 +7,8 @@ from typing import ClassVar
 
 import shipvoice_plugins.qdrant as qs
 from core.features.knowledge.contract import Document
-from shipvoice_plugins.qdrant import QdrantStore
 from settings import Settings
+from shipvoice_plugins.qdrant import QdrantStore
 
 
 def _settings():

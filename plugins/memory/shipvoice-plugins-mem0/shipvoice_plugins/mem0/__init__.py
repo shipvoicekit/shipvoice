@@ -4,7 +4,6 @@ from typing import Any
 
 from core.features.memory.contract import LongTermMemory, MemoryRecord
 from core.secrets import reveal
-
 from plugins.feature import Feature
 
 

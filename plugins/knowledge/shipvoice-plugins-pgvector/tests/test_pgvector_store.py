@@ -5,8 +5,8 @@ import asyncio
 
 import shipvoice_plugins.pgvector as ps
 from core.features.knowledge.contract import Document
-from shipvoice_plugins.pgvector import PgvectorStore
 from settings import Settings
+from shipvoice_plugins.pgvector import PgvectorStore
 
 
 def _settings():

@@ -3,8 +3,8 @@
 import asyncio
 
 import pytest
-from core.features.memory.contract import LongTermMemory, MemoryRecord
 from settings import Settings
+
 
 def test_graphiti_fails_fast_without_api_key(monkeypatch):
     # A provider selected with a blank key fails at construction.
@@ -40,5 +40,3 @@ def test_graphiti_adapter_maps_search(monkeypatch):
     hits = asyncio.run(mem.search("user-3", "history"))
     assert hits and hits[0].id == "g-1"
     assert hits[0].text == "caller is a returning customer"
-
-

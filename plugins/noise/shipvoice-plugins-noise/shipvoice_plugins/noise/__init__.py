@@ -8,9 +8,8 @@ from __future__ import annotations
 from collections.abc import AsyncIterable
 from typing import Any, Literal
 
-from settings import Settings
-
 from plugins.feature import Feature
+from settings import Settings
 
 
 class ManagedEnhancer:
@@ -25,7 +24,10 @@ class ManagedEnhancer:
         model = self._settings.enhancer_model
         profile = self._settings.enhancer_profile
         if model == "krisp":
-            nc = self._import("livekit.plugins.noise_cancellation", "livekit-plugins-noise-cancellation")
+            nc = self._import(
+                "livekit.plugins.noise_cancellation",
+                "livekit-plugins-noise-cancellation",
+            )
             # Voice isolation for a single caller, or background suppression.
             return nc.BVC() if profile == "isolation" else nc.NC()
         # ai-coustics

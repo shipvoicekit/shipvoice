@@ -4,9 +4,8 @@ import uuid
 
 from core.features.knowledge.contract import Document, RetrievedChunk
 from core.secrets import reveal
-from settings import Settings
-
 from plugins.feature import Feature
+from settings import Settings
 
 
 def _client_factory(settings: Settings):

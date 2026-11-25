@@ -2,9 +2,8 @@
 
 import asyncio
 
-import pytest
-from core.features.memory.contract import LongTermMemory, MemoryRecord
 from settings import Settings
+
 
 def test_zep_blank_url_falls_back_to_hosted_default(monkeypatch):
     # A blank URL falls back to the hosted default. Only the key is required.
@@ -54,5 +53,3 @@ def test_zep_adapter_maps_add_and_search(monkeypatch):
     assert hits and hits[0].id == "zep-1"
     assert hits[0].text == "prefers email"
     assert hits[0].score == 0.7
-
-

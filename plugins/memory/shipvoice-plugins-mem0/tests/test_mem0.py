@@ -2,9 +2,8 @@
 
 import asyncio
 
-import pytest
-from core.features.memory.contract import LongTermMemory, MemoryRecord
 from settings import Settings
+
 
 def _fake_mem0_client(seen):
     class FakeMem0:
@@ -49,5 +48,3 @@ def test_mem0_adapter_maps_add_and_search(monkeypatch):
     assert hits[0].text == "likes tea"
     assert hits[0].score == 0.9
     assert seen["search"]["user_id"] == "user-9"
-
-

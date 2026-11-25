@@ -17,6 +17,7 @@ async def _frames(items):
     for item in items:
         yield item
 
+
 def _install_fake_krisp(monkeypatch):
     # Stands in for livekit.plugins.noise_cancellation, which is not installed.
     fake = types.ModuleType("livekit.plugins.noise_cancellation")
@@ -86,5 +87,3 @@ def test_managed_missing_plugin_raises_problem_cause_fix(monkeypatch):
     assert "Problem" in msg and "Cause" in msg and "Fix" in msg
     # The fix names the one command that installs this package.
     assert "shipvoice plugins add noise" in msg
-
-
