@@ -11,11 +11,9 @@ class Mem0Memory(LongTermMemory):
     """Keeps and recalls memories in Mem0."""
 
     def __init__(self, settings: Any) -> None:
-        if not reveal(settings.mem0_api_key):
+        if not reveal(settings.key):
             raise ValueError(
-                "Mem0 memory selected but SHIPVOICE_MEM0_API_KEY is empty. "
-                "Cause: SHIPVOICE_MEMORY_PROVIDER=mem0 with no key. "
-                "Fix: set SHIPVOICE_MEM0_API_KEY or blank the provider for Null."
+                "This client's Mem0 memory has no key. Set it in the console, Memory."
             )
         self._settings = settings
         self._client_obj = None
@@ -23,7 +21,7 @@ class Mem0Memory(LongTermMemory):
     def _make_client(self):  # pragma: no cover - exercised via a stub in tests
         from mem0 import AsyncMemoryClient
 
-        return AsyncMemoryClient(api_key=reveal(self._settings.mem0_api_key))
+        return AsyncMemoryClient(api_key=reveal(self._settings.key))
 
     @property
     def _client(self):
@@ -69,4 +67,4 @@ def _results(res: Any) -> list[dict]:
     return res.get("results", []) if isinstance(res, dict) else list(res)
 
 
-plugin = Feature("memory", "mem0", Mem0Memory, credentials=("SHIPVOICE_MEM0_API_KEY",))
+plugin = Feature("memory", "mem0", Mem0Memory, credentials=())

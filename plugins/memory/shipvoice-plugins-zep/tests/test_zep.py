@@ -1,17 +1,16 @@
 """Zep: the memory plugin behind the LongTermMemory contract (moved from the core suite, phase 58)."""
 
 import asyncio
-
-from settings import Settings
+from types import SimpleNamespace
 
 
 def test_zep_blank_url_falls_back_to_hosted_default(monkeypatch):
     # A blank URL falls back to the hosted default. Only the key is required.
     import shipvoice_plugins.zep as zm
 
-    s = Settings()
-    monkeypatch.setattr(s, "zep_api_key", "key")
-    monkeypatch.setattr(s, "zep_url", "")
+    s = SimpleNamespace(key="", url="")
+    s.key = "key"
+    s.url = ""
     mem = zm.ZepMemory(s)
     assert mem._base_url == "https://api.getzep.com"
 
@@ -41,8 +40,8 @@ def test_zep_adapter_maps_add_and_search(monkeypatch):
             self.memory = FakeMemory()
 
     monkeypatch.setattr(zm.ZepMemory, "_make_client", lambda self: FakeZep())
-    s = Settings()
-    monkeypatch.setattr(s, "zep_api_key", "key")
+    s = SimpleNamespace(key="", url="")
+    s.key = "key"
     mem = zm.ZepMemory(s)
 
     new_id = asyncio.run(mem.add("user-7", "prefers email"))
