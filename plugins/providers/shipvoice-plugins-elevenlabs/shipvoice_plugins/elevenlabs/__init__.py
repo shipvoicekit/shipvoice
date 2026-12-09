@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from plugins.providers.direct import DirectProvider
+from shipvoice_plugins.elevenlabs.voices import list_voices
 
 # ElevenLabs' own defaults, for the half of VoiceSettings an agent leaves unset.
 _STABILITY = 0.5
@@ -39,4 +40,5 @@ plugin = ElevenLabsProvider(
     stages=("tts",),
     credentials=("ELEVEN_API_KEY",),
     speech=(("voice", "voice_id"), ("language", "language")),
+    voices=list_voices,
 )

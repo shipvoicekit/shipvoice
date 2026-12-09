@@ -1,6 +1,7 @@
 """The cartesia provider, called directly through livekit-plugins-cartesia."""
 
 from plugins.providers.direct import DirectProvider
+from shipvoice_plugins.cartesia.voices import list_voices
 
 plugin = DirectProvider(
     id="cartesia",
@@ -14,4 +15,5 @@ plugin = DirectProvider(
         ("speed", "speed"),
         ("volume", "volume"),
     ),
+    voices=list_voices,
 )

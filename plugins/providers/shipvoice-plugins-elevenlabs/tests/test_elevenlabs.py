@@ -16,3 +16,44 @@ def test_it_registers_as_provider_():
 def test_it_loads_livekits_own_plugin():
     plugin = PluginRegistry(discover()).load(("provider", "elevenlabs"))
     plugin.load()
+
+
+def test_it_reads_elevenlabs_voice_list_with_its_labels():
+    """The natural-voice spec: a voice is picked by name from ElevenLabs' own list."""
+    import asyncio
+
+    import httpx
+    from core.boot.plugin_registry import PluginRegistry, discover
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        assert request.headers["xi-api-key"] == "el-test"
+        return httpx.Response(
+            200,
+            json={
+                "voices": [
+                    {
+                        "voice_id": "21m00",
+                        "name": "Rachel",
+                        "labels": {
+                            "language": "en",
+                            "accent": "american",
+                            "gender": "female",
+                        },
+                    }
+                ],
+                "has_more": False,
+            },
+        )
+
+    plugin = PluginRegistry(discover()).load(("provider", "elevenlabs"))
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
+            return await plugin.voices(http, "el-test")
+
+    (voice,) = asyncio.run(go())
+    assert (voice["id"], voice["name"], voice["accent"]) == (
+        "21m00",
+        "Rachel",
+        "american",
+    )
