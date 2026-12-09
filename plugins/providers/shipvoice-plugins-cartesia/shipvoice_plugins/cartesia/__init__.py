@@ -8,4 +8,10 @@ plugin = DirectProvider(
     module="cartesia",
     stages=("tts", "stt"),
     credentials=("CARTESIA_API_KEY",),
+    speech=(
+        ("voice", "voice"),
+        ("language", "language"),
+        ("speed", "speed"),
+        ("volume", "volume"),
+    ),
 )

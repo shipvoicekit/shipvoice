@@ -8,4 +8,5 @@ plugin = DirectProvider(
     module="deepgram",
     stages=("stt", "tts"),
     credentials=("DEEPGRAM_API_KEY",),
+    speech=(("speed", "speed"),),
 )

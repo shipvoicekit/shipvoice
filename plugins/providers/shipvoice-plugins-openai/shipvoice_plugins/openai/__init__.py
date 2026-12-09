@@ -8,4 +8,5 @@ plugin = DirectProvider(
     module="openai",
     stages=("llm", "stt", "tts", "realtime"),
     credentials=("OPENAI_API_KEY",),
+    speech=(("voice", "voice"), ("speed", "speed")),
 )

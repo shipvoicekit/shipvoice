@@ -6,6 +6,7 @@ plugin = DirectProvider(
     id="inworld",
     package="livekit-plugins-inworld",
     module="inworld",
-    stages=("tts",),
+    stages=("stt", "tts"),
     credentials=("INWORLD_API_KEY",),
+    speech=(("voice", "voice"), ("language", "language"), ("speed", "speaking_rate")),
 )
