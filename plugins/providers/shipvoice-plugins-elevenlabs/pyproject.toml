@@ -5,7 +5,7 @@ description = "ElevenLabs voices, through livekit-plugins-elevenlabs, for ShipVo
 requires-python = ">=3.11"
 dependencies = [
     "shipvoice-agent==1.0.0",
-    "livekit-plugins-elevenlabs==1.8.13",
+    "livekit-plugins-elevenlabs==1.9.1",
 ]
 
 [project.entry-points."shipvoice.plugins"]

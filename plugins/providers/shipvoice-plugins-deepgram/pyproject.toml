@@ -5,7 +5,7 @@ description = "Deepgram speech to text, through livekit-plugins-deepgram, for Sh
 requires-python = ">=3.11"
 dependencies = [
     "shipvoice-agent==1.0.0",
-    "livekit-plugins-deepgram==1.8.13",
+    "livekit-plugins-deepgram==1.9.1",
 ]
 
 [project.entry-points."shipvoice.plugins"]

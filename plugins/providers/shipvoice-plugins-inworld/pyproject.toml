@@ -5,7 +5,7 @@ description = "Inworld voices, through livekit-plugins-inworld, for ShipVoice Pr
 requires-python = ">=3.11"
 dependencies = [
     "shipvoice-agent==1.0.0",
-    "livekit-plugins-inworld==1.8.13",
+    "livekit-plugins-inworld==1.9.1",
 ]
 
 [project.entry-points."shipvoice.plugins"]

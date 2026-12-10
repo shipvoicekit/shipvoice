@@ -5,7 +5,7 @@ description = "Soniox speech to text and voices, through livekit-plugins-soniox,
 requires-python = ">=3.11"
 dependencies = [
     "shipvoice-agent==1.0.0",
-    "livekit-plugins-soniox==1.8.13",
+    "livekit-plugins-soniox==1.9.1",
 ]
 
 [project.entry-points."shipvoice.plugins"]
