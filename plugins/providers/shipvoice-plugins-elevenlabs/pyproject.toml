@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-elevenlabs"
-version = "0.12.0"
+version = "0.12.1"
 description = "ElevenLabs voices, through livekit-plugins-elevenlabs, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.12.0",
+    "shipvoice-agent==0.12.1",
     "livekit-plugins-elevenlabs==1.9.1",
 ]
 
