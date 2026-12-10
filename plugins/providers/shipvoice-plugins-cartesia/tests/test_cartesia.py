@@ -7,7 +7,7 @@ from core.contracts import PROTOCOLS
 def test_it_registers_as_provider_():
     (listing,) = [item for item in discover() if item.name == "provider.cartesia"]
     assert listing.package == "shipvoice-plugins-cartesia"
-    assert listing.version == "1.0.0"
+    assert listing.version == "0.12.0"
     plugin = PluginRegistry(discover()).load(listing.key)
     assert isinstance(plugin, PROTOCOLS["provider"])
     assert plugin.id == "cartesia"
