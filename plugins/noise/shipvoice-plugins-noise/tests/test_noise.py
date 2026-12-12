@@ -3,6 +3,7 @@
 import asyncio
 import sys
 import types
+from types import SimpleNamespace
 
 import pytest
 from settings import Settings
@@ -87,3 +88,32 @@ def test_managed_missing_plugin_raises_problem_cause_fix(monkeypatch):
     assert "Problem" in msg and "Cause" in msg and "Fix" in msg
     # The fix names the one command that installs this package.
     assert "shipvoice plugins add noise" in msg
+
+
+# Phase 106: the noise an agent picked on its Advanced tab.
+def _fake_krisp(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = types.ModuleType("livekit.plugins.noise_cancellation")
+    for name in ("NC", "BVC", "BVCTelephony"):
+        setattr(fake, name, type(name, (), {}))
+    monkeypatch.setitem(sys.modules, "livekit.plugins.noise_cancellation", fake)
+
+
+def test_a_phone_caller_gets_the_telephony_noise_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Check 3: Krisp voice isolation picked on the Advanced tab is the
+    telephony model for a SIP caller and the plain one in the browser."""
+    from livekit import rtc
+
+    _fake_krisp(monkeypatch)
+    select = ManagedEnhancer(Settings()).for_agent("krisp-viva")
+    assert select is not None
+    sip = SimpleNamespace(
+        participant=SimpleNamespace(kind=rtc.ParticipantKind.PARTICIPANT_KIND_SIP)
+    )
+    web = SimpleNamespace(
+        participant=SimpleNamespace(kind=rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD)
+    )
+    assert type(select(sip)).__name__ == "BVCTelephony"
+    assert type(select(web)).__name__ == "BVC"
+    assert ManagedEnhancer(Settings()).for_agent("off") is None
