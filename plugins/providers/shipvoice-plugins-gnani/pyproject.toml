@@ -1,0 +1,23 @@
+[project]
+name = "shipvoice-plugins-gnani"
+version = "0.17.0"
+description = "Gnani Indian-language voices, through livekit-plugins-gnani, for ShipVoice Pro"
+requires-python = ">=3.11"
+dependencies = [
+    "shipvoice-agent==0.17.0",
+    "livekit-plugins-gnani==1.9.1",
+]
+
+[project.entry-points."shipvoice.plugins"]
+"provider.gnani" = "shipvoice_plugins.gnani:plugin"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# No __init__.py in shipvoice_plugins/: every package shares the one import path.
+packages = ["shipvoice_plugins"]
+
+[tool.uv.sources]
+shipvoice-agent = { workspace = true }

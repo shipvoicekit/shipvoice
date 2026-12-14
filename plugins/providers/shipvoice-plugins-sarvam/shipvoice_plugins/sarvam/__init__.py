@@ -9,7 +9,7 @@ plugin = DirectProvider(
     id="sarvam",
     package="livekit-plugins-sarvam",
     module="sarvam",
-    stages=("stt", "tts"),
+    stages=("stt", "llm", "tts"),
     credentials=("SARVAM_API_KEY",),
     speech=(
         ("voice", "speaker"),

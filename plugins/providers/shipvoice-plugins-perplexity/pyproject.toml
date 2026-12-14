@@ -1,0 +1,23 @@
+[project]
+name = "shipvoice-plugins-perplexity"
+version = "0.17.0"
+description = "Perplexity Sonar for the agent's words, through livekit-plugins-perplexity, for ShipVoice Pro"
+requires-python = ">=3.11"
+dependencies = [
+    "shipvoice-agent==0.17.0",
+    "livekit-plugins-perplexity==1.9.1",
+]
+
+[project.entry-points."shipvoice.plugins"]
+"provider.perplexity" = "shipvoice_plugins.perplexity:plugin"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# No __init__.py in shipvoice_plugins/: every package shares the one import path.
+packages = ["shipvoice_plugins"]
+
+[tool.uv.sources]
+shipvoice-agent = { workspace = true }

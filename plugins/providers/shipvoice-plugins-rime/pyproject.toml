@@ -1,0 +1,23 @@
+[project]
+name = "shipvoice-plugins-rime"
+version = "0.17.0"
+description = "Rime voices, through livekit-plugins-rime, for ShipVoice Pro"
+requires-python = ">=3.11"
+dependencies = [
+    "shipvoice-agent==0.17.0",
+    "livekit-plugins-rime==1.9.1",
+]
+
+[project.entry-points."shipvoice.plugins"]
+"provider.rime" = "shipvoice_plugins.rime:plugin"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# No __init__.py in shipvoice_plugins/: every package shares the one import path.
+packages = ["shipvoice_plugins"]
+
+[tool.uv.sources]
+shipvoice-agent = { workspace = true }

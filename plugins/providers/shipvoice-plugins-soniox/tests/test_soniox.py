@@ -19,3 +19,11 @@ def test_it_registers_as_provider_():
 def test_it_loads_livekits_own_plugin():
     plugin = PluginRegistry(discover()).load(("provider", "soniox"))
     plugin.load()
+
+
+def test_speech_to_text_runs_the_model_the_agent_names(monkeypatch):
+    """Soniox's STT takes its model inside its options, not as a keyword."""
+    monkeypatch.setenv("SONIOX_API_KEY", "test-key")
+    plugin = PluginRegistry(discover()).load(("provider", "soniox"))
+    stt = plugin.build("stt", "stt-rt-v4")
+    assert stt.model == "stt-rt-v4"
