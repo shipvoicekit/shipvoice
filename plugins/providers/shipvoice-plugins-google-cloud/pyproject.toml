@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-google-cloud"
-version = "0.19.1"
+version = "0.20.0"
 description = "Google Cloud speech to text and voices, with a service account, through livekit-plugins-google, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.19.1",
+    "shipvoice-agent==0.20.0",
     "livekit-plugins-google==1.9.1",
 ]
 
