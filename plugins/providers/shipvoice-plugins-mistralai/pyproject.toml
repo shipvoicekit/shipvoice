@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-mistralai"
-version = "0.18.0"
+version = "0.18.1"
 description = "Mistral speech to text, words and voices, through livekit-plugins-mistralai, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.18.0",
+    "shipvoice-agent==0.18.1",
     "livekit-plugins-mistralai==1.9.1",
 ]
 
