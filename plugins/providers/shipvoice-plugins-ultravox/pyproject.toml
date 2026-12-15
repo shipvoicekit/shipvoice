@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-ultravox"
-version = "0.18.1"
+version = "0.18.2"
 description = "Ultravox speech to speech, through livekit-plugins-ultravox, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.18.1",
+    "shipvoice-agent==0.18.2",
     "livekit-plugins-ultravox==1.9.1",
 ]
 
