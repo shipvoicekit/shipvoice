@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-gnani"
-version = "0.17.0"
+version = "0.18.0"
 description = "Gnani Indian-language voices, through livekit-plugins-gnani, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.17.0",
+    "shipvoice-agent==0.18.0",
     "livekit-plugins-gnani==1.9.1",
 ]
 
