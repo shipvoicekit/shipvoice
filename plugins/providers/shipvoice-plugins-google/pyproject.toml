@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-google"
-version = "0.18.2"
+version = "0.19.0"
 description = "Gemini for the agent's words, voices and Gemini Live, with a Gemini API key, through livekit-plugins-google, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.18.2",
+    "shipvoice-agent==0.19.0",
     "livekit-plugins-google==1.9.1",
 ]
 

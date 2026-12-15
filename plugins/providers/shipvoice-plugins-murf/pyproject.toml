@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-murf"
-version = "0.18.2"
+version = "0.19.0"
 description = "Murf voices, through livekit-plugins-murf, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.18.2",
+    "shipvoice-agent==0.19.0",
     "livekit-plugins-murf==1.9.1",
 ]
 
