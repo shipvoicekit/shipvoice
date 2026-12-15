@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-cartesia"
-version = "0.18.1"
+version = "0.18.2"
 description = "Cartesia voices, through livekit-plugins-cartesia, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.18.1",
+    "shipvoice-agent==0.18.2",
     "livekit-plugins-cartesia==1.9.1",
 ]
 
