@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-simplismart"
-version = "0.24.0"
+version = "0.24.1"
 description = "Simplismart speech to text and voices, through livekit-plugins-simplismart, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.24.0",
+    "shipvoice-agent==0.24.1",
     "livekit-plugins-simplismart==1.9.1",
 ]
 
