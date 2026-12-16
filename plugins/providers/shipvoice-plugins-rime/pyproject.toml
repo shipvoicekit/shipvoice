@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-rime"
-version = "0.23.0"
+version = "0.24.0"
 description = "Rime voices, through livekit-plugins-rime, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.23.0",
+    "shipvoice-agent==0.24.0",
     "livekit-plugins-rime==1.9.1",
 ]
 
