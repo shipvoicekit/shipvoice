@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-assemblyai"
-version = "0.22.0"
+version = "0.23.0"
 description = "AssemblyAI speech to text, through livekit-plugins-assemblyai, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.22.0",
+    "shipvoice-agent==0.23.0",
     "livekit-plugins-assemblyai==1.9.1",
 ]
 

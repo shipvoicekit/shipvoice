@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-qdrant"
-version = "0.22.0"
+version = "0.23.0"
 description = "The worker's own knowledge store in Qdrant, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.22.0",
+    "shipvoice-agent==0.23.0",
     "qdrant-client==1.19.0",
     "openai==3.57.0",
 ]
