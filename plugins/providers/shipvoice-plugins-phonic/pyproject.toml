@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-phonic"
-version = "0.28.0"
+version = "0.28.1"
 description = "Phonic speech to speech, through livekit-plugins-phonic, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.28.0",
+    "shipvoice-agent==0.28.1",
     "livekit-plugins-phonic==1.9.1",
 ]
 

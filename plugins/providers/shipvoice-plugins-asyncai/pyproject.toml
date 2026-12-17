@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-asyncai"
-version = "0.28.0"
+version = "0.28.1"
 description = "AsyncAI voices, through livekit-plugins-asyncai, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.28.0",
+    "shipvoice-agent==0.28.1",
     "livekit-plugins-asyncai==1.9.1",
 ]
 
