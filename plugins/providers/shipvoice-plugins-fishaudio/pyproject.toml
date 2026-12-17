@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-fishaudio"
-version = "0.27.2"
+version = "0.27.3"
 description = "Fish Audio voices, through livekit-plugins-fishaudio, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.27.2",
+    "shipvoice-agent==0.27.3",
     "livekit-plugins-fishaudio==1.9.1",
 ]
 

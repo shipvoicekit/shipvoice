@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-baseten"
-version = "0.27.2"
+version = "0.27.3"
 description = "Models hosted on Baseten for speech to text, words and voices, through livekit-plugins-baseten, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.27.2",
+    "shipvoice-agent==0.27.3",
     "livekit-plugins-baseten==1.9.1",
 ]
 
