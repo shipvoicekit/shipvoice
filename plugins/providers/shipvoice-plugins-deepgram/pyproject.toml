@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-deepgram"
-version = "0.25.1"
+version = "0.26.0"
 description = "Deepgram speech to text, through livekit-plugins-deepgram, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.25.1",
+    "shipvoice-agent==0.26.0",
     "livekit-plugins-deepgram==1.9.1",
 ]
 
