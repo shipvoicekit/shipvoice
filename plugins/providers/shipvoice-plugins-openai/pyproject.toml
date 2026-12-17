@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-openai"
-version = "0.26.0"
+version = "0.26.1"
 description = "OpenAI for speech to text, the words, the voice and realtime, through livekit-plugins-openai, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.26.0",
+    "shipvoice-agent==0.26.1",
     "livekit-plugins-openai==1.9.1",
 ]
 

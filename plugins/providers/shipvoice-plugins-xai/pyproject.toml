@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-xai"
-version = "0.26.0"
+version = "0.26.1"
 description = "Grok for the agent's words and Grok Voice, through livekit-plugins-xai, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.26.0",
+    "shipvoice-agent==0.26.1",
     "livekit-plugins-xai==1.9.1",
 ]
 

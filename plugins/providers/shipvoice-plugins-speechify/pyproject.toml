@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-speechify"
-version = "0.26.0"
+version = "0.26.1"
 description = "Speechify voices, through livekit-plugins-speechify, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.26.0",
+    "shipvoice-agent==0.26.1",
     "livekit-plugins-speechify==1.9.1",
 ]
 
