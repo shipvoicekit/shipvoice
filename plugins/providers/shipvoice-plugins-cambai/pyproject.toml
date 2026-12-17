@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-cambai"
-version = "0.26.1"
+version = "0.27.0"
 description = "Camb.ai voices, through livekit-plugins-cambai, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.26.1",
+    "shipvoice-agent==0.27.0",
     "livekit-plugins-cambai==1.9.1",
 ]
 
