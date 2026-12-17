@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-mem0"
-version = "0.27.2"
+version = "0.27.3"
 description = "Long-term caller memory in Mem0, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.27.2",
+    "shipvoice-agent==0.27.3",
     "mem0ai==2.0.18",
 ]
 
