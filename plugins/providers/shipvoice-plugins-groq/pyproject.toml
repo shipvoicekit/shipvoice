@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-groq"
-version = "0.24.2"
+version = "0.25.0"
 description = "Groq-hosted speech to text, words and voices, through livekit-plugins-groq, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.24.2",
+    "shipvoice-agent==0.25.0",
     "livekit-plugins-groq==1.9.1",
 ]
 
