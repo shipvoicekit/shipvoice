@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-together"
-version = "0.27.3"
+version = "0.28.0"
 description = "Together AI-hosted models for the agent's words, through OpenAI's API, through livekit-plugins-openai, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.27.3",
+    "shipvoice-agent==0.28.0",
     "livekit-plugins-openai==1.9.1",
 ]
 

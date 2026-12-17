@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-resemble"
-version = "0.27.3"
+version = "0.28.0"
 description = "Resemble AI voices, through livekit-plugins-resemble, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.27.3",
+    "shipvoice-agent==0.28.0",
     "livekit-plugins-resemble==1.9.1",
 ]
 
