@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-respeecher"
-version = "0.27.1"
+version = "0.27.2"
 description = "Respeecher voices, through livekit-plugins-respeecher, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.27.1",
+    "shipvoice-agent==0.27.2",
     "livekit-plugins-respeecher==1.9.1",
 ]
 
