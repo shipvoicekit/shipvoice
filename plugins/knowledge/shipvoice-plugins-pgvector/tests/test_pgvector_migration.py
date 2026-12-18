@@ -3,7 +3,7 @@ can run more than once."""
 
 import asyncio
 
-import shipvoice_plugins.pgvector.migration as mig
+import shipvoice_plugins.knowledge.pgvector.migration as mig
 from shipvoice_sdk.testing import settings
 
 

@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-plugins-groq"
-version = "0.1.0"
+version = "0.1.1"
 description = "Groq-hosted speech to text, words and voices, through livekit-plugins-groq, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"provider.groq" = "shipvoice_plugins.groq:plugin"
+"provider.groq" = "shipvoice_plugins.providers.groq:plugin"
 
 [build-system]
 requires = ["hatchling"]

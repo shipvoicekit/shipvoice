@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-plugins-lmnt"
-version = "0.1.0"
+version = "0.1.1"
 description = "LMNT voices, through livekit-plugins-lmnt, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"provider.lmnt" = "shipvoice_plugins.lmnt:plugin"
+"provider.lmnt" = "shipvoice_plugins.providers.lmnt:plugin"
 
 [build-system]
 requires = ["hatchling"]

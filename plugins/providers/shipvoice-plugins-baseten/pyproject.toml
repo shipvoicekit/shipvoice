@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-plugins-baseten"
-version = "0.1.0"
+version = "0.1.1"
 description = "Models hosted on Baseten for speech to text, words and voices, through livekit-plugins-baseten, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"provider.baseten" = "shipvoice_plugins.baseten:plugin"
+"provider.baseten" = "shipvoice_plugins.providers.baseten:plugin"
 
 [build-system]
 requires = ["hatchling"]

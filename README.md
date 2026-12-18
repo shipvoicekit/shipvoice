@@ -9,8 +9,17 @@ shipvoice-sdk/                 the contract, a fake host for tests, 'check' and 
 plugins/providers/             speech-to-text, text-to-speech, LLM and realtime vendors
 plugins/memory/                long-term memory: mem0, zep, graphiti
 plugins/knowledge/             document search: pgvector, qdrant
-plugins/noise/                 noise cancellation on LiveKit Cloud
+plugins/enhancer/              noise cancellation on LiveKit Cloud
 ```
+
+Each plugin's code sits under its group, so an import reads the same as the folders:
+
+```python
+from shipvoice_plugins.memory import mem0
+from shipvoice_plugins.providers import deepgram
+```
+
+ShipVoice itself never imports a plugin by name: it finds `memory.mem0` by its entry point, and an agent's config picks it by id.
 
 Every plugin depends on `shipvoice-sdk` alone, on its contract line (for example >=0.1.0,<0.2), and exactly on its vendor's own library. None imports ShipVoice.
 

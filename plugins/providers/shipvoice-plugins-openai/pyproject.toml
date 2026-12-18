@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-plugins-openai"
-version = "0.1.0"
+version = "0.1.1"
 description = "OpenAI for speech to text, the words, the voice and realtime, through livekit-plugins-openai, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"provider.openai" = "shipvoice_plugins.openai:plugin"
+"provider.openai" = "shipvoice_plugins.providers.openai:plugin"
 
 [build-system]
 requires = ["hatchling"]

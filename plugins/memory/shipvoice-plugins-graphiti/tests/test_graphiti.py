@@ -8,7 +8,7 @@ import pytest
 
 def test_graphiti_fails_fast_without_api_key(monkeypatch):
     # A provider selected with a blank key fails at construction.
-    import shipvoice_plugins.graphiti as gm
+    import shipvoice_plugins.memory.graphiti as gm
 
     s = SimpleNamespace(key="", url="")
     s.url = "bolt://localhost"
@@ -18,7 +18,7 @@ def test_graphiti_fails_fast_without_api_key(monkeypatch):
 
 
 def test_graphiti_adapter_maps_search(monkeypatch):
-    import shipvoice_plugins.graphiti as gm
+    import shipvoice_plugins.memory.graphiti as gm
 
     class FakeEdge:
         uuid = "g-1"

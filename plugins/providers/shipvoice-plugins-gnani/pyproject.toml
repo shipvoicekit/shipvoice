@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-plugins-gnani"
-version = "0.1.0"
+version = "0.1.1"
 description = "Gnani Indian-language voices, through livekit-plugins-gnani, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"provider.gnani" = "shipvoice_plugins.gnani:plugin"
+"provider.gnani" = "shipvoice_plugins.providers.gnani:plugin"
 
 [build-system]
 requires = ["hatchling"]
