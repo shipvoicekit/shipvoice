@@ -55,6 +55,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       packages: ${{ steps.find.outputs.packages }}
+      integrations: ${{ steps.find.outputs.integrations }}
     steps:
       - uses: actions/checkout@v4.4.0
       - id: find
@@ -62,6 +63,8 @@ jobs:
           set -euo pipefail
           packages="$(ls -d plugins/*/shipvoice-plugins-* | sed 's|^plugins/||' | jq -R . | jq -cs .)"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
+          integrations="$(ls -d integrations/*/python | cut -d/ -f2 | jq -R . | jq -cs .)"
+          echo "integrations=$integrations" >> "$GITHUB_OUTPUT"
 
   # Each plugin with only the SDK beside it: it loads, fits its contract, passes its tests.
   plugin:
@@ -84,3 +87,30 @@ jobs:
       - name: Pytest
         working-directory: plugins/${{ matrix.package }}
         run: uv run --no-sync --with pytest==9.1.1 --with httpx==0.28.1 pytest -q tests
+
+  # Each integration's Python half with only the SDK beside it: it loads, fits
+  # the contract, type-checks strictly, passes its tests.
+  integration:
+    needs: list
+    name: integration ${{ matrix.package }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.list.outputs.integrations) }}
+    defaults:
+      run:
+        working-directory: integrations/${{ matrix.package }}/python
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: astral-sh/setup-uv@v6.8.0
+      - name: Sync the SDK and this integration
+        run: uv sync --package shipvoice-sdk --package "${{ matrix.package }}"
+      - name: shipvoice-sdk check
+        run: uv run --no-sync shipvoice-sdk check "${{ matrix.package }}"
+      - name: Mypy
+        run: uv run --no-sync --with mypy==2.3.1 mypy --strict --namespace-packages --explicit-package-bases shipvoice_integrations
+      - name: Pytest
+        run: uv run --no-sync --with pytest==9.1.1 pytest -q tests
+      - name: Nothing imports ShipVoice Pro
+        run: "! grep -rnE '^(from|import) (services|models|repository|api|wiring|core|plugins)[. ]' shipvoice_integrations tests"

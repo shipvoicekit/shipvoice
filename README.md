@@ -11,6 +11,7 @@ plugins/providers/             speech-to-text, text-to-speech, LLM and realtime 
 plugins/memory/                long-term memory: mem0, zep, graphiti
 plugins/knowledge/             document search: pgvector, qdrant
 plugins/enhancer/              noise cancellation on LiveKit Cloud
+integrations/                  vendors a client connects in the console: bigin
 ```
 
 Each plugin's code sits under its group, so an import reads the same as the folders:
