@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # Lint and type-check the whole tree; the SDK's own tests.
+  sdk:
+    name: sdk (ruff, mypy, pytest)
+    runs-on: [self-hosted, ci]
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: astral-sh/setup-uv@v6.8.0
+      - name: Sync the SDK alone
+        run: uv sync --package shipvoice-sdk
+      - name: Ruff
+        run: uv run --no-sync --with ruff==0.16.4 ruff check . && uv run --no-sync --with ruff==0.16.4 ruff format --check .
+      - name: Mypy
+        run: uv run --no-sync --with mypy==2.3.1 mypy
+      - name: Pytest
+        working-directory: shipvoice-sdk
+        run: uv run --no-sync --with pytest==9.1.1 pytest -q tests
+
+  # Every plugin folder, found on disk, so a new plugin needs no edit here.
+  list:
+    runs-on: [self-hosted, ci]
+    outputs:
+      packages: ${{ steps.find.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - id: find
+        run: |
+          set -euo pipefail
+          packages="$(ls -d plugins/*/shipvoice-plugins-* | sed 's|^plugins/||' | jq -R . | jq -cs .)"
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
+  # Each plugin with only the SDK beside it: it loads, fits its contract, passes its tests.
+  plugin:
+    needs: list
+    name: plugin ${{ matrix.package }}
+    runs-on: [self-hosted, ci]
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.list.outputs.packages) }}
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: astral-sh/setup-uv@v6.8.0
+      - name: Sync the SDK and this plugin
+        run: uv sync --package shipvoice-sdk --package "$(basename ${{ matrix.package }})"
+      - name: shipvoice-sdk check
+        run: uv run --no-sync shipvoice-sdk check "$(basename ${{ matrix.package }})"
+      - name: Pytest
+        working-directory: plugins/${{ matrix.package }}
+        run: uv run --no-sync --with pytest==9.1.1 pytest -q tests
