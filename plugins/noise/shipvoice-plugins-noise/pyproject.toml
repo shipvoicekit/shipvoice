@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-noise"
-version = "0.30.0"
+version = "0.31.0"
 description = "Noise cancellation on LiveKit Cloud, Krisp or ai-coustics, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.30.0",
+    "shipvoice-agent==0.31.0",
     "livekit-plugins-noise-cancellation==0.3.0",
     "livekit-plugins-ai-coustics==0.3.1",
 ]
