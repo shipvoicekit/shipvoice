@@ -5,7 +5,7 @@ description = "Speechify voices, through livekit-plugins-speechify, for ShipVoic
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==0.1.0",
+    "shipvoice-sdk>=0.1.0,<0.2",
     "livekit-plugins-speechify==1.9.1",
 ]
 

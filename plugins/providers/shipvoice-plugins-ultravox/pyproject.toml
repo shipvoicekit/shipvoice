@@ -5,7 +5,7 @@ description = "Ultravox speech to speech, through livekit-plugins-ultravox, for 
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==0.1.0",
+    "shipvoice-sdk>=0.1.0,<0.2",
     "livekit-plugins-ultravox==1.9.1",
 ]
 

@@ -5,7 +5,7 @@ description = "ElevenLabs voices, through livekit-plugins-elevenlabs, for ShipVo
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==0.1.0",
+    "shipvoice-sdk>=0.1.0,<0.2",
     "livekit-plugins-elevenlabs==1.9.1",
 ]
 

@@ -15,7 +15,7 @@ def test_new_writes_a_package_that_pins_this_sdk_and_compiles(tmp_path, slot):
     folder = new_package(slot, "acme", tmp_path)
     project = tomllib.loads((folder / "pyproject.toml").read_text())["project"]
     assert project["name"] == "shipvoice-plugins-acme"
-    assert f"shipvoice-sdk=={__version__}" in project["dependencies"]
+    assert f"shipvoice-sdk>={__version__},<0.2" in project["dependencies"]
     assert project["entry-points"]["shipvoice.plugins"] == {
         f"{slot}.acme": "shipvoice_plugins.acme:plugin"
     }

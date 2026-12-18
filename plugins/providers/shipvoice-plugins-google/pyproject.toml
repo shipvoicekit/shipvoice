@@ -5,7 +5,7 @@ description = "Gemini for the agent's words, voices and Gemini Live, with a Gemi
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==0.1.0",
+    "shipvoice-sdk>=0.1.0,<0.2",
     "livekit-plugins-google==1.9.1",
 ]
 

@@ -5,7 +5,7 @@ description = "Mistral speech to text, words and voices, through livekit-plugins
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==0.1.0",
+    "shipvoice-sdk>=0.1.0,<0.2",
     "livekit-plugins-mistralai==1.9.1",
 ]
 

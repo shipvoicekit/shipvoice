@@ -5,7 +5,7 @@ description = "Resemble AI voices, through livekit-plugins-resemble, for ShipVoi
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==0.1.0",
+    "shipvoice-sdk>=0.1.0,<0.2",
     "livekit-plugins-resemble==1.9.1",
 ]
 

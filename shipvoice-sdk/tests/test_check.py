@@ -53,12 +53,34 @@ def test_a_package_on_another_contract_line_is_one_problem(make_package):
         "acme-major",
         {"provider.acme": "plugin"},
         PROVIDER,
-        requires=("shipvoice-sdk==0.2.0",),
+        requires=("shipvoice-sdk>=0.2.0,<0.3",),
     )
     problems = check_package(name)
     assert len(problems) == 1
     assert "built on contract 0.2, this host runs contract 0.1" in problems[0].problem
     assert main(["check", name]) == 1
+
+
+def test_a_package_pinned_exactly_on_this_line_still_passes(make_package):
+    name = make_package(
+        "acme-exact",
+        {"provider.acme": "plugin"},
+        PROVIDER,
+        requires=("shipvoice-sdk==0.1.0",),
+    )
+    assert check_package(name) == []
+
+
+def test_a_package_with_no_upper_bound_is_one_problem(make_package):
+    name = make_package(
+        "acme-open",
+        {"provider.acme": "plugin"},
+        PROVIDER,
+        requires=("shipvoice-sdk>=0.1.0",),
+    )
+    problems = check_package(name)
+    assert len(problems) == 1
+    assert "no upper bound" in problems[0].problem
 
 
 def test_a_package_that_pins_no_sdk_is_one_problem(make_package):

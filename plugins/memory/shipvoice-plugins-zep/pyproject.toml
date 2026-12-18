@@ -5,7 +5,7 @@ description = "Long-term caller memory in Zep, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==0.1.0",
+    "shipvoice-sdk>=0.1.0,<0.2",
     "zep-cloud==3.28.0",
 ]
 
