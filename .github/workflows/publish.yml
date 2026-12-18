@@ -1,0 +1,39 @@
+name: publish
+
+# One package per tag: '<package>-v<version>', for example
+# 'shipvoice-sdk-v1.0.0' or 'shipvoice-plugins-deepgram-v1.0.0'. The tag's
+# version must match the package's pyproject. PyPI trusts this workflow
+# (trusted publishing), so no token is stored anywhere.
+on:
+  push:
+    tags: ["*-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: astral-sh/setup-uv@v6.8.0
+      - name: Find the package and check its version
+        id: pkg
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          name="${TAG%-v*}"
+          want="${TAG##*-v}"
+          if [ "$name" = "shipvoice-sdk" ]; then dir="shipvoice-sdk"; else dir="$(ls -d plugins/*/"$name")"; fi
+          have="$(grep -m1 '^version = ' "$dir/pyproject.toml" | cut -d'"' -f2)"
+          if [ "$have" != "$want" ]; then echo "$dir is $have, the tag says $want"; exit 1; fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: uv build --package "${{ steps.pkg.outputs.name }}" --out-dir dist
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@v1.12.4
