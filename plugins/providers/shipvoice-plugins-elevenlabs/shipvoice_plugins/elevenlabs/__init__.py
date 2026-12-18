@@ -6,8 +6,8 @@ Not installed by default: add the package and the plugin name to a preset.
 from dataclasses import dataclass
 from typing import Any
 
-from plugins.providers.direct import DirectProvider
 from shipvoice_plugins.elevenlabs.voices import list_voices
+from shipvoice_sdk.providers import DirectProvider
 
 # ElevenLabs' own defaults, for the half of VoiceSettings an agent leaves unset.
 _STABILITY = 0.5

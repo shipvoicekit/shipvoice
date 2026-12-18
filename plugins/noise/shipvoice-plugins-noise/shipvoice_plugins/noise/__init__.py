@@ -8,12 +8,11 @@ from __future__ import annotations
 from collections.abc import AsyncIterable
 from typing import Any, Literal
 
-from plugins.feature import Feature
-from settings import Settings
+from shipvoice_sdk.feature import Feature
 
 
 class ManagedEnhancer:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Any) -> None:
         self._settings = settings
 
     @property

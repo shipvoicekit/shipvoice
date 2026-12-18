@@ -4,9 +4,24 @@ closest matches. asyncpg and the embedder are stubbed: no database, no network."
 import asyncio
 
 import shipvoice_plugins.pgvector as ps
-from core.features.knowledge.contract import Document
-from settings import Settings
 from shipvoice_plugins.pgvector import PgvectorStore
+from shipvoice_sdk.features.knowledge import Document
+from shipvoice_sdk.testing import settings
+
+
+def Settings(**values):
+    """The install's settings a ShipVoice worker passes, with its defaults."""
+    return settings(
+        **{
+            **dict(
+                vector_database_url="",
+                openai_api_key="",
+                embedding_model="text-embedding-3-small",
+                embedding_dim=1536,
+            ),
+            **values,
+        }
+    )
 
 
 def _settings():

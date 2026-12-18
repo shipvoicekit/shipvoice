@@ -1,6 +1,6 @@
 """The deepgram provider, called directly through livekit-plugins-deepgram."""
 
-from plugins.providers.direct import DirectProvider
+from shipvoice_sdk.providers import DirectProvider
 
 plugin = DirectProvider(
     id="deepgram",

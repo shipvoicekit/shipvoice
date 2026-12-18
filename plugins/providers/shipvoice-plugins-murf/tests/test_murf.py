@@ -2,8 +2,8 @@
 
 from importlib.metadata import version
 
-from core.boot.plugin_registry import PluginRegistry, discover
-from core.contracts import PROTOCOLS
+from shipvoice_sdk.contracts import PROTOCOLS
+from shipvoice_sdk.registry import PluginRegistry, discover
 
 
 def test_it_registers_as_provider_murf():

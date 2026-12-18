@@ -4,4 +4,4 @@ Google Cloud speech to text and voices, with a service account, through livekit-
 
 Install it on a source build with 'uv run shipvoice plugins add google-cloud'.
 
-Entry points: 'provider.google-cloud'. Depends on 'shipvoice-agent' and 'livekit-plugins-google==1.9.1', pinned exactly.
+Entry points: 'provider.google-cloud'. Depends on 'shipvoice-sdk' and 'livekit-plugins-google==1.9.1', pinned exactly.

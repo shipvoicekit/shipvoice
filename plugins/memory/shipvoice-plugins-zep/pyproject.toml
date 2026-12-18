@@ -1,10 +1,11 @@
 [project]
 name = "shipvoice-plugins-zep"
-version = "0.31.1"
-description = "Long-term caller memory in Zep, for ShipVoice Pro"
+version = "1.0.0"
+description = "Long-term caller memory in Zep, for ShipVoice"
 requires-python = ">=3.11"
+license = "MIT"
 dependencies = [
-    "shipvoice-agent==0.31.1",
+    "shipvoice-sdk==1.0.0",
     "zep-cloud==3.28.0",
 ]
 
@@ -20,4 +21,4 @@ build-backend = "hatchling.build"
 packages = ["shipvoice_plugins"]
 
 [tool.uv.sources]
-shipvoice-agent = { workspace = true }
+shipvoice-sdk = { workspace = true }

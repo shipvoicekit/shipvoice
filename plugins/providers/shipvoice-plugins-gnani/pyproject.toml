@@ -1,10 +1,11 @@
 [project]
 name = "shipvoice-plugins-gnani"
-version = "0.31.1"
-description = "Gnani Indian-language voices, through livekit-plugins-gnani, for ShipVoice Pro"
+version = "1.0.0"
+description = "Gnani Indian-language voices, through livekit-plugins-gnani, for ShipVoice"
 requires-python = ">=3.11"
+license = "MIT"
 dependencies = [
-    "shipvoice-agent==0.31.1",
+    "shipvoice-sdk==1.0.0",
     "livekit-plugins-gnani==1.9.1",
 ]
 
@@ -20,4 +21,4 @@ build-backend = "hatchling.build"
 packages = ["shipvoice_plugins"]
 
 [tool.uv.sources]
-shipvoice-agent = { workspace = true }
+shipvoice-sdk = { workspace = true }

@@ -6,8 +6,20 @@ import types
 from types import SimpleNamespace
 
 import pytest
-from settings import Settings
 from shipvoice_plugins.noise import ManagedEnhancer
+from shipvoice_sdk.testing import settings
+
+
+def Settings(**values):
+    """The install's settings a ShipVoice worker passes, with its defaults."""
+    return settings(
+        **{
+            **dict(
+                enhancer="off", enhancer_model="krisp", enhancer_profile="isolation"
+            ),
+            **values,
+        }
+    )
 
 
 async def _drain(stream):

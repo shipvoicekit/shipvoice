@@ -1,10 +1,11 @@
 [project]
 name = "shipvoice-plugins-resemble"
-version = "0.31.1"
-description = "Resemble AI voices, through livekit-plugins-resemble, for ShipVoice Pro"
+version = "1.0.0"
+description = "Resemble AI voices, through livekit-plugins-resemble, for ShipVoice"
 requires-python = ">=3.11"
+license = "MIT"
 dependencies = [
-    "shipvoice-agent==0.31.1",
+    "shipvoice-sdk==1.0.0",
     "livekit-plugins-resemble==1.9.1",
 ]
 
@@ -20,4 +21,4 @@ build-backend = "hatchling.build"
 packages = ["shipvoice_plugins"]
 
 [tool.uv.sources]
-shipvoice-agent = { workspace = true }
+shipvoice-sdk = { workspace = true }

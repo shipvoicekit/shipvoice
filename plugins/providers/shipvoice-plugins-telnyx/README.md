@@ -4,4 +4,4 @@ Telnyx-hosted models for the agent's words, through OpenAI's API, through liveki
 
 Install it on a source build with 'uv run shipvoice plugins add telnyx'.
 
-Entry points: 'provider.telnyx'. Depends on 'shipvoice-agent' and 'livekit-plugins-openai==1.9.1', pinned exactly.
+Entry points: 'provider.telnyx'. Depends on 'shipvoice-sdk' and 'livekit-plugins-openai==1.9.1', pinned exactly.

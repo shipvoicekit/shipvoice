@@ -4,7 +4,12 @@ can run more than once."""
 import asyncio
 
 import shipvoice_plugins.pgvector.migration as mig
-from settings import Settings
+from shipvoice_sdk.testing import settings
+
+
+def Settings(**values):
+    """The install's settings a ShipVoice worker passes, with its defaults."""
+    return settings(**{**dict(vector_database_url="", embedding_dim=1536), **values})
 
 
 def test_migration_emits_extension_table_and_ann_index_with_fixed_dim(monkeypatch):

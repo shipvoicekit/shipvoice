@@ -6,9 +6,25 @@ import asyncio
 from typing import ClassVar
 
 import shipvoice_plugins.qdrant as qs
-from core.features.knowledge.contract import Document
-from settings import Settings
 from shipvoice_plugins.qdrant import QdrantStore
+from shipvoice_sdk.features.knowledge import Document
+from shipvoice_sdk.testing import settings
+
+
+def Settings(**values):
+    """The install's settings a ShipVoice worker passes, with its defaults."""
+    return settings(
+        **{
+            **dict(
+                qdrant_url="",
+                qdrant_api_key="",
+                openai_api_key="",
+                embedding_model="text-embedding-3-small",
+                embedding_dim=1536,
+            ),
+            **values,
+        }
+    )
 
 
 def _settings():

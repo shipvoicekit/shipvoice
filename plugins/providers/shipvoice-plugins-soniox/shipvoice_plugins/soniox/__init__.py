@@ -6,7 +6,7 @@ Not installed by default: add the package and the plugin name to a preset.
 from dataclasses import dataclass
 from typing import Any
 
-from plugins.providers.direct import DirectProvider
+from shipvoice_sdk.providers import DirectProvider
 
 
 @dataclass(frozen=True)

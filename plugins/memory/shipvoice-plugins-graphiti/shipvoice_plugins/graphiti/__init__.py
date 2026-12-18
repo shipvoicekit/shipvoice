@@ -2,9 +2,9 @@
 
 from typing import Any
 
-from core.features.memory.contract import LongTermMemory, MemoryRecord
-from core.secrets import reveal
-from plugins.feature import Feature
+from shipvoice_sdk.feature import Feature
+from shipvoice_sdk.features.memory import LongTermMemory, MemoryRecord
+from shipvoice_sdk.secrets import reveal
 
 
 class GraphitiMemory(LongTermMemory):

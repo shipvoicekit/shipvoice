@@ -3,8 +3,9 @@
 Creates the vector extension, the table and its index. Safe to run on every boot.
 """
 
-from core.secrets import reveal
-from settings import Settings
+from typing import Any
+
+from shipvoice_sdk.secrets import reveal
 
 _TABLE = "rag_chunks"
 
@@ -15,7 +16,7 @@ async def _connect(dsn: str):
     return await asyncpg.connect(dsn)
 
 
-async def migrate(settings: Settings) -> None:
+async def migrate(settings: Any) -> None:
     if not reveal(settings.vector_database_url):
         raise ValueError(
             "Problem: the vector migration needs SHIPVOICE_VECTOR_DATABASE_URL.\n"
@@ -47,9 +48,14 @@ async def migrate(settings: Settings) -> None:
 def main() -> int:
     """'uv run python -m shipvoice_plugins.pgvector.migration', once before use."""
     import asyncio
+    import os
+    from types import SimpleNamespace
 
-    from settings import settings
-
+    # The worker's own environment names, read without the worker's settings.
+    settings = SimpleNamespace(
+        vector_database_url=os.environ.get("SHIPVOICE_VECTOR_DATABASE_URL", ""),
+        embedding_dim=int(os.environ.get("SHIPVOICE_EMBEDDING_DIM", "1536")),
+    )
     asyncio.run(migrate(settings))
     print("Vector DB migration complete: extension, table, and ANN index are in place.")
     return 0

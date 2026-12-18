@@ -1,14 +1,14 @@
 """QdrantStore: the Qdrant adapter. It creates its collection and owns embedding."""
 
 import uuid
+from typing import Any
 
-from core.features.knowledge.contract import Document, RetrievedChunk
-from core.secrets import reveal
-from plugins.feature import Feature
-from settings import Settings
+from shipvoice_sdk.feature import Feature
+from shipvoice_sdk.features.knowledge import Document, RetrievedChunk
+from shipvoice_sdk.secrets import reveal
 
 
-def _client_factory(settings: Settings):
+def _client_factory(settings: Any):
     from qdrant_client import AsyncQdrantClient  # lazy: optional dep
 
     return AsyncQdrantClient(
@@ -17,7 +17,7 @@ def _client_factory(settings: Settings):
 
 
 class QdrantStore:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Any) -> None:
         self._settings = settings
         if not settings.qdrant_url:
             raise ValueError(

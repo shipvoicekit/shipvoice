@@ -2,8 +2,8 @@
 
 from importlib.metadata import version
 
-from core.boot.plugin_registry import PluginRegistry, discover
-from core.contracts import PROTOCOLS
+from shipvoice_sdk.contracts import PROTOCOLS
+from shipvoice_sdk.registry import PluginRegistry, discover
 
 
 def test_it_registers_as_provider_():
@@ -26,7 +26,7 @@ def test_it_reads_elevenlabs_voice_list_with_its_labels():
     import asyncio
 
     import httpx
-    from core.boot.plugin_registry import PluginRegistry, discover
+    from shipvoice_sdk.registry import PluginRegistry, discover
 
     def answer(request: httpx.Request) -> httpx.Response:
         assert request.headers["xi-api-key"] == "el-test"
