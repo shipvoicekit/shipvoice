@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-cerebras"
-version = "0.31.0"
+version = "0.31.1"
 description = "Cerebras-hosted models for the agent's words, through livekit-plugins-cerebras, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.31.0",
+    "shipvoice-agent==0.31.1",
     "livekit-plugins-cerebras==1.9.1",
 ]
 

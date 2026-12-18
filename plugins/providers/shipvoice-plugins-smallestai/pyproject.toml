@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-smallestai"
-version = "0.31.0"
+version = "0.31.1"
 description = "Smallest AI speech to text and voices, through livekit-plugins-smallestai, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.31.0",
+    "shipvoice-agent==0.31.1",
     "livekit-plugins-smallestai==1.9.1",
 ]
 

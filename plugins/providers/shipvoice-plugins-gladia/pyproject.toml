@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-gladia"
-version = "0.31.0"
+version = "0.31.1"
 description = "Gladia speech to text, through livekit-plugins-gladia, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.31.0",
+    "shipvoice-agent==0.31.1",
     "livekit-plugins-gladia==1.9.1",
 ]
 
