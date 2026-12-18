@@ -1,0 +1,194 @@
+"""CRM capabilities an integration may offer, with the shapes ShipVoice Pro
+has used since phase 65. Core asks for a capability, never for a vendor.
+
+The HTTP client is the one the host lends ('Context.http', an
+httpx.AsyncClient). The SDK names it for type checking only.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    import httpx
+
+
+class CrmRefused(Exception):
+    """The CRM answered, and said no. Its words, made plain."""
+
+
+@dataclass
+class Session:
+    """What one sweep or lookup needs to reach the CRM: a token, an address."""
+
+    token: str
+    base: str = ""
+    extra: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CallLog:
+    """One finished call, as a CRM keeps it."""
+
+    at: datetime
+    title: str
+    body: str
+    duration_ms: int
+    from_number: str
+    to_number: str
+    inbound: bool
+    status: str = "COMPLETED"
+
+
+@dataclass(frozen=True)
+class Pipeline:
+    """A team pipeline: its sub-pipelines, each with its stages in order."""
+
+    external_id: str
+    name: str
+    subs: tuple[tuple[str, tuple[str, ...]], ...]
+
+
+@dataclass(frozen=True)
+class Deal:
+    """One deal as the CRM holds it."""
+
+    external_id: str
+    name: str
+    pipeline: str | None
+    sub_pipeline: str | None
+    stage: str
+    amount: float | None = None
+    contact: str | None = None
+    contact_name: str | None = None
+    closing_date: str | None = None
+    modified_at: datetime | None = None
+    # Who last changed the deal in the CRM, as it names them.
+    modified_by: str | None = None
+
+
+@runtime_checkable
+class Crm(Protocol):
+    """Finds the caller's contact by number and keeps each call on it."""
+
+    name: str
+
+    async def open(
+        self, client: httpx.AsyncClient, values: Mapping[str, str]
+    ) -> Session: ...
+
+    async def find_or_create(
+        self, client: httpx.AsyncClient, s: Session, phone: str
+    ) -> str: ...
+
+    async def log_call(
+        self, client: httpx.AsyncClient, s: Session, contact: str, log: CallLog
+    ) -> str: ...
+
+    async def caller(
+        self, client: httpx.AsyncClient, s: Session, phone: str, timeout: float
+    ) -> dict[str, str] | None: ...
+
+    def contact_url(self, s: Session, contact: str) -> str | None: ...
+
+
+@runtime_checkable
+class CrmPipelines(Protocol):
+    """A CRM whose deals sit in pipelines the console mirrors."""
+
+    async def pipelines(
+        self, client: httpx.AsyncClient, s: Session
+    ) -> list[Pipeline]: ...
+
+    async def deals(
+        self, client: httpx.AsyncClient, s: Session, since: datetime | None
+    ) -> list[Deal]: ...
+
+    async def move_deal(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        deal: str,
+        *,
+        stage: str,
+        sub_pipeline: str | None,
+    ) -> None: ...
+
+    async def create_deal(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        *,
+        name: str,
+        contact: str,
+        pipeline: str,
+        sub_pipeline: str,
+        stage: str,
+    ) -> str: ...
+
+
+@runtime_checkable
+class ContactSync(Protocol):
+    """Contacts kept in step both ways with ShipVoice's own."""
+
+    async def contact(
+        self, client: httpx.AsyncClient, s: Session, contact: str
+    ) -> dict[str, Any] | None: ...
+
+    async def find_by_email(
+        self, client: httpx.AsyncClient, s: Session, email: str
+    ) -> str | None: ...
+
+    async def create_person(
+        self, client: httpx.AsyncClient, s: Session, fields: Mapping[str, str]
+    ) -> str: ...
+
+    async def update_contact(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        contact: str,
+        fields: Mapping[str, str],
+    ) -> None: ...
+
+    async def contacts_changed(
+        self, client: httpx.AsyncClient, s: Session, since: datetime | None
+    ) -> list[dict[str, Any]]: ...
+
+    async def contacts_by_ids(
+        self, client: httpx.AsyncClient, s: Session, ids: list[str]
+    ) -> dict[str, dict[str, Any]]: ...
+
+    async def tag(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        contact: str,
+        *,
+        add: list[str],
+        remove: list[str],
+    ) -> None: ...
+
+
+@runtime_checkable
+class Watch(Protocol):
+    """A vendor's push channel: started, renewed before it lapses, stopped."""
+
+    async def watch(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        *,
+        channel_id: str,
+        notify_url: str,
+        token: str,
+        until: datetime,
+        renew: bool = False,
+    ) -> None: ...
+
+    async def unwatch(
+        self, client: httpx.AsyncClient, s: Session, channel_id: str
+    ) -> None: ...
