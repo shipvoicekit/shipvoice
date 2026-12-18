@@ -1,0 +1,34 @@
+name: New plugin
+description: Propose a vendor or capability ShipVoice should support
+labels: ["new plugin"]
+body:
+  - type: input
+    id: vendor
+    attributes:
+      label: Vendor
+      description: The service and a link to its API docs.
+    validations:
+      required: true
+  - type: dropdown
+    id: slot
+    attributes:
+      label: Slot
+      options:
+        - provider (speech-to-text, text-to-speech, LLM, realtime)
+        - memory
+        - knowledge
+        - tool
+        - not sure
+    validations:
+      required: true
+  - type: input
+    id: library
+    attributes:
+      label: The vendor's Python library and its licence
+      description: For example, mem0ai (Apache-2.0). AGPL, LGPL and Elastic-licensed libraries can't be used.
+  - type: checkboxes
+    id: building
+    attributes:
+      label: Who builds it
+      options:
+        - label: I plan to open the pull request myself

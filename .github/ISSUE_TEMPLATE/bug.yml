@@ -1,0 +1,18 @@
+name: Bug in a plugin
+description: A plugin fails to load, fails check, or behaves wrongly
+labels: ["bug"]
+body:
+  - type: input
+    id: package
+    attributes:
+      label: Package and version
+      description: For example, shipvoice-plugins-deepgram 0.1.1
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw. Paste the output of 'shipvoice-sdk check' if it fails. Leave out keys.
+    validations:
+      required: true

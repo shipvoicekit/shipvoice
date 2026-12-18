@@ -36,6 +36,8 @@ uv run --with pytest==9.1.1 pytest plugins/providers/shipvoice-plugins-acme/test
 
 `check` answers one question: will ShipVoice load this package? It checks the entry point's name, that the object loads and fits its slot's Protocol, that it calls itself by the same slot and id, that its credentials are environment variable names, and that it pins this SDK's contract.
 
+To add a plugin or change one, read [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## The contract version
 
 The SDK carries `CONTRACT_VERSION`, now `0.1`. ShipVoice refuses at boot a plugin built on another contract line, and says which release of the plugin it needs. See [shipvoice-sdk/README.md](shipvoice-sdk/README.md).
