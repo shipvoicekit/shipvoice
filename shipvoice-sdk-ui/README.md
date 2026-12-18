@@ -42,7 +42,11 @@ import { render, screen } from "@testing-library/react";
 import { WithHost, fakeHost } from "@shipvoice/sdk-ui/testing";
 
 const host = fakeHost({ responses: { "GET /pipelines": [] } });
-render(<WithHost host={host}><Page /></WithHost>);
+render(
+  <WithHost host={host}>
+    <Page />
+  </WithHost>,
+);
 ```
 
 ## Versions
