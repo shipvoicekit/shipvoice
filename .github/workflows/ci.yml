@@ -57,6 +57,8 @@ jobs:
         run: uv sync --package shipvoice-sdk --package "$(basename ${{ matrix.package }})"
       - name: shipvoice-sdk check
         run: uv run --no-sync shipvoice-sdk check "$(basename ${{ matrix.package }})"
+      # httpx stands in for the host: ShipVoice hands a provider's voice-list
+      # reader an httpx client, so a plugin's tests build one the same way.
       - name: Pytest
         working-directory: plugins/${{ matrix.package }}
-        run: uv run --no-sync --with pytest==9.1.1 pytest -q tests
+        run: uv run --no-sync --with pytest==9.1.1 --with httpx==0.28.1 pytest -q tests

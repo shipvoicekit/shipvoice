@@ -22,7 +22,15 @@ def test_an_entry_point_named_for_another_slot_is_one_problem(make_package):
     name = make_package("acme-slot", {"memory.acme": "plugin"}, PROVIDER)
     problems = check_package(name)
     assert len(problems) == 1
-    assert "does not fit the memory Protocol" in problems[0].problem
+    assert "memory.acme calls itself provider.acme" in problems[0].problem
+
+
+def test_an_object_that_fits_no_protocol_is_one_problem(make_package):
+    code = 'class Plugin:\n    slot = "tool"\n    id = "acme"\n\nplugin = Plugin()\n'
+    name = make_package("acme-shape", {"tool.acme": "plugin"}, code)
+    problems = check_package(name)
+    assert len(problems) == 1
+    assert "does not fit the tool Protocol" in problems[0].problem
 
 
 def test_an_id_that_disagrees_with_the_name_is_one_problem(make_package):
