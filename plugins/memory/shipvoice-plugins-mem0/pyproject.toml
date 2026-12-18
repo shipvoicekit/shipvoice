@@ -1,0 +1,23 @@
+[project]
+name = "shipvoice-plugins-mem0"
+version = "0.31.1"
+description = "Long-term caller memory in Mem0, for ShipVoice Pro"
+requires-python = ">=3.11"
+dependencies = [
+    "shipvoice-agent==0.31.1",
+    "mem0ai==2.0.18",
+]
+
+[project.entry-points."shipvoice.plugins"]
+"memory.mem0" = "shipvoice_plugins.mem0:plugin"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# No __init__.py in shipvoice_plugins/: every package shares the one import path.
+packages = ["shipvoice_plugins"]
+
+[tool.uv.sources]
+shipvoice-agent = { workspace = true }

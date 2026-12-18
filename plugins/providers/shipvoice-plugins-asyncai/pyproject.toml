@@ -1,0 +1,23 @@
+[project]
+name = "shipvoice-plugins-asyncai"
+version = "0.31.1"
+description = "AsyncAI voices, through livekit-plugins-asyncai, for ShipVoice Pro"
+requires-python = ">=3.11"
+dependencies = [
+    "shipvoice-agent==0.31.1",
+    "livekit-plugins-asyncai==1.9.1",
+]
+
+[project.entry-points."shipvoice.plugins"]
+"provider.asyncai" = "shipvoice_plugins.asyncai:plugin"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# No __init__.py in shipvoice_plugins/: every package shares the one import path.
+packages = ["shipvoice_plugins"]
+
+[tool.uv.sources]
+shipvoice-agent = { workspace = true }
