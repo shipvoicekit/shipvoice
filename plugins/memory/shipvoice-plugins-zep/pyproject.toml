@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-zep"
-version = "0.31.0"
+version = "0.31.1"
 description = "Long-term caller memory in Zep, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.31.0",
+    "shipvoice-agent==0.31.1",
     "zep-cloud==3.28.0",
 ]
 

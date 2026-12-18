@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-minimax"
-version = "0.31.0"
+version = "0.31.1"
 description = "MiniMax voices, through livekit-plugins-minimax-ai, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.31.0",
+    "shipvoice-agent==0.31.1",
     "livekit-plugins-minimax-ai==1.9.1",
 ]
 

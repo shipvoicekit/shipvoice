@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-sarvam"
-version = "0.31.0"
+version = "0.31.1"
 description = "Sarvam Indian-language speech to text and voices, through livekit-plugins-sarvam, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.31.0",
+    "shipvoice-agent==0.31.1",
     "livekit-plugins-sarvam==1.9.1",
 ]
 
