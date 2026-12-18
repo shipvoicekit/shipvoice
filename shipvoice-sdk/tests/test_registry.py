@@ -11,11 +11,12 @@ from shipvoice_sdk.registry import (
 from shipvoice_sdk.testing import load
 
 
-def test_a_host_refuses_a_plugin_built_on_another_contract_major():
+def test_a_host_refuses_a_plugin_built_on_another_contract_line():
+    assert contract_problem("p", "0.1.4", host="0.1") is None
     assert contract_problem("p", "1.4.2", host="1.0") is None
-    problem = contract_problem("p", "2.0.0", host="1.0")
+    problem = contract_problem("p", "0.2.0", host="0.1")
     assert problem is not None
-    assert "p is built on contract 2, this host runs contract 1" in str(problem)
+    assert "p is built on contract 0.2, this host runs contract 0.1" in str(problem)
 
 
 def test_two_packages_claiming_one_plugin_is_a_problem(make_package):

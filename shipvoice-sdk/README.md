@@ -21,4 +21,4 @@ def test_it_builds():
 
 ## The contract version
 
-`shipvoice_sdk.CONTRACT_VERSION` is `1.0`. A plugin pins this SDK exactly. ShipVoice refuses, at boot, a plugin built on another contract major, and says which release it needs. The SDK's major is the contract's.
+`shipvoice_sdk.CONTRACT_VERSION` is `0.1`. A plugin pins this SDK exactly. ShipVoice refuses, at boot, a plugin built on another contract line, and says which release it needs. Before 1.0 a line is the minor (0.1, 0.2); from 1.0 it is the major.

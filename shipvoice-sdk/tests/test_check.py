@@ -48,16 +48,16 @@ def test_a_credential_that_is_not_an_env_name_is_one_problem(make_package):
     assert "credential 'acme key'" in problems[0].problem
 
 
-def test_a_package_on_another_contract_major_is_one_problem(make_package):
+def test_a_package_on_another_contract_line_is_one_problem(make_package):
     name = make_package(
         "acme-major",
         {"provider.acme": "plugin"},
         PROVIDER,
-        requires=("shipvoice-sdk==2.0.0",),
+        requires=("shipvoice-sdk==0.2.0",),
     )
     problems = check_package(name)
     assert len(problems) == 1
-    assert "built on contract 2, this host runs contract 1" in problems[0].problem
+    assert "built on contract 0.2, this host runs contract 0.1" in problems[0].problem
     assert main(["check", name]) == 1
 
 

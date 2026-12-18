@@ -1,11 +1,11 @@
 [project]
 name = "shipvoice-plugins-pgvector"
-version = "1.0.0"
+version = "0.1.0"
 description = "The worker's own knowledge store in Postgres with pgvector, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==1.0.0",
+    "shipvoice-sdk==0.1.0",
     "asyncpg==0.31.0",
     "pgvector==0.5.0",
     "openai==3.57.0",

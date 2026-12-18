@@ -1,11 +1,11 @@
 [project]
 name = "shipvoice-plugins-perplexity"
-version = "1.0.0"
+version = "0.1.0"
 description = "Perplexity Sonar for the agent's words, through livekit-plugins-perplexity, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==1.0.0",
+    "shipvoice-sdk==0.1.0",
     "livekit-plugins-perplexity==1.9.1",
 ]
 

@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-sdk"
-version = "1.0.0"
+version = "0.1.0"
 description = "The contract a ShipVoice plugin fits, a fake host to test it on, and 'check' and 'new'"
 readme = "README.md"
 requires-python = ">=3.11"

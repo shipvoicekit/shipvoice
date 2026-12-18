@@ -14,7 +14,7 @@ from importlib.metadata import Distribution, EntryPoint, entry_points
 from typing import Any
 
 from shipvoice_sdk.contracts import SLOTS
-from shipvoice_sdk.version import CONTRACT_VERSION, contract_major
+from shipvoice_sdk.version import CONTRACT_VERSION, __version__, contract_line
 
 GROUP = "shipvoice.plugins"
 SDK_PACKAGE = "shipvoice-sdk"
@@ -129,13 +129,13 @@ def contract_problem(
         return Problem(
             problem=f"{package} does not pin {SDK_PACKAGE}",
             cause="a plugin names the contract it was built on with an exact pin",
-            fix=f"add '{SDK_PACKAGE}=={host}.0' to {package}'s dependencies",
+            fix=f"add '{SDK_PACKAGE}=={__version__}' to {package}'s dependencies",
         )
-    if contract_major(pinned) != contract_major(host):
+    if contract_line(pinned) != contract_line(host):
         return Problem(
-            problem=f"{package} is built on contract {contract_major(pinned)}, this host runs contract {contract_major(host)}",
+            problem=f"{package} is built on contract {contract_line(pinned)}, this host runs contract {contract_line(host)}",
             cause=f"{package} pins {SDK_PACKAGE}=={pinned}",
-            fix=f"install a release of {package} built on {SDK_PACKAGE} {contract_major(host)}.x",
+            fix=f"install a release of {package} built on {SDK_PACKAGE} {contract_line(host)}.x",
         )
     return None
 

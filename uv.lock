@@ -3339,7 +3339,7 @@ wheels = [
 
 [[package]]
 name = "shipvoice-plugins-anthropic"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-anthropic" }
 dependencies = [
     { name = "livekit-plugins-anthropic" },
@@ -3354,7 +3354,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-assemblyai"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-assemblyai" }
 dependencies = [
     { name = "livekit-plugins-assemblyai" },
@@ -3369,7 +3369,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-asyncai"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-asyncai" }
 dependencies = [
     { name = "livekit-plugins-asyncai" },
@@ -3384,7 +3384,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-baseten"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-baseten" }
 dependencies = [
     { name = "livekit-plugins-baseten" },
@@ -3399,7 +3399,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-cambai"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-cambai" }
 dependencies = [
     { name = "livekit-plugins-cambai" },
@@ -3414,7 +3414,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-cartesia"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-cartesia" }
 dependencies = [
     { name = "livekit-plugins-cartesia" },
@@ -3429,7 +3429,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-cerebras"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-cerebras" }
 dependencies = [
     { name = "livekit-plugins-cerebras" },
@@ -3444,7 +3444,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-deepgram"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-deepgram" }
 dependencies = [
     { name = "livekit-plugins-deepgram" },
@@ -3459,7 +3459,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-elevenlabs"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-elevenlabs" }
 dependencies = [
     { name = "livekit-plugins-elevenlabs" },
@@ -3474,7 +3474,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-fishaudio"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-fishaudio" }
 dependencies = [
     { name = "livekit-plugins-fishaudio" },
@@ -3489,7 +3489,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-gladia"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-gladia" }
 dependencies = [
     { name = "livekit-plugins-gladia" },
@@ -3504,7 +3504,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-gnani"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-gnani" }
 dependencies = [
     { name = "livekit-plugins-gnani" },
@@ -3519,7 +3519,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-google"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-google" }
 dependencies = [
     { name = "livekit-plugins-google" },
@@ -3534,7 +3534,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-google-cloud"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-google-cloud" }
 dependencies = [
     { name = "livekit-plugins-google" },
@@ -3549,7 +3549,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-graphiti"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/memory/shipvoice-plugins-graphiti" }
 dependencies = [
     { name = "graphiti-core" },
@@ -3564,7 +3564,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-groq"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-groq" }
 dependencies = [
     { name = "livekit-plugins-groq" },
@@ -3579,7 +3579,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-inworld"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-inworld" }
 dependencies = [
     { name = "livekit-plugins-inworld" },
@@ -3594,7 +3594,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-lmnt"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-lmnt" }
 dependencies = [
     { name = "livekit-plugins-lmnt" },
@@ -3609,7 +3609,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-mem0"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/memory/shipvoice-plugins-mem0" }
 dependencies = [
     { name = "mem0ai" },
@@ -3624,7 +3624,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-minimax"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-minimax" }
 dependencies = [
     { name = "livekit-plugins-minimax-ai" },
@@ -3639,7 +3639,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-mistralai"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-mistralai" }
 dependencies = [
     { name = "livekit-plugins-mistralai" },
@@ -3654,7 +3654,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-murf"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-murf" }
 dependencies = [
     { name = "livekit-plugins-murf" },
@@ -3669,7 +3669,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-noise"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/noise/shipvoice-plugins-noise" }
 dependencies = [
     { name = "livekit-plugins-ai-coustics" },
@@ -3686,7 +3686,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-openai"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-openai" }
 dependencies = [
     { name = "livekit-plugins-openai" },
@@ -3701,7 +3701,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-perplexity"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-perplexity" }
 dependencies = [
     { name = "livekit-plugins-perplexity" },
@@ -3716,7 +3716,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-pgvector"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/knowledge/shipvoice-plugins-pgvector" }
 dependencies = [
     { name = "asyncpg" },
@@ -3735,7 +3735,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-phonic"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-phonic" }
 dependencies = [
     { name = "livekit-plugins-phonic" },
@@ -3750,7 +3750,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-qdrant"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/knowledge/shipvoice-plugins-qdrant" }
 dependencies = [
     { name = "openai" },
@@ -3767,7 +3767,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-resemble"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-resemble" }
 dependencies = [
     { name = "livekit-plugins-resemble" },
@@ -3782,7 +3782,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-respeecher"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-respeecher" }
 dependencies = [
     { name = "livekit-plugins-respeecher" },
@@ -3797,7 +3797,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-rime"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-rime" }
 dependencies = [
     { name = "livekit-plugins-rime" },
@@ -3812,7 +3812,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-sarvam"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-sarvam" }
 dependencies = [
     { name = "livekit-plugins-sarvam" },
@@ -3827,7 +3827,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-simplismart"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-simplismart" }
 dependencies = [
     { name = "livekit-plugins-simplismart" },
@@ -3842,7 +3842,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-smallestai"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-smallestai" }
 dependencies = [
     { name = "livekit-plugins-smallestai" },
@@ -3857,7 +3857,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-soniox"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-soniox" }
 dependencies = [
     { name = "livekit-plugins-soniox" },
@@ -3872,7 +3872,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-speechify"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-speechify" }
 dependencies = [
     { name = "livekit-plugins-speechify" },
@@ -3887,7 +3887,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-telnyx"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-telnyx" }
 dependencies = [
     { name = "livekit-plugins-openai" },
@@ -3902,7 +3902,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-together"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-together" }
 dependencies = [
     { name = "livekit-plugins-openai" },
@@ -3917,7 +3917,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-ultravox"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-ultravox" }
 dependencies = [
     { name = "livekit-plugins-ultravox" },
@@ -3937,7 +3937,7 @@ source = { virtual = "." }
 
 [[package]]
 name = "shipvoice-plugins-xai"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/providers/shipvoice-plugins-xai" }
 dependencies = [
     { name = "livekit-plugins-xai" },
@@ -3952,7 +3952,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-zep"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "plugins/memory/shipvoice-plugins-zep" }
 dependencies = [
     { name = "shipvoice-sdk" },
@@ -3967,7 +3967,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-sdk"
-version = "1.0.0"
+version = "0.1.0"
 source = { editable = "shipvoice-sdk" }
 dependencies = [
     { name = "pydantic" },

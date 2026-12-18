@@ -28,4 +28,4 @@ uv run --with pytest==9.1.1 pytest plugins/providers/shipvoice-plugins-acme/test
 
 ## The contract version
 
-The SDK carries `CONTRACT_VERSION`, now `1.0`. ShipVoice refuses at boot a plugin built on another contract major, and says which release of the plugin it needs. See [shipvoice-sdk/README.md](shipvoice-sdk/README.md).
+The SDK carries `CONTRACT_VERSION`, now `0.1`. ShipVoice refuses at boot a plugin built on another contract line, and says which release of the plugin it needs. See [shipvoice-sdk/README.md](shipvoice-sdk/README.md).
