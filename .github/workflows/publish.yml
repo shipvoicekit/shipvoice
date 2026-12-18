@@ -39,7 +39,9 @@ jobs:
           set -euo pipefail
           name="${TAG%-v*}"
           want="${TAG##*-v}"
-          if [ "$name" = "shipvoice-sdk" ]; then dir="shipvoice-sdk"; else dir="$(ls -d plugins/*/"$name")"; fi
+          if [ "$name" = "shipvoice-sdk" ]; then dir="shipvoice-sdk"
+          elif [ -d "integrations/$name/python" ]; then dir="integrations/$name/python"
+          else dir="$(ls -d plugins/*/"$name")"; fi
           have="$(grep -m1 '^version = ' "$dir/pyproject.toml" | cut -d'"' -f2)"
           if [ "$have" != "$want" ]; then echo "$dir is $have, the tag says $want"; exit 1; fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
@@ -48,4 +50,4 @@ jobs:
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
-          password: ${{ startsWith(steps.pkg.outputs.name, 'shipvoice-plugins-') && secrets.PYPI_API_TOKEN || '' }}
+          password: ${{ (startsWith(steps.pkg.outputs.name, 'shipvoice-plugins-') || startsWith(steps.pkg.outputs.name, 'shipvoice-integration-')) && secrets.PYPI_API_TOKEN || '' }}

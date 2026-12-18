@@ -1,0 +1,20 @@
+# shipvoice-integration-bigin
+
+Bigin by Zoho for ShipVoice. Once a client connects it:
+
+- every call is kept on the caller's contact in Bigin, as a Call record and a Note;
+- the agent knows a caller's name, email and company before it speaks;
+- team pipelines and deals stay in step both ways with ShipVoice's boards;
+- each new contact in Bigin with a number joins the campaign the client names.
+
+## Connecting
+
+Bigin signs in with a Zoho Self Client, made in the [Zoho API Console](https://api-console.zoho.com). The client gives:
+
+- the data center, the end of the address they sign in at: `com`, `eu`, `in`, `com.au`, `jp` or `ca`;
+- the Self Client's ID and secret;
+- a code generated with the scopes ZohoBigin.modules.ALL, ZohoBigin.settings.ALL, ZohoBigin.notifications.ALL and ZohoSearch.securesearch.READ, or a refresh token made earlier. The code works once and lives 10 minutes. Connect swaps it for a refresh token, and only that is kept.
+
+New-lead alerts need the install's public address, so Bigin can reach it.
+
+MIT.

@@ -11,7 +11,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["shipvoice-sdk", "plugins/*/*"]
+members = ["shipvoice-sdk", "plugins/*/*", "integrations/*/python"]
 
 [tool.uv.sources]
 shipvoice-sdk = { workspace = true }
