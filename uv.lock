@@ -3967,7 +3967,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-sdk"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "shipvoice-sdk" }
 dependencies = [
     { name = "pydantic" },

@@ -1,0 +1,100 @@
+"""The integration contract: a vendor a client connects in the console.
+
+An integration runs in the Control Plane, never in a call. It is one entry
+point in the 'shipvoice.integrations' group, named 'integration.<id>', and
+its object is built with 'Integration(...)':
+
+    from shipvoice_sdk.integrations import Field, Integration, Outcome
+
+    async def test(http, values):
+        ...
+        return Outcome(ok=True, message="Connected to Acme.")
+
+    plugin = Integration(id="acme", name="Acme", test=test,
+                         fields=(Field("api_key", "API key", secret=True),))
+
+What the host lends one connection is a 'Context': its own values, an HTTP
+client, its own state store and the host actions it may take. Never the
+install's keys, another connection's values, or a database session.
+"""
+
+from shipvoice_sdk.integrations.contract import (
+    EVERY_CALL,
+    GROUP,
+    PICKED,
+    SLOT,
+    Context,
+    Field,
+    Hook,
+    HookRequest,
+    HookResponse,
+    HostActions,
+    Integration,
+    IntegrationPlugin,
+    Outcome,
+    Param,
+    Reach,
+    Tool,
+    Way,
+)
+from shipvoice_sdk.integrations.crm import (
+    CallLog,
+    ContactSync,
+    Crm,
+    CrmPipelines,
+    CrmRefused,
+    Deal,
+    Pipeline,
+    Session,
+    Watch,
+)
+from shipvoice_sdk.integrations.events import (
+    CALL_ENDED,
+    CARD_MOVED,
+    CONTACT_CHANGED,
+    EVENTS,
+    CallEnded,
+    CardMoved,
+    ContactChanged,
+)
+from shipvoice_sdk.integrations.state import Entry, StaleWrite, State, update
+
+__all__ = [
+    "CALL_ENDED",
+    "CARD_MOVED",
+    "CONTACT_CHANGED",
+    "EVENTS",
+    "EVERY_CALL",
+    "GROUP",
+    "PICKED",
+    "SLOT",
+    "CallEnded",
+    "CallLog",
+    "CardMoved",
+    "ContactChanged",
+    "ContactSync",
+    "Context",
+    "Crm",
+    "CrmPipelines",
+    "CrmRefused",
+    "Deal",
+    "Entry",
+    "Field",
+    "Hook",
+    "HookRequest",
+    "HookResponse",
+    "HostActions",
+    "Integration",
+    "IntegrationPlugin",
+    "Outcome",
+    "Param",
+    "Pipeline",
+    "Reach",
+    "Session",
+    "StaleWrite",
+    "State",
+    "Tool",
+    "Watch",
+    "Way",
+    "update",
+]

@@ -30,8 +30,9 @@ mypy_path = "shipvoice-sdk"
 
 # The enhancer contract names LiveKit's frame types for type checking only;
 # the SDK itself never imports LiveKit.
+# Likewise the integration contract names httpx, the client the host lends.
 [[tool.mypy.overrides]]
-module = ["livekit", "livekit.*"]
+module = ["livekit", "livekit.*", "httpx", "httpx.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
