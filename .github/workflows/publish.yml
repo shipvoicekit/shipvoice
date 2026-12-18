@@ -2,8 +2,10 @@ name: publish
 
 # One package per tag: '<package>-v<version>', for example
 # 'shipvoice-sdk-v0.1.0' or 'shipvoice-plugins-deepgram-v0.1.0'. The tag's
-# version must match the package's pyproject. PyPI trusts this workflow
-# (trusted publishing), so no token is stored anywhere.
+# version must match the package's pyproject. The SDK publishes by trusted
+# publishing. The plugins publish with the PYPI_API_TOKEN secret of the pypi
+# environment, so 41 projects need no publisher of their own on PyPI (the
+# founder, 2026-12-18); one without the secret falls back to trusted publishing.
 on:
   push:
     tags: ["*-v*"]
@@ -45,3 +47,5 @@ jobs:
         run: uv build --package "${{ steps.pkg.outputs.name }}" --out-dir dist
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          password: ${{ startsWith(steps.pkg.outputs.name, 'shipvoice-plugins-') && secrets.PYPI_API_TOKEN || '' }}
