@@ -6,7 +6,7 @@ function fetchReturning(status: number, body: unknown) {
   const calls: { url: string; init: RequestInit }[] = [];
   const impl = (async (url: string, init: RequestInit) => {
     calls.push({ url, init });
-    return new Response(body === null ? "" : JSON.stringify(body), { status });
+    return new Response(body === null ? null : JSON.stringify(body), { status });
   }) as unknown as typeof fetch;
   return { impl, calls };
 }
