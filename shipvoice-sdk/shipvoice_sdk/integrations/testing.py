@@ -3,9 +3,10 @@
     from shipvoice_sdk.integrations.testing import context, load_integration
 
     async def test_a_new_contact_joins_the_campaign():
-        ctx = context(values={"lead_campaign": "c1"}, http=client)
-        await plugin.hooks[0].handle(ctx, request)
-        assert ctx.host.leads == [("c1", "+15550100", "Ada")]
+        fake = context(values={"lead_campaign": "New leads"}, http=client)
+        fake.host.campaigns.add("New leads")
+        await plugin.hooks[0].handle(fake.context, request)
+        assert [lead.phone for _, lead in fake.host.leads] == ["+15550100"]
 
 'MemoryState' keeps state the way the host does: revisions, StaleWrite on a
 put that read an old revision, and lookups by indexed field.
@@ -14,7 +15,7 @@ put that read an old revision, and lookups by indexed field.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
 from typing import Any
@@ -25,6 +26,7 @@ from shipvoice_sdk.integrations.contract import (
     Context,
     HostActions,
     IntegrationPlugin,
+    Lead,
 )
 from shipvoice_sdk.integrations.state import MOST_LOOKUPS, Entry, StaleWrite
 
@@ -75,22 +77,36 @@ class MemoryState:
 class FakeHost:
     """Records what the plugin asked ShipVoice to do."""
 
-    leads: list[tuple[str, str, str | None]] = field(default_factory=list)
+    campaigns: set[str] = field(default_factory=set)
+    leads: list[tuple[str, Lead]] = field(default_factory=list)
     changes: int = 0
-    # Numbers the host treats as already on the campaign or on do-not-call.
+    # Numbers the host treats as on do-not-call.
     refused: set[str] = field(default_factory=set)
 
-    async def add_lead(self, campaign: str, phone: str, name: str | None) -> bool:
-        if phone in self.refused or any(phone == lead[1] for lead in self.leads):
-            return False
-        self.leads.append((campaign, phone, name))
-        return True
+    async def has_campaign(self, name: str) -> bool:
+        return name in self.campaigns
+
+    async def add_leads(self, campaign: str, leads: Sequence[Lead]) -> int:
+        if campaign not in self.campaigns:
+            return 0
+        added = 0
+        for lead in leads:
+            taken = {kept.phone for name, kept in self.leads if name == campaign}
+            if lead.phone in self.refused or lead.phone in taken:
+                continue
+            self.leads.append((campaign, lead))
+            added += 1
+        return added
 
     async def changed(self) -> None:
         self.changes += 1
 
     def actions(self) -> HostActions:
-        return HostActions(add_lead=self.add_lead, changed=self.changed)
+        return HostActions(
+            has_campaign=self.has_campaign,
+            add_leads=self.add_leads,
+            changed=self.changed,
+        )
 
 
 @dataclass(frozen=True)

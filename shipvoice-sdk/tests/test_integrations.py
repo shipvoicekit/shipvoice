@@ -10,8 +10,10 @@ from shipvoice_sdk.integrations import (
     CALL_ENDED,
     GROUP,
     Entry,
+    Every,
     Integration,
     IntegrationPlugin,
+    Lead,
     Outcome,
     StaleWrite,
     Tool,
@@ -32,6 +34,10 @@ async def _run(ctx, args):
     return {}
 
 
+async def _tick(ctx):
+    return None
+
+
 def test_an_integration_fits_what_the_host_loads():
     plugin = Integration(id="acme", name="Acme", test=_test)
     assert isinstance(plugin, IntegrationPlugin)
@@ -50,6 +56,7 @@ def test_an_integration_fits_what_the_host_loads():
             {"tools": (Tool("find", "Find", "", "read", _run),) * 2},
             "names a tool twice: find",
         ),
+        ({"every": (Every("renew", 5, _tick),)}, "more often than once a minute"),
     ],
 )
 def test_a_malformed_integration_is_refused_when_built(given, said):
@@ -107,19 +114,23 @@ def test_two_concurrent_updates_both_land():
     assert entry.revision == 2
 
 
-def test_a_fake_context_records_leads_and_refuses_a_number_twice():
-    fake = context(values={"lead_campaign": "c1"})
+def test_a_fake_context_records_leads_and_leaves_out_a_number_twice():
+    fake = context(values={"lead_campaign": "New leads"})
+    fake.host.campaigns.add("New leads")
+    ada = Lead("+15550100", "Ada", {"vendor_contact": "1"})
 
     async def go():
-        add = fake.context.host.add_lead
-        assert await add("c1", "+15550100", "Ada") is True
-        assert await add("c1", "+15550100", "Ada") is False
-        await fake.context.host.changed()
+        host = fake.context.host
+        assert await host.has_campaign("New leads") is True
+        assert await host.has_campaign("Old leads") is False
+        assert await host.add_leads("New leads", [ada, ada]) == 1
+        assert await host.add_leads("Old leads", [ada]) == 0
+        await host.changed()
 
     asyncio.run(go())
-    assert fake.host.leads == [("c1", "+15550100", "Ada")]
+    assert fake.host.leads == [("New leads", ada)]
     assert fake.host.changes == 1
-    assert fake.context.values == {"lead_campaign": "c1"}
+    assert fake.context.values == {"lead_campaign": "New leads"}
 
 
 INTEGRATION = """

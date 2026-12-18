@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
@@ -92,13 +92,25 @@ class Param:
 
 
 @dataclass(frozen=True)
+class Lead:
+    """A number to call, with what the vendor knows of it."""
+
+    phone: str
+    name: str | None = None
+    # Kept on the lead, like the vendor's own id for the contact.
+    fields: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class HostActions:
     """What an integration may ask ShipVoice to do. The host fills these in;
     a plugin never touches ShipVoice's tables itself."""
 
-    # Put a number on a campaign's list. False when it is already there or on
-    # do-not-call.
-    add_lead: Callable[[str, str, str | None], Awaitable[bool]]
+    # Whether the project has a campaign by this name.
+    has_campaign: Callable[[str], Awaitable[bool]]
+    # Put numbers on a campaign's list. How many were added: a number already
+    # there, or on do-not-call, is left out.
+    add_leads: Callable[[str, Sequence[Lead]], Awaitable[int]]
     # Say the vendor changed, so the host reads this connection's changes now.
     changed: Callable[[], Awaitable[None]]
 
@@ -146,6 +158,8 @@ class Tool:
 
 @dataclass(frozen=True)
 class HookRequest:
+    # What follows '/api/v1/hooks/<integration>/' in the address.
+    path: str
     headers: Mapping[str, str]
     query: Mapping[str, str]
     body: bytes
@@ -159,13 +173,15 @@ class HookResponse:
 
 @dataclass(frozen=True)
 class Hook:
-    """A webhook the host mounts at '/api/v1/hooks/<integration>/<name>'.
+    """A webhook under '/api/v1/hooks/<integration>/'.
 
     'key' reads which connection a request is for, as an indexed state lookup
-    the plugin wrote when it started the vendor's channel ('channel_id',
-    '...'). The host finds that connection and calls 'handle' with its
-    Context; a request it cannot place is refused without reaching the
+    the plugin wrote when it started the vendor's channel (for example
+    ('hook_id', request.path)). The host tries each hook in order, finds the
+    connection the first placement names, and calls 'handle' with its
+    Context; a request no hook places is refused without reaching the
     plugin. Checking the vendor's signature or token is the plugin's job.
+    'name' is for logs.
     """
 
     name: str
@@ -173,11 +189,44 @@ class Hook:
     handle: Callable[[Context, HookRequest], Awaitable[HookResponse]]
 
 
+@dataclass(frozen=True)
+class Every:
+    """Work the host runs for each connection on a timer, like renewing a
+    vendor's push channel before it lapses."""
+
+    name: str
+    seconds: int
+    run: Callable[[Context], Awaitable[None]]
+
+
+@dataclass(frozen=True)
+class RouteRequest:
+    # What follows the route's own path, as the console sent it.
+    query: Mapping[str, str]
+    body: Any
+
+
+@dataclass(frozen=True)
+class Route:
+    """One call the integration's own console page makes, under
+    '/api/v1/projects/<project>/integrations/<integration>/x/<path>'. The
+    host checks the person may use the integration before 'handle' runs."""
+
+    method: str
+    path: str
+    handle: Callable[[Context, RouteRequest], Awaitable[Any]]
+    # write: changes something; only a person who may edit the integration.
+    access: str = "read"
+
+
 Test = Callable[["httpx.AsyncClient", Mapping[str, str]], Awaitable[Outcome]]
 Prepare = Callable[
     ["httpx.AsyncClient", Mapping[str, str]], Awaitable["dict[str, str] | Outcome"]
 ]
 On = Callable[[str, Any, Context], Awaitable[None]]
+# Run when a connection is saved, or removed. What the person is told, or "".
+Connect = Callable[[Context], Awaitable[str]]
+Disconnect = Callable[[Context], Awaitable[None]]
 Upgrade = Callable[[Any, int], Any]
 
 
@@ -196,7 +245,11 @@ class IntegrationPlugin(Protocol):
     prepare: Prepare | None
     events: tuple[str, ...]
     on: On | None
+    on_connect: Connect | None
+    on_disconnect: Disconnect | None
     hooks: tuple[Hook, ...]
+    every: tuple[Every, ...]
+    routes: tuple[Route, ...]
     tools: tuple[Tool, ...]
     # The object behind the CRM capabilities it offers (Crm, CrmPipelines,
     # ContactSync, Watch), or None.
@@ -219,7 +272,11 @@ class Integration:
     prepare: Prepare | None = None
     events: tuple[str, ...] = ()
     on: On | None = None
+    on_connect: Connect | None = None
+    on_disconnect: Disconnect | None = None
     hooks: tuple[Hook, ...] = ()
+    every: tuple[Every, ...] = ()
+    routes: tuple[Route, ...] = ()
     tools: tuple[Tool, ...] = ()
     crm: Any = None
     state_version: int = 1
@@ -240,6 +297,11 @@ class Integration:
             )
         if self.events and self.on is None:
             raise ValueError(f"{self.id} lists events but has no 'on' to handle them")
+        short = [e.name for e in self.every if e.seconds < 60]
+        if short:
+            raise ValueError(
+                f"{self.id} runs {', '.join(short)} more often than once a minute"
+            )
         if self.state_version > 1 and self.upgrade is None:
             raise ValueError(
                 f"{self.id} is at state version {self.state_version} with no 'upgrade'"
@@ -248,6 +310,8 @@ class Integration:
             ("field", [f.name for f in self.fields]),
             ("hook", [h.name for h in self.hooks]),
             ("tool", [t.id for t in self.tools]),
+            ("timer", [e.name for e in self.every]),
+            ("route", [f"{r.method} {r.path}" for r in self.routes]),
         ):
             twice = sorted({n for n in names if names.count(n) > 1})
             if twice:
