@@ -1,0 +1,15 @@
+"""The telnyx provider, called directly through livekit-plugins-openai.
+
+Not installed by default: add the package and the plugin name to a preset.
+"""
+
+from shipvoice_sdk.providers import DirectProvider
+
+plugin = DirectProvider(
+    id="telnyx",
+    package="livekit-plugins-openai",
+    module="openai",
+    stages=("llm",),
+    credentials=("TELNYX_API_KEY",),
+    classes=(("llm", "openai:LLM.with_telnyx"),),
+)

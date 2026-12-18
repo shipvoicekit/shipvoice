@@ -1,0 +1,24 @@
+[project]
+name = "shipvoice-plugins-xai"
+version = "0.1.0"
+description = "Grok for the agent's words and Grok Voice, through livekit-plugins-xai, for ShipVoice"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "shipvoice-sdk==0.1.0",
+    "livekit-plugins-xai==1.9.1",
+]
+
+[project.entry-points."shipvoice.plugins"]
+"provider.xai" = "shipvoice_plugins.xai:plugin"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# No __init__.py in shipvoice_plugins/: every package shares the one import path.
+packages = ["shipvoice_plugins"]
+
+[tool.uv.sources]
+shipvoice-sdk = { workspace = true }
