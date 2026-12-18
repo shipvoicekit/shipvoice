@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/assets/components.png" alt="What's inside shipvoice-plugins: providers, memory, knowledge, noise and integrations, built on shipvoice-sdk, between an agent's config and ShipVoice" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/components-dark.png">
+    <img src="docs/assets/components.png" alt="What's inside shipvoice-plugins: providers, memory, knowledge, noise and integrations, built on shipvoice-sdk, between an agent's config and ShipVoice" width="100%">
+  </picture>
 </p>
 
 <h3 align="center">Every vendor a ShipVoice agent can use, one package each.</h3>
