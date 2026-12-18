@@ -6,6 +6,7 @@ A plugin gives a ShipVoice agent one more vendor or capability: a speech or mode
 
 ```
 shipvoice-sdk/                 the contract, a fake host for tests, 'check' and 'new'
+shipvoice-sdk-ui/              npm @shipvoice/sdk-ui: an integration's console page
 plugins/providers/             speech-to-text, text-to-speech, LLM and realtime vendors
 plugins/memory/                long-term memory: mem0, zep, graphiti
 plugins/knowledge/             document search: pgvector, qdrant

@@ -1,0 +1,62 @@
+name: publish-npm
+
+# One npm package per tag: 'npm/<name>-v<version>', for example
+# 'npm/sdk-ui-v0.1.0' for @shipvoice/sdk-ui. The slash keeps these tags out of
+# the PyPI workflow, whose '*-v*' never matches a '/'. The tag's version must
+# match the package.json. The first publish of a package uses the NPM_TOKEN
+# secret of the npm environment; once npm has a trusted publisher for it, the
+# token can go and the same step publishes through OIDC.
+on:
+  push:
+    tags: ["npm/*-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "An existing tag, like npm/sdk-ui-v0.1.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4.4.0
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: oven-sh/setup-bun@v2.2.0
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - name: Find the package and check its version
+        id: pkg
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          rest="${TAG#npm/}"
+          name="${rest%-v*}"
+          want="${rest##*-v}"
+          if [ "$name" = "sdk-ui" ]; then dir="shipvoice-sdk-ui"; else dir="plugins/integrations/$name/ui"; fi
+          have="$(jq -r .version "$dir/package.json")"
+          if [ "$have" != "$want" ]; then echo "$dir is $have, the tag says $want"; exit 1; fi
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+      - name: Check and build
+        working-directory: ${{ steps.pkg.outputs.dir }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          bun run test
+          bun run build
+      - name: Publish to npm
+        working-directory: ${{ steps.pkg.outputs.dir }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public --provenance

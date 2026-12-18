@@ -28,6 +28,28 @@ jobs:
         working-directory: shipvoice-sdk
         run: uv run --no-sync --with pytest==9.1.1 pytest -q tests
 
+  # The npm package integrations build their console page on.
+  sdk-ui:
+    name: sdk-ui (tsc, prettier, vitest, build)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: shipvoice-sdk-ui
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: oven-sh/setup-bun@v2.2.0
+      - run: bun install --frozen-lockfile
+      - name: Tsc
+        run: bunx tsc --noEmit
+      - name: Prettier
+        run: bun run format
+      - name: Vitest
+        run: bun run test
+      - name: Build
+        run: bun run build
+      - name: Nothing imports ShipVoice Pro
+        run: "! grep -rnE 'from \"@/' src"
+
   # Every plugin folder, found on disk, so a new plugin needs no edit here.
   list:
     runs-on: ubuntu-24.04
