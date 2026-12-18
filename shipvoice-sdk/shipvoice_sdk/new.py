@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from shipvoice_sdk.version import __version__
+from shipvoice_sdk.registry import sdk_requirement
 
 # The slots 'new' writes, and the folder each lives in.
 KINDS = {
@@ -35,7 +35,7 @@ description = "{what}, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk=={__version__}",{extra}
+    "{sdk_requirement()}",{extra}
 ]
 
 [project.entry-points."shipvoice.plugins"]

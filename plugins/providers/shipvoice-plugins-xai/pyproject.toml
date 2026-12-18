@@ -5,7 +5,7 @@ description = "Grok for the agent's words and Grok Voice, through livekit-plugin
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==0.1.0",
+    "shipvoice-sdk>=0.1.0,<0.2",
     "livekit-plugins-xai==1.9.1",
 ]
 

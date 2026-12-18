@@ -12,7 +12,7 @@ plugins/knowledge/             document search: pgvector, qdrant
 plugins/noise/                 noise cancellation on LiveKit Cloud
 ```
 
-Every plugin depends on `shipvoice-sdk` alone, pinned exactly, and on its vendor's own library. None imports ShipVoice.
+Every plugin depends on `shipvoice-sdk` alone, on its contract line (for example >=0.1.0,<0.2), and exactly on its vendor's own library. None imports ShipVoice.
 
 ## Build a plugin
 

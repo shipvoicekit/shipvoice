@@ -5,7 +5,7 @@ description = "OpenAI for speech to text, the words, the voice and realtime, thr
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==0.1.0",
+    "shipvoice-sdk>=0.1.0,<0.2",
     "livekit-plugins-openai==1.9.1",
 ]
 

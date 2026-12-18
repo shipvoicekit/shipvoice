@@ -5,7 +5,7 @@ description = "Gladia speech to text, through livekit-plugins-gladia, for ShipVo
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==0.1.0",
+    "shipvoice-sdk>=0.1.0,<0.2",
     "livekit-plugins-gladia==1.9.1",
 ]
 

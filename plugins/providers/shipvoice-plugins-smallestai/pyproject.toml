@@ -5,7 +5,7 @@ description = "Smallest AI speech to text and voices, through livekit-plugins-sm
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk==0.1.0",
+    "shipvoice-sdk>=0.1.0,<0.2",
     "livekit-plugins-smallestai==1.9.1",
 ]
 

@@ -109,16 +109,34 @@ def listing_problems(listings: Iterable[Listing]) -> list[Problem]:
     return problems
 
 
-_PIN = re.compile(r"^shipvoice-sdk\s*==\s*([0-9][0-9A-Za-z.]*)\s*(;.*)?$")
+_REQUIREMENT = re.compile(r"^shipvoice-sdk\s*(?P<spec>[^;]*)(;.*)?$")
+_LOWER = re.compile(r"(?:==|>=)\s*([0-9][0-9A-Za-z.]*)")
+_UPPER = re.compile(r"<\s*[0-9]")
+
+
+def sdk_requirement(version: str = __version__) -> str:
+    """What a plugin built on SDK 'version' requires: that version up to the next contract line."""
+    line = contract_line(version)
+    if line.startswith("0."):
+        upper = f"0.{int(line.split('.')[1]) + 1}"
+    else:
+        upper = str(int(line) + 1)
+    return f"{SDK_PACKAGE}>={version},<{upper}"
+
+
+def _sdk_spec(dist: Distribution) -> str | None:
+    for requirement in dist.requires or []:
+        found = _REQUIREMENT.match(requirement.strip())
+        if found:
+            return found.group("spec").replace(" ", "")
+    return None
 
 
 def sdk_pin(dist: Distribution) -> str | None:
-    """The SDK version a plugin package pins exactly, or None when it pins none."""
-    for requirement in dist.requires or []:
-        found = _PIN.match(requirement.strip())
-        if found:
-            return found.group(1)
-    return None
+    """The SDK version a plugin package was built on: the lowest it accepts, or None."""
+    spec = _sdk_spec(dist)
+    found = _LOWER.search(spec or "")
+    return found.group(1) if found else None
 
 
 def contract_problem(
@@ -128,14 +146,26 @@ def contract_problem(
     if pinned is None:
         return Problem(
             problem=f"{package} does not pin {SDK_PACKAGE}",
-            cause="a plugin names the contract it was built on with an exact pin",
-            fix=f"add '{SDK_PACKAGE}=={__version__}' to {package}'s dependencies",
+            cause="a plugin names the contract it was built on with its SDK requirement",
+            fix=f"add '{sdk_requirement()}' to {package}'s dependencies",
         )
     if contract_line(pinned) != contract_line(host):
         return Problem(
             problem=f"{package} is built on contract {contract_line(pinned)}, this host runs contract {contract_line(host)}",
-            cause=f"{package} pins {SDK_PACKAGE}=={pinned}",
+            cause=f"{package} requires {SDK_PACKAGE} {pinned} or later",
             fix=f"install a release of {package} built on {SDK_PACKAGE} {contract_line(host)}.x",
+        )
+    return None
+
+
+def bound_problem(package: str, dist: Distribution) -> Problem | None:
+    """Why a package's SDK requirement could take in another contract line, or None."""
+    spec = _sdk_spec(dist) or ""
+    if ">=" in spec and not _UPPER.search(spec):
+        return Problem(
+            problem=f"{package} requires {SDK_PACKAGE} with no upper bound",
+            cause="a later contract line could install beside it and break it",
+            fix=f"require '{sdk_requirement()}' instead",
         )
     return None
 

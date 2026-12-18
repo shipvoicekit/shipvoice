@@ -15,6 +15,7 @@ from shipvoice_sdk.contracts import PROTOCOLS
 from shipvoice_sdk.registry import (
     GROUP,
     Problem,
+    bound_problem,
     contract_problem,
     discover,
     listing_problems,
@@ -49,6 +50,9 @@ def check_package(package: str) -> list[Problem]:
     pin = contract_problem(dist.name, sdk_pin(dist))
     if pin is not None:
         problems.append(pin)
+    bound = bound_problem(dist.name, dist)
+    if bound is not None:
+        problems.append(bound)
     for ep in eps:
         slot, _, plugin_id = ep.name.partition(".")
         if slot not in PROTOCOLS or not plugin_id:

@@ -22,7 +22,7 @@ def make_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Ma
         name: str,
         entry_points: dict[str, str],
         code: str,
-        requires: tuple[str, ...] = ("shipvoice-sdk==0.1.0",),
+        requires: tuple[str, ...] = ("shipvoice-sdk<0.2,>=0.1.0",),
     ) -> str:
         module = name.replace("-", "_")
         (tmp_path / f"{module}.py").write_text(code)
