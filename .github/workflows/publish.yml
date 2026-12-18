@@ -7,6 +7,12 @@ name: publish
 on:
   push:
     tags: ["*-v*"]
+  # Publish an existing tag again by hand, for example after a failed upload.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "An existing tag, like shipvoice-sdk-v0.1.0"
+        required: true
 
 permissions:
   contents: read
@@ -20,11 +26,13 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v4.4.0
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: astral-sh/setup-uv@v6.8.0
       - name: Find the package and check its version
         id: pkg
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
           name="${TAG%-v*}"
@@ -36,4 +44,4 @@ jobs:
       - name: Build
         run: uv build --package "${{ steps.pkg.outputs.name }}" --out-dir dist
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@v1.12.4
+        uses: pypa/gh-action-pypi-publish@v1.14.3
