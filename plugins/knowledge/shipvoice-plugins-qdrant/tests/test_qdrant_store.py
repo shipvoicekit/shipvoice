@@ -5,8 +5,8 @@ stubbed."""
 import asyncio
 from typing import ClassVar
 
-import shipvoice_plugins.qdrant as qs
-from shipvoice_plugins.qdrant import QdrantStore
+import shipvoice_plugins.knowledge.qdrant as qs
+from shipvoice_plugins.knowledge.qdrant import QdrantStore
 from shipvoice_sdk.features.knowledge import Document
 from shipvoice_sdk.testing import settings
 

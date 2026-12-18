@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-plugins-graphiti"
-version = "0.1.0"
+version = "0.1.1"
 description = "Long-term caller memory in a Graphiti graph, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"memory.graphiti" = "shipvoice_plugins.graphiti:plugin"
+"memory.graphiti" = "shipvoice_plugins.memory.graphiti:plugin"
 
 [build-system]
 requires = ["hatchling"]

@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-plugins-qdrant"
-version = "0.1.0"
+version = "0.1.1"
 description = "The worker's own knowledge store in Qdrant, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"knowledge.qdrant" = "shipvoice_plugins.qdrant:plugin"
+"knowledge.qdrant" = "shipvoice_plugins.knowledge.qdrant:plugin"
 
 [build-system]
 requires = ["hatchling"]

@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-plugins-minimax"
-version = "0.1.0"
+version = "0.1.1"
 description = "MiniMax voices, through livekit-plugins-minimax-ai, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"provider.minimax" = "shipvoice_plugins.minimax:plugin"
+"provider.minimax" = "shipvoice_plugins.providers.minimax:plugin"
 
 [build-system]
 requires = ["hatchling"]

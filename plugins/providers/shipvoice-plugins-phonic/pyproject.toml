@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-plugins-phonic"
-version = "0.1.0"
+version = "0.1.1"
 description = "Phonic speech to speech, through livekit-plugins-phonic, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"provider.phonic" = "shipvoice_plugins.phonic:plugin"
+"provider.phonic" = "shipvoice_plugins.providers.phonic:plugin"
 
 [build-system]
 requires = ["hatchling"]

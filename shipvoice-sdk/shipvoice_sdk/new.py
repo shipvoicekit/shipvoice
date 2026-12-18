@@ -1,8 +1,9 @@
 """'shipvoice-sdk new <slot> <id>': a plugin package that installs, loads and passes its test.
 
 The package lands in 'plugins/<kind>/shipvoice-plugins-<id>/', the layout every
-ShipVoice plugin uses, with its code under 'shipvoice_plugins/<id>/' (no
-'__init__.py' in 'shipvoice_plugins/', so all plugins share one import path).
+ShipVoice plugin uses, with its code under 'shipvoice_plugins/<kind>/<id>/' (no
+'__init__.py' in 'shipvoice_plugins/' or '<kind>/', so all plugins share one
+import path: 'from shipvoice_plugins.memory import mem0').
 """
 
 from __future__ import annotations
@@ -39,14 +40,14 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"{slot}.{plugin_id}" = "shipvoice_plugins.{plugin_id}:plugin"
+"{slot}.{plugin_id}" = "shipvoice_plugins.{KINDS[slot]}.{plugin_id}:plugin"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# No __init__.py in shipvoice_plugins/: every package shares the one import path.
+# No __init__.py in shipvoice_plugins/ or its kind folder: every package shares the one import path.
 packages = ["shipvoice_plugins"]
 '''
 
@@ -229,12 +230,13 @@ def new_package(slot: str, plugin_id: str, root: Path) -> Path:
     # A provider wraps its vendor's LiveKit plugin: add 'livekit-plugins-<vendor>'
     # pinned exactly once you know its name. Tools are LiveKit function tools.
     extra = '\n    "livekit-agents==1.9.1",' if slot in ("provider", "tool") else ""
-    (folder / "shipvoice_plugins" / plugin_id).mkdir(parents=True)
+    code_dir = folder / "shipvoice_plugins" / KINDS[slot] / plugin_id
+    code_dir.mkdir(parents=True)
     (folder / "tests").mkdir()
     (folder / "pyproject.toml").write_text(_pyproject(slot, plugin_id, what, extra))
     (folder / "README.md").write_text(
         f"# shipvoice-plugins-{plugin_id}\n\n{what}, for ShipVoice. MIT.\n"
     )
-    (folder / "shipvoice_plugins" / plugin_id / "__init__.py").write_text(code)
+    (code_dir / "__init__.py").write_text(code)
     (folder / "tests" / f"test_{plugin_id}.py").write_text(test)
     return folder

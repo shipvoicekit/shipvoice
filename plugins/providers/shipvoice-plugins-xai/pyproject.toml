@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-plugins-xai"
-version = "0.1.0"
+version = "0.1.1"
 description = "Grok for the agent's words and Grok Voice, through livekit-plugins-xai, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"provider.xai" = "shipvoice_plugins.xai:plugin"
+"provider.xai" = "shipvoice_plugins.providers.xai:plugin"
 
 [build-system]
 requires = ["hatchling"]

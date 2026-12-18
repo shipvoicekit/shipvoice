@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-plugins-cambai"
-version = "0.1.0"
+version = "0.1.1"
 description = "Camb.ai voices, through livekit-plugins-cambai, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"provider.cambai" = "shipvoice_plugins.cambai:plugin"
+"provider.cambai" = "shipvoice_plugins.providers.cambai:plugin"
 
 [build-system]
 requires = ["hatchling"]

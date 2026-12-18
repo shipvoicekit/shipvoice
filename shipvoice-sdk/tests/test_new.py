@@ -6,7 +6,7 @@ import tomllib
 
 import pytest
 from shipvoice_sdk.cli import main
-from shipvoice_sdk.new import NewError, new_package
+from shipvoice_sdk.new import KINDS, NewError, new_package
 from shipvoice_sdk.version import __version__
 
 
@@ -17,14 +17,15 @@ def test_new_writes_a_package_that_pins_this_sdk_and_compiles(tmp_path, slot):
     assert project["name"] == "shipvoice-plugins-acme"
     assert f"shipvoice-sdk>={__version__},<0.2" in project["dependencies"]
     assert project["entry-points"]["shipvoice.plugins"] == {
-        f"{slot}.acme": "shipvoice_plugins.acme:plugin"
+        f"{slot}.acme": f"shipvoice_plugins.{KINDS[slot]}.acme:plugin"
     }
     for path in (
-        folder / "shipvoice_plugins/acme/__init__.py",
+        folder / f"shipvoice_plugins/{KINDS[slot]}/acme/__init__.py",
         folder / "tests/test_acme.py",
     ):
         compile(path.read_text(), str(path), "exec")
     assert not (folder / "shipvoice_plugins/__init__.py").exists()
+    assert not (folder / f"shipvoice_plugins/{KINDS[slot]}/__init__.py").exists()
 
 
 def test_new_refuses_a_bad_id_and_an_existing_folder(tmp_path):
