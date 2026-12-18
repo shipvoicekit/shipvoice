@@ -1,10 +1,10 @@
 [project]
 name = "shipvoice-plugins-telnyx"
-version = "0.28.1"
+version = "0.29.0"
 description = "Telnyx-hosted models for the agent's words, through OpenAI's API, through livekit-plugins-openai, for ShipVoice Pro"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice-agent==0.28.1",
+    "shipvoice-agent==0.29.0",
     "livekit-plugins-openai==1.9.1",
 ]
 
