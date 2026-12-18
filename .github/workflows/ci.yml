@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
 
+# GitHub's own runners: this repository is public, so a pull request from a
+# fork must never run on our self-hosted machines.
 permissions:
   contents: read
 
@@ -12,7 +14,7 @@ jobs:
   # Lint and type-check the whole tree; the SDK's own tests.
   sdk:
     name: sdk (ruff, mypy, pytest)
-    runs-on: [self-hosted, ci]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
@@ -28,7 +30,7 @@ jobs:
 
   # Every plugin folder, found on disk, so a new plugin needs no edit here.
   list:
-    runs-on: [self-hosted, ci]
+    runs-on: ubuntu-24.04
     outputs:
       packages: ${{ steps.find.outputs.packages }}
     steps:
@@ -43,7 +45,7 @@ jobs:
   plugin:
     needs: list
     name: plugin ${{ matrix.package }}
-    runs-on: [self-hosted, ci]
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
