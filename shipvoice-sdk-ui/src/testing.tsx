@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { IntegrationHost, type Connection, type Host, type HostApi } from "./host";
+import { IntegrationHost, type Connection, type Host, type HostApi } from "./host.js";
 
 /** A request a page made through a fake host's api. */
 export interface FakeCall {

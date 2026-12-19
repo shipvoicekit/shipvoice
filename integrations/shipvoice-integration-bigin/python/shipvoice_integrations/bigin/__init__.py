@@ -8,14 +8,12 @@ CrmPipelines, ContactSync, Watch); this package names no part of ShipVoice.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
 
 import httpx
-from shipvoice_integrations.bigin import alerts
+from shipvoice_integrations.bigin import alerts, pages
 from shipvoice_integrations.bigin.crm import TIMEOUT_S, BiginCrm, zoho_swap_code
 from shipvoice_integrations.bigin.version import __version__
 from shipvoice_sdk.integrations import (
-    Context,
     CrmRefused,
     Every,
     Field,
@@ -23,7 +21,6 @@ from shipvoice_sdk.integrations import (
     Integration,
     Outcome,
     Route,
-    RouteRequest,
     Way,
 )
 
@@ -69,10 +66,6 @@ async def prepare(
         return Outcome(False, str(refused))
     except httpx.HTTPError as error:
         return _unreachable(error)
-
-
-async def _alert_status(ctx: Context, request: RouteRequest) -> Any:
-    return await alerts.status(ctx)
 
 
 plugin = Integration(
@@ -127,7 +120,11 @@ plugin = Integration(
     on_disconnect=alerts.unsubscribe,
     hooks=(Hook("alert", alerts.placed, alerts.receive),),
     every=(Every("renew_alerts", 300, alerts.renew),),
-    routes=(Route("GET", "/alerts", _alert_status),),
+    routes=(
+        Route("GET", "/overview", pages.overview),
+        Route("GET", "/pipelines", pages.pipelines),
+        Route("GET", "/activity", pages.activity),
+    ),
     crm=CRM,
 )
 

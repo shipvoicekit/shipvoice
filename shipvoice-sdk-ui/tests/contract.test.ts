@@ -13,3 +13,32 @@ test("an integration's UI carries its id, page and the contract line", () => {
 test.each(["Bigin", "b", "1crm", "big-in", ""])("an id like '%s' is refused", (id) => {
   expect(() => defineIntegrationUI({ id, Page })).toThrow(IntegrationUIError);
 });
+
+const Panel = () => null;
+
+test("an integration's tabs sit between the console's own, in the order given", () => {
+  const ui = defineIntegrationUI({
+    id: "bigin",
+    tabs: [
+      { id: "sync", label: "Sync", Panel },
+      { id: "pipelines", label: "Pipelines", Panel },
+    ],
+  });
+  expect(ui.tabs?.map((t) => t.id)).toEqual(["sync", "pipelines"]);
+  expect(ui.Page).toBeUndefined();
+});
+
+test("an integration with neither tabs nor a page is refused", () => {
+  expect(() => defineIntegrationUI({ id: "bigin" })).toThrow(IntegrationUIError);
+});
+
+test.each(["tools", "account", "Sync"])("a tab id like '%s' is refused", (id) => {
+  expect(() => defineIntegrationUI({ id: "bigin", tabs: [{ id, label: "X", Panel }] })).toThrow(
+    IntegrationUIError,
+  );
+});
+
+test("two tabs with one id are refused", () => {
+  const tab = { id: "sync", label: "Sync", Panel };
+  expect(() => defineIntegrationUI({ id: "bigin", tabs: [tab, tab] })).toThrow(IntegrationUIError);
+});

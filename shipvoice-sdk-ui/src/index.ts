@@ -5,8 +5,9 @@ export {
   type ConnectProps,
   type ContactPanelProps,
   type IntegrationUI,
+  type IntegrationTab,
   type IntegrationUIInput,
-} from "./contract";
+} from "./contract.js";
 export {
   IntegrationHost,
   useConnection,
@@ -19,5 +20,5 @@ export {
   type HostApi,
   type Project,
   type Toast,
-} from "./host";
-export { HostApiError, isOwnPath, scopedApi } from "./api";
+} from "./host.js";
+export { HostApiError, isOwnPath, scopedApi } from "./api.js";

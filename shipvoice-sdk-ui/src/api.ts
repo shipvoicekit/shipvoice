@@ -1,4 +1,4 @@
-import type { HostApi } from "./host";
+import type { HostApi } from "./host.js";
 
 export class HostApiError extends Error {
   override name = "HostApiError";
