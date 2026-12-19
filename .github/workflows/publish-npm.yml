@@ -1,7 +1,8 @@
 name: publish-npm
 
 # One npm package per tag: 'npm/<name>-v<version>', for example
-# 'npm/sdk-ui-v0.1.0' for @shipvoice/sdk-ui. The slash keeps these tags out of
+# 'npm/sdk-ui-v0.1.0' for @shipvoice/sdk-ui and 'npm/integration-bigin-v0.1.0'
+# for @shipvoice/integration-bigin (integrations/shipvoice-integration-bigin/ui). The slash keeps these tags out of
 # the PyPI workflow, whose '*-v*' never matches a '/'. The tag's version must
 # match the package.json. The first publish of a package uses the NPM_TOKEN
 # secret of the npm environment; once npm has a trusted publisher for it, the
@@ -43,7 +44,7 @@ jobs:
           rest="${TAG#npm/}"
           name="${rest%-v*}"
           want="${rest##*-v}"
-          if [ "$name" = "sdk-ui" ]; then dir="shipvoice-sdk-ui"; else dir="plugins/integrations/$name/ui"; fi
+          if [ "$name" = "sdk-ui" ]; then dir="shipvoice-sdk-ui"; else dir="integrations/shipvoice-$name/ui"; fi
           have="$(jq -r .version "$dir/package.json")"
           if [ "$have" != "$want" ]; then echo "$dir is $have, the tag says $want"; exit 1; fi
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
