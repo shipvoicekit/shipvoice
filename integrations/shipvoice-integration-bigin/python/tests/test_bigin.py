@@ -29,6 +29,48 @@ GOOD = {
 }
 
 
+# One team pipeline as Bigin's layouts API describes it: two sub-pipelines,
+# the second limited to two of the three stages.
+LAYOUTS = [
+    {
+        "id": "pl1",
+        "display_label": "Sales Pipeline Standard",
+        "sections": [
+            {
+                "fields": [
+                    {
+                        "api_name": "Stage",
+                        "pick_list_values": [
+                            {"display_value": "Qualification"},
+                            {"display_value": "Proposal"},
+                            {"display_value": "Closed Won"},
+                        ],
+                    },
+                    {
+                        "api_name": "Sub_Pipeline",
+                        "pick_list_values": [
+                            {"display_value": "New business"},
+                            {
+                                "display_value": "Renewals",
+                                "maps": [
+                                    {
+                                        "api_name": "Stage",
+                                        "pick_list_values": [
+                                            {"display_value": "Proposal"},
+                                            {"display_value": "Closed Won"},
+                                        ],
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            }
+        ],
+    }
+]
+
+
 class Bigin:
     def __init__(self, known: bool = True) -> None:
         self.known = known
@@ -91,6 +133,8 @@ class Bigin:
             return httpx.Response(201, json={"data": [{"details": {"id": "bn1"}}]})
         if path == "/bigin/v2/actions/watch":
             return self._watch(request, body)
+        if path == "/bigin/v2/settings/layouts":
+            return httpx.Response(200, json={"layouts": LAYOUTS})
         if path.startswith("/bigin/v2/Contacts/") and request.method == "GET":
             found = self.contacts.get(path.rsplit("/", 1)[1])
             return (
@@ -391,15 +435,69 @@ def test_disconnecting_bigin_stops_the_alerts():
     assert _run(lambda: fake.state.get(alerts.KEY)) is None
 
 
-def test_the_page_reads_the_alert_channels_state():
+def _page(fake, path: str):
     plugin = load_integration("bigin")
+    (route,) = [r for r in plugin.routes if r.method == "GET" and r.path == path]
+    return _run(lambda: route.handle(fake.context, RouteRequest(query={}, body=None)))
+
+
+def test_the_page_reads_the_alert_channels_state_and_the_campaign():
     bigin = Bigin()
     bigin.refuse_watch = True
     fake = _connected(bigin)
     _run(lambda: alerts.subscribe(fake.context))
-    (route,) = plugin.routes
-    shown = _run(lambda: route.handle(fake.context, RouteRequest(query={}, body=None)))
-    assert shown == {
-        "state": "refused",
-        "problem": "Bigin refused to send new-contact alerts: No permission.",
+    assert _page(fake, "/overview") == {
+        "alerts": {
+            "state": "refused",
+            "problem": "Bigin refused to send new-contact alerts: No permission.",
+        },
+        "campaign": CAMPAIGN,
     }
+
+
+def test_the_page_lists_each_pipeline_with_its_stages_read_live():
+    fake = _connected(Bigin())
+    assert _page(fake, "/pipelines") == {
+        "pipelines": [
+            {
+                "id": "pl1",
+                "name": "Sales Pipeline Standard",
+                "subs": [
+                    {
+                        "name": "New business",
+                        "stages": ["Qualification", "Proposal", "Closed Won"],
+                    },
+                    {"name": "Renewals", "stages": ["Proposal", "Closed Won"]},
+                ],
+            }
+        ],
+        "problem": None,
+    }
+
+
+def test_the_page_says_why_when_bigin_cannot_be_read():
+    revoked = dict(GOOD, client_id="other", refresh_token="1000.revoked")
+    fake = context(values=revoked, http=client(Bigin()), public_url=PUBLIC)
+    shown = _page(fake, "/pipelines")
+    assert shown["pipelines"] == []
+    assert shown["problem"]
+
+
+def test_each_alert_is_kept_for_the_page_newest_first():
+    bigin = Bigin()
+    bigin.contacts["n1"] = {"id": "n1", "First_Name": "Ada", "Mobile": "+15550001111"}
+    fake = _connected(bigin)
+    _run(lambda: alerts.subscribe(fake.context))
+    (channel,) = bigin.channels.values()
+    hook_id = _run(lambda: fake.state.get(alerts.KEY)).value["hook_id"]
+    for body in (
+        {"module": "Contacts", "operation": "insert", "ids": ["n1"]},
+        {"module": "Pipelines", "operation": "update", "ids": ["d1", "d2"]},
+    ):
+        alert = _alert(hook_id, channel["token"], **body)
+        _run(lambda alert=alert: alerts.receive(fake.context, alert))
+    events = _page(fake, "/activity")["events"]
+    assert [(e["module"], e["records"], e["leads_added"]) for e in events] == [
+        ("Pipelines", 2, 0),
+        ("Contacts", 1, 1),
+    ]

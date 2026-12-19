@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { useConnection, useHostApi, useProject, useToast } from "../src";
+import { AccountBlock, ToolsBlock, useConnection, useHostApi, useProject, useToast } from "../src";
 import { WithHost, fakeHost } from "../src/testing";
 
 function Pipelines() {
@@ -58,4 +58,26 @@ test("a fake host records api calls and toasts for a plugin's tests", async () =
     { method: "POST", path: "/deals", body: { name: "x" } },
   ]);
   expect(host.toasts).toEqual([{ kind: "success", message: "Saved" }]);
+});
+
+test("a page places the console's account and tools blocks wherever it wants them", () => {
+  function Page() {
+    return (
+      <div>
+        <h2>Overview</h2>
+        <AccountBlock />
+        <ToolsBlock />
+      </div>
+    );
+  }
+  const host = fakeHost({
+    blocks: { Account: () => <p>Account from the console</p> },
+  });
+  render(
+    <WithHost host={host}>
+      <Page />
+    </WithHost>,
+  );
+  expect(screen.getByText("Account from the console")).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Tools" })).toBeTruthy();
 });

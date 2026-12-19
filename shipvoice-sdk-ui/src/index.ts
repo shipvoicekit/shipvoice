@@ -8,12 +8,15 @@ export {
   type IntegrationUIInput,
 } from "./contract";
 export {
+  AccountBlock,
   IntegrationHost,
+  ToolsBlock,
   useConnection,
   useConnections,
   useHostApi,
   useProject,
   useToast,
+  type Blocks,
   type Connection,
   type Host,
   type HostApi,

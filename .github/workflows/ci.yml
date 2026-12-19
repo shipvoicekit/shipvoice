@@ -50,6 +50,34 @@ jobs:
       - name: Nothing imports ShipVoice Pro
         run: "! grep -rnE 'from \"@/' src"
 
+  # Each integration's own console page, built on this branch's sdk-ui.
+  integration-ui:
+    name: integration ui (${{ matrix.package }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [shipvoice-integration-bigin]
+    defaults:
+      run:
+        working-directory: integrations/${{ matrix.package }}/ui
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: oven-sh/setup-bun@v2.2.0
+      - name: Build sdk-ui from this branch
+        working-directory: shipvoice-sdk-ui
+        run: bun install --frozen-lockfile && bun run build
+      - name: Use it in place of the published one
+        run: npm pkg set "dependencies.@shipvoice/sdk-ui=file:../../../shipvoice-sdk-ui" && bun install
+      - name: Tsc
+        run: bunx tsc --noEmit
+      - name: Prettier
+        run: bun run format
+      - name: Vitest
+        run: bun run test
+      - name: Build
+        run: bun run build
+
   # Every plugin folder, found on disk, so a new plugin needs no edit here.
   list:
     runs-on: ubuntu-24.04

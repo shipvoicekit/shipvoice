@@ -41,6 +41,9 @@ LIFE = timedelta(hours=23)
 RENEW_WITHIN = timedelta(hours=12)
 # The most new contacts read from one alert.
 MOST_IDS = 25
+# The latest alerts, newest first, for the page's Activity.
+ACTIVITY = "activity"
+MOST_ACTIVITY = 20
 
 CRM = BiginCrm()
 
@@ -231,10 +234,27 @@ async def receive(ctx: Context, request: HookRequest) -> HookResponse:
         except Exception:
             # The sweep reads it again within five minutes.
             ctx.log.info("bigin: a change was not read now")
+    added = 0
     if alert.get("module") == "Contacts" and alert.get("operation") == "insert":
         ids = [str(i) for i in alert.get("ids") or []][:MOST_IDS]
-        await add_new_leads(ctx, ids)
+        added = await add_new_leads(ctx, ids)
+    await _record(ctx, alert, added)
     return HookResponse(status=204)
+
+
+async def _record(ctx: Context, alert: dict[str, Any], added: int) -> None:
+    event = {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "module": str(alert.get("module") or ""),
+        "operation": str(alert.get("operation") or ""),
+        "records": len(alert.get("ids") or []),
+        "leads_added": added,
+    }
+    await update(
+        ctx.state,
+        ACTIVITY,
+        lambda kept: [event, *(kept or [])][:MOST_ACTIVITY],
+    )
 
 
 async def add_new_leads(ctx: Context, ids: list[str]) -> int:
