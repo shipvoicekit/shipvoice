@@ -21,9 +21,29 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  # Which GitHub environment the upload runs in. A package already on PyPI
+  # uses 'pypi'. A new one uses 'pypi-<short name>': PyPI keeps one pending
+  # trusted publisher per repository, workflow and environment, so each new
+  # package needs an environment of its own (2026-12-19).
+  where:
     runs-on: ubuntu-24.04
-    environment: pypi
+    outputs:
+      environment: ${{ steps.env.outputs.environment }}
+    steps:
+      - id: env
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          name="${TAG%-v*}"
+          code="$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/$name/json")"
+          if [ "$code" = 200 ]; then env=pypi; else env="pypi-${name#shipvoice-plugins-}"; fi
+          echo "environment=$env" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: where
+    runs-on: ubuntu-24.04
+    environment: ${{ needs.where.outputs.environment }}
     permissions:
       contents: read
       id-token: write
