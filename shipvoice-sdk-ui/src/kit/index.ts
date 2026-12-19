@@ -3,22 +3,22 @@
  * page looks native. Classes resolve against the console's CSS variables when
  * the page runs inside it.
  */
-export * from "./alert";
-export * from "./badge";
-export * from "./button";
-export * from "./card";
-export * from "./checkbox";
-export * from "./dialog";
-export * from "./dropdown-menu";
-export * from "./empty";
-export * from "./field";
-export * from "./input";
-export * from "./label";
-export * from "./select";
-export * from "./separator";
-export * from "./skeleton";
-export * from "./switch";
-export * from "./table";
-export * from "./tabs";
-export * from "./tooltip";
+export * from "./alert.js";
+export * from "./badge.js";
+export * from "./button.js";
+export * from "./card.js";
+export * from "./checkbox.js";
+export * from "./dialog.js";
+export * from "./dropdown-menu.js";
+export * from "./empty.js";
+export * from "./field.js";
+export * from "./input.js";
+export * from "./label.js";
+export * from "./select.js";
+export * from "./separator.js";
+export * from "./skeleton.js";
+export * from "./switch.js";
+export * from "./table.js";
+export * from "./tabs.js";
+export * from "./tooltip.js";
 export { cn } from "cn";

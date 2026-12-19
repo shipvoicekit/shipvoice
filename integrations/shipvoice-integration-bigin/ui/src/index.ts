@@ -1,6 +1,6 @@
 import { defineIntegrationUI } from "@shipvoice/sdk-ui";
 import { ArrowLeftRight, History } from "lucide-react";
-import { ActivityPanel, SyncPanel } from "./panels";
+import { ActivityPanel, SyncPanel } from "./panels.js";
 
 export default defineIntegrationUI({
   id: "bigin",
@@ -10,4 +10,4 @@ export default defineIntegrationUI({
   ],
 });
 export { ActivityPanel, SyncPanel };
-export type { Activity, Overview, Pipelines } from "./panels";
+export type { Activity, Overview, Pipelines } from "./panels.js";

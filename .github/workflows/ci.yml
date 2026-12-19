@@ -47,6 +47,9 @@ jobs:
         run: bun run test
       - name: Build
         run: bun run build
+      # Node resolves the built files as they ship, so a test runner can load them.
+      - name: The build loads in Node
+        run: node --input-type=module -e 'await import("./dist/index.js"); await import("./dist/kit/index.js"); await import("./dist/testing.js")'
       - name: Nothing imports ShipVoice Pro
         run: "! grep -rnE 'from \"@/' src"
 
@@ -77,6 +80,8 @@ jobs:
         run: bun run test
       - name: Build
         run: bun run build
+      - name: The build loads in Node
+        run: node --input-type=module -e 'await import("./dist/index.js")'
 
   # Every plugin folder, found on disk, so a new plugin needs no edit here.
   list:
