@@ -171,18 +171,30 @@ function PipelinesCard({ loaded }: { loaded: Loaded<Pipelines> }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {pipelines.map((pipeline) => (
-          <Table key={pipeline.id} aria-label={`${pipeline.name} stages`}>
+          <Table
+            key={pipeline.id}
+            aria-label={`${pipeline.name} stages`}
+            className="table-fixed"
+          >
             <TableHeader>
               <TableRow>
-                <TableHead className="w-32 md:w-48">{pipeline.name}</TableHead>
-                <TableHead>Stages</TableHead>
+                <TableHead className="hidden whitespace-normal sm:table-cell sm:w-48">
+                  {pipeline.name}
+                </TableHead>
+                <TableHead className="whitespace-normal">
+                  <span className="sm:hidden">{pipeline.name}</span>
+                  <span className="hidden sm:inline">Stages</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {pipeline.subs.map((sub) => (
                 <TableRow key={sub.name}>
-                  <TableCell className="font-medium">{sub.name}</TableCell>
-                  <TableCell>
+                  <TableCell className="hidden whitespace-normal align-top font-medium sm:table-cell">
+                    {sub.name}
+                  </TableCell>
+                  <TableCell className="whitespace-normal">
+                    <p className="mb-2 font-medium sm:hidden">{sub.name}</p>
                     <ol className="flex flex-wrap gap-1.5">
                       {sub.stages.map((stage) => (
                         <li key={stage}>
@@ -202,8 +214,10 @@ function PipelinesCard({ loaded }: { loaded: Loaded<Pipelines> }) {
 }
 
 const WHEN = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
 });
 
 function what(module: string, operation: string): string {
@@ -235,31 +249,43 @@ export function ActivityPanel() {
     );
   }
   return (
-    <Table aria-label="Recent alerts">
-      <TableHeader>
-        <TableRow>
-          <TableHead>When</TableHead>
-          <TableHead>What</TableHead>
-          <TableHead className="text-right">Records</TableHead>
-          <TableHead className="text-right">Leads added</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {events.map((event, index) => (
-          <TableRow key={`${event.at}-${index}`}>
-            <TableCell className="tabular-nums">
-              {WHEN.format(new Date(event.at))}
-            </TableCell>
-            <TableCell>{what(event.module, event.operation)}</TableCell>
-            <TableCell className="text-right tabular-nums">
-              {event.records}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {event.leads_added}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <Card>
+      <CardHeader>
+        <CardTitle>Alerts from Bigin</CardTitle>
+        <CardDescription>The latest 20, newest first.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Table aria-label="Recent alerts">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="whitespace-normal">When</TableHead>
+              <TableHead className="whitespace-normal">What</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">
+                Records
+              </TableHead>
+              <TableHead className="text-right">Leads</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {events.map((event, index) => (
+              <TableRow key={`${event.at}-${index}`}>
+                <TableCell className="whitespace-normal tabular-nums">
+                  {WHEN.format(new Date(event.at))}
+                </TableCell>
+                <TableCell className="whitespace-normal">
+                  {what(event.module, event.operation)}
+                </TableCell>
+                <TableCell className="hidden text-right tabular-nums sm:table-cell">
+                  {event.records}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {event.leads_added}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }
