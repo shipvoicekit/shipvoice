@@ -26,7 +26,7 @@ repository holds every plugin ShipVoice ships, and the SDK to build your own.
 | --- | --- |
 | [`shipvoice-sdk/`](shipvoice-sdk) | The contract a plugin fits, a fake host to test it on, and two commands: `new` and `check`. |
 | [`shipvoice-sdk-ui/`](shipvoice-sdk-ui) | npm `@shipvoice/sdk-ui`: hooks and components for an integration's own page in the console. |
-| [`plugins/providers/`](plugins/providers) | Speech-to-text, LLM, text-to-speech and realtime vendors. |
+| [`plugins/providers/`](plugins/providers) | Speech-to-text, LLM, text-to-speech and realtime vendors, one package over LiveKit's own plugins. |
 | [`plugins/memory/`](plugins/memory) | Long-term caller memory. |
 | [`plugins/knowledge/`](plugins/knowledge) | Document search for an agent's knowledge. |
 | [`plugins/enhancer/`](plugins/enhancer) | Noise cancellation on LiveKit Cloud. |
@@ -36,43 +36,49 @@ repository holds every plugin ShipVoice ships, and the SDK to build your own.
 
 ### Providers
 
-| Plugin | Speech to text | LLM | Text to speech | Realtime | Entry point |
+Every provider is in one package, [`shipvoice-plugins-providers`](plugins/providers/shipvoice-plugins-providers), and runs on LiveKit's own plugin for that vendor. Install the extra for each one you use, or `all`:
+
+```sh
+pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
+```
+
+| Provider | Speech to text | LLM | Text to speech | Realtime | Entry point |
 | --- | :---: | :---: | :---: | :---: | --- |
-| [Anthropic](plugins/providers/shipvoice-plugins-anthropic) |  | ✓ |  |  | `provider.anthropic` |
-| [AssemblyAI](plugins/providers/shipvoice-plugins-assemblyai) | ✓ |  |  |  | `provider.assemblyai` |
-| [AsyncAI](plugins/providers/shipvoice-plugins-asyncai) |  |  | ✓ |  | `provider.asyncai` |
-| [Baseten](plugins/providers/shipvoice-plugins-baseten) | ✓ | ✓ | ✓ |  | `provider.baseten` |
-| [Camb.ai](plugins/providers/shipvoice-plugins-cambai) |  |  | ✓ |  | `provider.cambai` |
-| [Cartesia](plugins/providers/shipvoice-plugins-cartesia) | ✓ |  | ✓ |  | `provider.cartesia` |
-| [Cerebras](plugins/providers/shipvoice-plugins-cerebras) |  | ✓ |  |  | `provider.cerebras` |
-| [Deepgram](plugins/providers/shipvoice-plugins-deepgram) | ✓ |  | ✓ |  | `provider.deepgram` |
-| [ElevenLabs](plugins/providers/shipvoice-plugins-elevenlabs) | ✓ |  | ✓ |  | `provider.elevenlabs` |
-| [Fish Audio](plugins/providers/shipvoice-plugins-fishaudio) |  |  | ✓ |  | `provider.fishaudio` |
-| [Gladia](plugins/providers/shipvoice-plugins-gladia) | ✓ |  |  |  | `provider.gladia` |
-| [Gnani](plugins/providers/shipvoice-plugins-gnani) |  |  | ✓ |  | `provider.gnani` |
-| [Google Cloud](plugins/providers/shipvoice-plugins-google-cloud) | ✓ |  | ✓ |  | `provider.google-cloud` |
-| [Google Gemini](plugins/providers/shipvoice-plugins-google) |  | ✓ | ✓ | ✓ | `provider.google` |
-| [Groq](plugins/providers/shipvoice-plugins-groq) | ✓ | ✓ | ✓ |  | `provider.groq` |
-| [Inworld](plugins/providers/shipvoice-plugins-inworld) | ✓ |  | ✓ |  | `provider.inworld` |
-| [LMNT](plugins/providers/shipvoice-plugins-lmnt) |  |  | ✓ |  | `provider.lmnt` |
-| [MiniMax](plugins/providers/shipvoice-plugins-minimax) |  |  | ✓ |  | `provider.minimax` |
-| [Mistral AI](plugins/providers/shipvoice-plugins-mistralai) | ✓ | ✓ | ✓ |  | `provider.mistralai` |
-| [Murf](plugins/providers/shipvoice-plugins-murf) |  |  | ✓ |  | `provider.murf` |
-| [OpenAI](plugins/providers/shipvoice-plugins-openai) | ✓ | ✓ | ✓ | ✓ | `provider.openai` |
-| [Perplexity](plugins/providers/shipvoice-plugins-perplexity) |  | ✓ |  |  | `provider.perplexity` |
-| [Phonic](plugins/providers/shipvoice-plugins-phonic) |  |  |  | ✓ | `provider.phonic` |
-| [Resemble AI](plugins/providers/shipvoice-plugins-resemble) |  |  | ✓ |  | `provider.resemble` |
-| [Respeecher](plugins/providers/shipvoice-plugins-respeecher) |  |  | ✓ |  | `provider.respeecher` |
-| [Rime](plugins/providers/shipvoice-plugins-rime) |  |  | ✓ |  | `provider.rime` |
-| [Sarvam](plugins/providers/shipvoice-plugins-sarvam) | ✓ | ✓ | ✓ |  | `provider.sarvam` |
-| [Simplismart](plugins/providers/shipvoice-plugins-simplismart) | ✓ |  | ✓ |  | `provider.simplismart` |
-| [Smallest AI](plugins/providers/shipvoice-plugins-smallestai) | ✓ |  | ✓ |  | `provider.smallestai` |
-| [Soniox](plugins/providers/shipvoice-plugins-soniox) | ✓ |  | ✓ |  | `provider.soniox` |
-| [Speechify](plugins/providers/shipvoice-plugins-speechify) |  |  | ✓ |  | `provider.speechify` |
-| [Telnyx](plugins/providers/shipvoice-plugins-telnyx) |  | ✓ |  |  | `provider.telnyx` |
-| [Together AI](plugins/providers/shipvoice-plugins-together) |  | ✓ |  |  | `provider.together` |
-| [Ultravox](plugins/providers/shipvoice-plugins-ultravox) |  |  |  | ✓ | `provider.ultravox` |
-| [xAI](plugins/providers/shipvoice-plugins-xai) |  | ✓ |  | ✓ | `provider.xai` |
+| Anthropic |  | ✓ |  |  | `provider.anthropic` |
+| AssemblyAI | ✓ |  |  |  | `provider.assemblyai` |
+| AsyncAI |  |  | ✓ |  | `provider.asyncai` |
+| Baseten | ✓ | ✓ | ✓ |  | `provider.baseten` |
+| Camb.ai |  |  | ✓ |  | `provider.cambai` |
+| Cartesia | ✓ |  | ✓ |  | `provider.cartesia` |
+| Cerebras |  | ✓ |  |  | `provider.cerebras` |
+| Deepgram | ✓ |  | ✓ |  | `provider.deepgram` |
+| ElevenLabs | ✓ |  | ✓ |  | `provider.elevenlabs` |
+| Fish Audio |  |  | ✓ |  | `provider.fishaudio` |
+| Gladia | ✓ |  |  |  | `provider.gladia` |
+| Gnani |  |  | ✓ |  | `provider.gnani` |
+| Google Cloud | ✓ |  | ✓ |  | `provider.google-cloud` |
+| Google Gemini |  | ✓ | ✓ | ✓ | `provider.google` |
+| Groq | ✓ | ✓ | ✓ |  | `provider.groq` |
+| Inworld | ✓ |  | ✓ |  | `provider.inworld` |
+| LMNT |  |  | ✓ |  | `provider.lmnt` |
+| MiniMax |  |  | ✓ |  | `provider.minimax` |
+| Mistral AI | ✓ | ✓ | ✓ |  | `provider.mistralai` |
+| Murf |  |  | ✓ |  | `provider.murf` |
+| OpenAI | ✓ | ✓ | ✓ | ✓ | `provider.openai` |
+| Perplexity |  | ✓ |  |  | `provider.perplexity` |
+| Phonic |  |  |  | ✓ | `provider.phonic` |
+| Resemble AI |  |  | ✓ |  | `provider.resemble` |
+| Respeecher |  |  | ✓ |  | `provider.respeecher` |
+| Rime |  |  | ✓ |  | `provider.rime` |
+| Sarvam | ✓ | ✓ | ✓ |  | `provider.sarvam` |
+| Simplismart | ✓ |  | ✓ |  | `provider.simplismart` |
+| Smallest AI | ✓ |  | ✓ |  | `provider.smallestai` |
+| Soniox | ✓ |  | ✓ |  | `provider.soniox` |
+| Speechify |  |  | ✓ |  | `provider.speechify` |
+| Telnyx |  | ✓ |  |  | `provider.telnyx` |
+| Together AI |  | ✓ |  |  | `provider.together` |
+| Ultravox |  |  |  | ✓ | `provider.ultravox` |
+| xAI |  | ✓ |  | ✓ | `provider.xai` |
 
 ### Memory, knowledge, noise and integrations
 
@@ -86,8 +92,8 @@ repository holds every plugin ShipVoice ships, and the SDK to build your own.
 | [Noise](plugins/enhancer/shipvoice-plugins-noise) | Noise | Noise cancellation on LiveKit Cloud, Krisp or ai-coustics | `enhancer.managed` |
 | [Bigin](integrations/shipvoice-integration-bigin/python) | Integration | Bigin by Zoho, the CRM a client connects in the console | `integration.bigin` |
 
-Each package is named `shipvoice-plugins-<id>` (an integration: `shipvoice-integration-<id>`),
-and its import reads the same as its folder:
+Memory, knowledge and noise plugins are a package each, named `shipvoice-plugins-<id>` (an integration:
+`shipvoice-integration-<id>`). Every import reads the same as its folder:
 
 ```python
 from shipvoice_plugins.memory import mem0

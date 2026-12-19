@@ -79,7 +79,7 @@ jobs:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
       - name: Sync the SDK and this plugin
-        run: uv sync --package shipvoice-sdk --package "$(basename ${{ matrix.package }})"
+        run: uv sync --package shipvoice-sdk --package "$(basename ${{ matrix.package }})" --all-extras
       - name: shipvoice-sdk check
         run: uv run --no-sync shipvoice-sdk check "$(basename ${{ matrix.package }})"
       # httpx stands in for the host: ShipVoice hands a provider's voice-list
