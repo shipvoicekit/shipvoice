@@ -14,8 +14,6 @@ export interface FakeHostOptions {
   project?: Host["project"];
   /** Answers by "METHOD /path"; a request with no answer rejects. */
   responses?: Record<string, unknown>;
-  /** Stand-ins for the console's blocks; by default each renders a labelled region. */
-  blocks?: Partial<Host["blocks"]>;
 }
 
 export interface FakeHost extends Host {
@@ -59,21 +57,9 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
       success: (message) => toasts.push({ kind: "success", message }),
       error: (message) => toasts.push({ kind: "error", message }),
     },
-    blocks: {
-      Account: options.blocks?.Account ?? FakeAccount,
-      Tools: options.blocks?.Tools ?? FakeTools,
-    },
     calls,
     toasts,
   };
-}
-
-function FakeAccount() {
-  return <section aria-label="Account" />;
-}
-
-function FakeTools() {
-  return <section aria-label="Tools" />;
 }
 
 /** Wrap a page in a fake host: render(<WithHost host={host}><Page /></WithHost>). */

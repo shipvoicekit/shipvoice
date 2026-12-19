@@ -1,6 +1,13 @@
 import { defineIntegrationUI } from "@shipvoice/sdk-ui";
-import { Page } from "./Page";
+import { ArrowLeftRight, History } from "lucide-react";
+import { ActivityPanel, SyncPanel } from "./panels";
 
-export default defineIntegrationUI({ id: "bigin", Page });
-export { Page };
-export type { Activity, Overview, Pipelines } from "./Page";
+export default defineIntegrationUI({
+  id: "bigin",
+  tabs: [
+    { id: "sync", label: "Sync", icon: ArrowLeftRight, Panel: SyncPanel },
+    { id: "activity", label: "Activity", icon: History, Panel: ActivityPanel },
+  ],
+});
+export { ActivityPanel, SyncPanel };
+export type { Activity, Overview, Pipelines } from "./panels";

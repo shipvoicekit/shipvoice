@@ -1,4 +1,4 @@
-import { createContext, useContext, type ComponentType, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 
 /** The project the console has open. */
 export interface Project {
@@ -29,17 +29,6 @@ export interface Toast {
   error(message: string): void;
 }
 
-/**
- * The console's own parts a page may place anywhere. They run on the console's key,
- * test and disconnect flow, so a plugin's code never handles a secret.
- */
-export interface Blocks {
-  /** The saved account: its values (secrets as their last four), replace, test, disconnect. */
-  Account: ComponentType;
-  /** What the integration lets agents do, and which agents use each. */
-  Tools: ComponentType;
-}
-
 /** Everything the console gives an integration's page. */
 export interface Host {
   project: Project;
@@ -47,7 +36,6 @@ export interface Host {
   connections: readonly Connection[];
   api: HostApi;
   toast: Toast;
-  blocks: Blocks;
 }
 
 const HostContext = createContext<Host | null>(null);
@@ -86,16 +74,4 @@ export function useProject(): Project {
 
 export function useToast(): Toast {
   return useHost("useToast").toast;
-}
-
-/** The console's account block for this integration: drop it where the page wants it. */
-export function AccountBlock() {
-  const { Account } = useHost("AccountBlock").blocks;
-  return <Account />;
-}
-
-/** The console's tools block for this integration. */
-export function ToolsBlock() {
-  const { Tools } = useHost("ToolsBlock").blocks;
-  return <Tools />;
 }

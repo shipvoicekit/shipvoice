@@ -16,12 +16,33 @@ export interface ContactPanelProps {
   contactId: string;
 }
 
+/**
+ * One tab of the integration's page. The console draws the header and the tab strip,
+ * with its own Tools tab first and Account last; a plugin's tabs sit between them,
+ * so every integration page has the same shape and only the vendor's parts differ.
+ */
+export interface IntegrationTab {
+  /** Lowercase, unique within the integration; also the tab's address. */
+  readonly id: string;
+  /** The tab's name, one or two words ('Pipelines', 'Sync'). */
+  readonly label: string;
+  /** A lucide icon, drawn before the label like the console's own tabs. */
+  readonly icon?: ComponentType;
+  /** What the tab shows, under the console's tab strip. */
+  readonly Panel: ComponentType;
+}
+
 /** What an integration's UI package default-exports. */
 export interface IntegrationUI {
   /** The integration's id, the same as its Python package's ('bigin', 'attio'). */
   readonly id: string;
-  /** The whole integration page, under the console's header. */
-  readonly Page: ComponentType;
+  /** The integration's own tabs, between the console's Tools and Account. */
+  readonly tabs?: readonly IntegrationTab[];
+  /**
+   * The whole page under the console's header, replacing its tabs. Only for an
+   * integration whose page cannot be tabs; prefer tabs.
+   */
+  readonly Page?: ComponentType;
   /** Replaces the console's standard connect form when present. */
   readonly Connect?: ComponentType<ConnectProps>;
   /** Drawn on a contact's page when present. */
@@ -38,7 +59,10 @@ export class IntegrationUIError extends Error {
 /**
  * Declare an integration's UI. Default-export the result from the package's entry:
  *
- *   export default defineIntegrationUI({ id: "bigin", Page: BiginPage });
+ *   export default defineIntegrationUI({
+ *     id: "bigin",
+ *     tabs: [{ id: "pipelines", label: "Pipelines", Panel: Pipelines }],
+ *   });
  */
 export function defineIntegrationUI(ui: IntegrationUIInput): IntegrationUI {
   if (!ID.test(ui.id)) {
@@ -46,8 +70,18 @@ export function defineIntegrationUI(ui: IntegrationUIInput): IntegrationUI {
       `Integration id '${ui.id}' must be 2 to 40 lowercase letters, digits or underscores, starting with a letter.`,
     );
   }
-  if (typeof ui.Page !== "function" && typeof ui.Page !== "object") {
-    throw new IntegrationUIError(`Integration '${ui.id}' needs a Page component.`);
+  const tabs = ui.tabs ?? [];
+  if (tabs.length === 0 && ui.Page === undefined) {
+    throw new IntegrationUIError(`Integration '${ui.id}' needs tabs or a Page.`);
   }
-  return Object.freeze({ ...ui, contract: UI_CONTRACT_VERSION });
+  const seen = new Set<string>(["tools", "account"]);
+  for (const tab of tabs) {
+    if (!ID.test(tab.id) || seen.has(tab.id)) {
+      throw new IntegrationUIError(
+        `Integration '${ui.id}' has a tab '${tab.id}' that is not a fresh lowercase id ('tools' and 'account' are the console's).`,
+      );
+    }
+    seen.add(tab.id);
+  }
+  return Object.freeze({ ...ui, tabs: Object.freeze([...tabs]), contract: UI_CONTRACT_VERSION });
 }

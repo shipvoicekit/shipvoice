@@ -1,10 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  AccountBlock,
-  ToolsBlock,
-  useConnection,
-  useHostApi,
-} from "@shipvoice/sdk-ui";
+import { useHostApi } from "@shipvoice/sdk-ui";
 import {
   Alert,
   AlertDescription,
@@ -26,10 +21,6 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
 } from "@shipvoice/sdk-ui/kit";
 
 /** What the Python half's routes answer (shipvoice_integrations.bigin.pages). */
@@ -106,25 +97,27 @@ const ALERT_STATES: Record<
   off: { label: "Off", tone: "warning" },
 };
 
-function OverviewTab() {
-  const loaded = useRoute<Overview>("/overview");
-  if (loaded === null) return <Loading />;
-  if ("error" in loaded)
-    return <Failed what="the overview" error={loaded.error} />;
-  const { alerts, campaign } = loaded.data;
+/** Bigin's side of the two-way sync: what comes in, what goes out, its pipelines. */
+export function SyncPanel() {
+  const overview = useRoute<Overview>("/overview");
+  const pipelines = useRoute<Pipelines>("/pipelines");
+  if (overview === null) return <Loading />;
+  if ("error" in overview)
+    return <Failed what="the sync" error={overview.error} />;
+  const { alerts, campaign } = overview.data;
   const state = ALERT_STATES[alerts?.state ?? "off"] ?? ALERT_STATES.off!;
   return (
     <div className="flex flex-col gap-4">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            New-contact alerts
+            From Bigin
             <Badge variant={state.tone}>{state.label}</Badge>
           </CardTitle>
           <CardDescription>
             {campaign
-              ? `Each new contact in Bigin with a number joins ${campaign}.`
-              : "No campaign is set, so new contacts in Bigin are not called. Pick one in Account."}
+              ? `Bigin tells ShipVoice when a contact or deal changes. Each new contact with a number joins ${campaign}.`
+              : "Bigin tells ShipVoice when a contact or deal changes. No campaign is set, so new contacts are not called; pick one in Account."}
           </CardDescription>
         </CardHeader>
         {alerts?.problem && (
@@ -136,13 +129,21 @@ function OverviewTab() {
           </CardContent>
         )}
       </Card>
-      <AccountBlock />
+      <Card>
+        <CardHeader>
+          <CardTitle>To Bigin</CardTitle>
+          <CardDescription>
+            Each finished call is written to the caller&apos;s record with a
+            note. Agents open and move deals with the tools.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+      <PipelinesCard loaded={pipelines} />
     </div>
   );
 }
 
-function PipelinesTab() {
-  const loaded = useRoute<Pipelines>("/pipelines");
+function PipelinesCard({ loaded }: { loaded: Loaded<Pipelines> }) {
   if (loaded === null) return <Loading />;
   if ("error" in loaded)
     return <Failed what="pipelines" error={loaded.error} />;
@@ -154,49 +155,49 @@ function PipelinesTab() {
         <EmptyHeader>
           <EmptyTitle>No team pipelines in Bigin</EmptyTitle>
           <EmptyDescription>
-            Pipelines made in Bigin show here, read live each time you open this
-            tab.
+            Pipelines made in Bigin show here, read live.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
   }
   return (
-    <div className="flex flex-col gap-4">
-      {pipelines.map((pipeline) => (
-        <Card key={pipeline.id}>
-          <CardHeader>
-            <CardTitle>{pipeline.name}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Table aria-label={`${pipeline.name} stages`}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-48">Sub-pipeline</TableHead>
-                  <TableHead>Stages, in order</TableHead>
+    <Card>
+      <CardHeader>
+        <CardTitle>Pipelines</CardTitle>
+        <CardDescription>
+          Read live from Bigin, each stage in order.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-5">
+        {pipelines.map((pipeline) => (
+          <Table key={pipeline.id} aria-label={`${pipeline.name} stages`}>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-32 md:w-48">{pipeline.name}</TableHead>
+                <TableHead>Stages</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {pipeline.subs.map((sub) => (
+                <TableRow key={sub.name}>
+                  <TableCell className="font-medium">{sub.name}</TableCell>
+                  <TableCell>
+                    <ol className="flex flex-wrap gap-1.5">
+                      {sub.stages.map((stage) => (
+                        <li key={stage}>
+                          <Badge variant="secondary">{stage}</Badge>
+                        </li>
+                      ))}
+                    </ol>
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pipeline.subs.map((sub) => (
-                  <TableRow key={sub.name}>
-                    <TableCell className="font-medium">{sub.name}</TableCell>
-                    <TableCell>
-                      <ol className="flex flex-wrap gap-1.5">
-                        {sub.stages.map((stage) => (
-                          <li key={stage}>
-                            <Badge variant="outline">{stage}</Badge>
-                          </li>
-                        ))}
-                      </ol>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
+              ))}
+            </TableBody>
+          </Table>
+        ))}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -214,7 +215,8 @@ function what(module: string, operation: string): string {
   return `${kind[0]?.toUpperCase()}${kind.slice(1)} ${done}`;
 }
 
-function ActivityTab() {
+/** The latest alerts Bigin sent. */
+export function ActivityPanel() {
   const loaded = useRoute<Activity>("/activity");
   if (loaded === null) return <Loading />;
   if ("error" in loaded) return <Failed what="activity" error={loaded.error} />;
@@ -259,35 +261,5 @@ function ActivityTab() {
         ))}
       </TableBody>
     </Table>
-  );
-}
-
-/** Bigin's page in the console. */
-export function Page() {
-  const connection = useConnection();
-  if (connection === null) {
-    return <AccountBlock />;
-  }
-  return (
-    <Tabs defaultValue="overview" className="flex flex-col gap-4">
-      <TabsList>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="pipelines">Pipelines</TabsTrigger>
-        <TabsTrigger value="activity">Activity</TabsTrigger>
-        <TabsTrigger value="tools">Tools</TabsTrigger>
-      </TabsList>
-      <TabsContent value="overview">
-        <OverviewTab />
-      </TabsContent>
-      <TabsContent value="pipelines">
-        <PipelinesTab />
-      </TabsContent>
-      <TabsContent value="activity">
-        <ActivityTab />
-      </TabsContent>
-      <TabsContent value="tools">
-        <ToolsBlock />
-      </TabsContent>
-    </Tabs>
   );
 }
