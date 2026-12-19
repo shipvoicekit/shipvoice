@@ -6,6 +6,7 @@ name: publish
 # publishing. The plugins publish with the PYPI_API_TOKEN secret of the pypi
 # environment, so 41 projects need no publisher of their own on PyPI (the
 # founder, 2026-12-18); one without the secret falls back to trusted publishing.
+# An integration always publishes by its own trusted publisher (2026-12-19).
 # A plugin's first upload goes by its pending trusted publisher instead.
 on:
   push:
@@ -80,4 +81,4 @@ jobs:
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
-          password: ${{ steps.known.outputs.on_pypi == 'yes' && (startsWith(steps.pkg.outputs.name, 'shipvoice-plugins-') || startsWith(steps.pkg.outputs.name, 'shipvoice-integration-')) && secrets.PYPI_API_TOKEN || '' }}
+          password: ${{ steps.known.outputs.on_pypi == 'yes' && startsWith(steps.pkg.outputs.name, 'shipvoice-plugins-') && secrets.PYPI_API_TOKEN || '' }}
