@@ -1,0 +1,289 @@
+"""Instantly through ShipVoice's Outreach capability, against Instantly's API
+v2 stood in for at the network with httpx's MockTransport."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import date
+from typing import Any
+
+import httpx
+import pytest
+from shipvoice_integrations.instantly import OUTREACH, plugin
+from shipvoice_integrations.instantly import test as check_key
+from shipvoice_sdk.integrations import (
+    EmailLead,
+    NewCampaign,
+    Outreach,
+    OutreachRefused,
+    Step,
+    Variant,
+    Window,
+)
+from shipvoice_sdk.integrations.testing import load_integration
+
+KEY = {"api_key": "inst-" + "k" * 30}
+
+
+class FakeInstantly:
+    def __init__(self) -> None:
+        self.accounts: list[dict[str, Any]] = [
+            {
+                "email": "Ana@Send.io",
+                "status": 1,
+                "warmup_status": 1,
+                "stat_warmup_score": 95,
+                "daily_limit": 30,
+            },
+            {
+                "email": "bo@send.io",
+                "status": 1,
+                "warmup_status": 1,
+                "stat_warmup_score": 40,
+            },
+            {
+                "email": "cy@send.io",
+                "status": -1,
+                "status_message": {"e_message": "Bad password"},
+            },
+        ]
+        self.campaigns: dict[str, dict[str, Any]] = {}
+        self.leads: dict[str, list[dict[str, Any]]] = {}
+        self.adds: list[dict[str, Any]] = []
+        self.calls: list[tuple[str, str]] = []
+        self.refuse: int | None = None
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path.removeprefix("/api/v2")
+        body = json.loads(request.content) if request.content else {}
+        self.calls.append((request.method, path))
+        if self.refuse:
+            return httpx.Response(self.refuse, json={"message": "Invalid API key"})
+        if path == "/accounts":
+            return httpx.Response(200, json={"items": self.accounts})
+        if path == "/accounts/analytics/daily":
+            today = "2026-12-20"
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "email_account": "ana@send.io",
+                        "date": today,
+                        "sent": 12,
+                        "unique_replies": 3,
+                        "unique_replies_automatic": 1,
+                    }
+                ],
+            )
+        if path == "/campaigns" and request.method == "GET":
+            return httpx.Response(200, json={"items": list(self.campaigns.values())})
+        if path == "/campaigns" and request.method == "POST":
+            cid = f"c{len(self.campaigns) + 1}"
+            self.campaigns[cid] = {**body, "id": cid, "status": 0}
+            return httpx.Response(200, json=self.campaigns[cid])
+        if path == "/campaigns/analytics":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "campaign_id": c,
+                        "leads_count": len(self.leads.get(c, [])),
+                        "emails_sent_count": 7,
+                        "reply_count_unique": 2,
+                    }
+                    for c in self.campaigns
+                ],
+            )
+        if path.endswith("/activate"):
+            self.campaigns[path.split("/")[2]]["status"] = 1
+            return httpx.Response(200, json={})
+        if path.endswith("/pause"):
+            self.campaigns[path.split("/")[2]]["status"] = 2
+            return httpx.Response(200, json={})
+        if path.startswith("/campaigns/"):
+            cid = path.split("/")[2]
+            if request.method == "PATCH":
+                self.campaigns[cid].update(body)
+            return httpx.Response(200, json=self.campaigns[cid])
+        if path == "/leads/add":
+            self.adds.append(body)
+            have = self.leads.setdefault(body["campaign_id"], [])
+            taken = [lead for lead in body["leads"] if "blocked" not in lead["email"]]
+            have.extend(taken)
+            return httpx.Response(
+                200,
+                json={"created_leads": [{"email": lead["email"]} for lead in taken]},
+            )
+        if path == "/leads/list":
+            rows = [
+                {
+                    **lead,
+                    "email_click_count": 2,
+                    "timestamp_last_click": "2026-12-19T10:00:00Z",
+                }
+                if i == 0
+                else lead
+                for i, lead in enumerate(self.leads.get(body["campaign"], []))
+            ]
+            return httpx.Response(200, json={"items": rows})
+        return httpx.Response(404, json={"message": "Not found"})
+
+
+def _run(fake: FakeInstantly, body: Any) -> Any:
+    async def go() -> Any:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(fake)) as client:
+            s = await OUTREACH.open(client, KEY)
+            return await body(client, s)
+
+    return asyncio.run(go())
+
+
+NEW = NewCampaign(
+    name="December",
+    mailboxes=("ana@send.io",),
+    window=Window(
+        days=(0, 1, 2, 3, 4), start="08:00", end="16:00", time_zone="America/Toronto"
+    ),
+    steps=(
+        Step(0, (Variant("Hi {{firstName}}", "Here is {{report_link}}"),)),
+        Step(3, (Variant("Again", "Following up"),)),
+    ),
+)
+
+
+def test_the_plugin_offers_outreach_and_is_found_by_its_entry_point():
+    assert isinstance(OUTREACH, Outreach)
+    assert load_integration("instantly").outreach is OUTREACH
+    assert plugin.fields[0].secret
+
+
+def test_a_key_instantly_takes_counts_its_mailboxes_and_a_refused_one_says_where_to_make_one():
+    fake = FakeInstantly()
+
+    async def check(values: dict[str, str]) -> Any:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(fake)) as client:
+            return await check_key(client, values)
+
+    ok = asyncio.run(check(KEY))
+    fake.refuse = 401
+    no = asyncio.run(check(KEY))
+    assert ok.ok and ok.detail == "3 mailboxes"
+    assert not no.ok and "Settings, Integrations, API keys" in no.message
+
+
+def test_mailboxes_read_as_healthy_warming_or_a_problem_with_instantlys_words():
+    boxes = _run(FakeInstantly(), lambda c, s: OUTREACH.mailboxes(c, s))
+    assert [(b.address, b.state) for b in boxes] == [
+        ("ana@send.io", "healthy"),
+        ("bo@send.io", "warming"),
+        ("cy@send.io", "problem"),
+    ]
+    assert boxes[0].daily_limit == 30 and boxes[2].problem == "Bad password"
+
+
+def test_a_day_counts_only_replies_a_person_wrote():
+    (day,) = _run(
+        FakeInstantly(),
+        lambda c, s: OUTREACH.days(
+            c, s, date(2026, 12, 14), date(2026, 12, 20), ["ana@send.io"]
+        ),
+    )
+    assert (day.address, day.day, day.sent, day.replies) == (
+        "ana@send.io",
+        date(2026, 12, 20),
+        12,
+        2,
+    )
+
+
+def test_a_new_campaign_keeps_its_steps_waits_days_and_a_zone_instantly_takes():
+    # Instantly takes no 'America/Toronto': the zone with the same hours all
+    # year goes instead.
+    fake = FakeInstantly()
+
+    async def body(c: Any, s: Any) -> Any:
+        made = await OUTREACH.create_campaign(c, s, NEW)
+        return await OUTREACH.campaign(c, s, made.id)
+
+    read = _run(fake, body)
+    sent = fake.campaigns["c1"]
+    assert sent["stop_on_reply"] is True and sent["stop_on_auto_reply"] is False
+    # Monday to Friday is Instantly's 1 to 5.
+    assert sent["campaign_schedule"]["schedules"][0]["days"] == {
+        "0": False,
+        "1": True,
+        "2": True,
+        "3": True,
+        "4": True,
+        "5": True,
+        "6": False,
+    }
+    assert read.steps == NEW.steps
+    assert read.window == Window((0, 1, 2, 3, 4), "08:00", "16:00", "America/Detroit")
+    assert read.status == "draft" and read.mailboxes == ("ana@send.io",)
+
+
+def test_starting_a_campaign_ends_a_sequence_on_a_reply_not_an_auto_reply():
+    fake = FakeInstantly()
+
+    async def body(c: Any, s: Any) -> Any:
+        made = await OUTREACH.create_campaign(c, s, NEW)
+        fake.campaigns[made.id]["stop_on_reply"] = False
+        await OUTREACH.start(c, s, made.id)
+        started = await OUTREACH.campaign(c, s, made.id)
+        await OUTREACH.pause(c, s, made.id)
+        return started, await OUTREACH.campaign(c, s, made.id)
+
+    started, paused = _run(fake, body)
+    assert started.status == "active" and fake.campaigns["c1"]["stop_on_reply"] is True
+    assert paused.status == "paused"
+
+
+def test_leads_go_with_their_values_and_only_those_instantly_took_come_back():
+    fake = FakeInstantly()
+
+    async def body(c: Any, s: Any) -> Any:
+        made = await OUTREACH.create_campaign(c, s, NEW)
+        taken = await OUTREACH.add_leads(
+            c,
+            s,
+            made.id,
+            [
+                EmailLead(
+                    "Ada@x.io",
+                    first_name="Ada",
+                    company="X",
+                    values={"report_link": "https://r/1"},
+                ),
+                EmailLead("blocked@x.io"),
+            ],
+            once_ever=True,
+        )
+        return taken, await OUTREACH.clicks(c, s, made.id)
+
+    taken, clicks = _run(fake, body)
+    (sent,) = fake.adds
+    assert taken == {"ada@x.io"}
+    assert sent["skip_if_in_workspace"] is True
+    assert sent["leads"][0] == {
+        "email": "Ada@x.io",
+        "first_name": "Ada",
+        "company_name": "X",
+        "custom_variables": {"report_link": "https://r/1"},
+    }
+    assert [(k.email, k.count) for k in clicks] == [("ada@x.io", 2)]
+
+
+def test_instantly_fills_its_own_values_and_the_sender_s_but_not_a_lead_value():
+    assert OUTREACH.fills("firstName") and OUTREACH.fills("sendingAccountFirstName")
+    assert not OUTREACH.fills("report_link")
+
+
+def test_a_connection_with_no_key_is_refused_before_any_call():
+    async def go() -> Any:
+        async with httpx.AsyncClient() as client:
+            return await OUTREACH.open(client, {})
+
+    with pytest.raises(OutreachRefused):
+        asyncio.run(go())

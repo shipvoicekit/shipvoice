@@ -91,6 +91,7 @@ pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
 | [Qdrant](plugins/knowledge/shipvoice-plugins-qdrant) | Knowledge | The worker's own knowledge store in Qdrant | `knowledge.qdrant` |
 | [Noise](plugins/enhancer/shipvoice-plugins-noise) | Noise | Noise cancellation on LiveKit Cloud, Krisp or ai-coustics | `enhancer.managed` |
 | [Attio](integrations/shipvoice-integration-attio/python) | Integration | Attio, the CRM a client connects in the console | `integration.attio` |
+| [Instantly](integrations/shipvoice-integration-instantly/python) | Integration | Instantly, the cold-email workspace a client connects in the console | `integration.instantly` |
 | [Bigin](integrations/shipvoice-integration-bigin/python) | Integration | Bigin by Zoho, the CRM a client connects in the console | `integration.bigin` |
 
 Memory, knowledge and noise plugins are a package each, named `shipvoice-plugins-<id>` (an integration:

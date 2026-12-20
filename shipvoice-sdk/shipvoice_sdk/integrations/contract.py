@@ -272,6 +272,8 @@ class IntegrationPlugin(Protocol):
     # The object behind the CRM capabilities it offers (Crm, CrmPipelines,
     # ContactSync, Watch), or None.
     crm: Any
+    # The object behind Outreach (mailboxes, campaigns, leads), or None.
+    outreach: Any
     state_version: int
     upgrade: Upgrade | None
 
@@ -302,6 +304,7 @@ class Integration:
     routes: tuple[Route, ...] = ()
     tools: tuple[Tool, ...] = ()
     crm: Any = None
+    outreach: Any = None
     state_version: int = 1
     upgrade: Upgrade | None = None
     slot: str = field(default=SLOT, init=False)
