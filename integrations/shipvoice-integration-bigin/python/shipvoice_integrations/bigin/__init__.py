@@ -14,6 +14,7 @@ from shipvoice_integrations.bigin import alerts, pages
 from shipvoice_integrations.bigin.crm import TIMEOUT_S, BiginCrm, zoho_swap_code
 from shipvoice_integrations.bigin.version import __version__
 from shipvoice_sdk.integrations import (
+    CALL_NOTES,
     CrmRefused,
     Every,
     Field,
@@ -86,14 +87,16 @@ plugin = Integration(
         Field("client_secret", "Client secret", secret=True),
         Field("code", "Code", secret=True, required=False),
         Field("refresh_token", "Refresh token", secret=True, required=False),
+        # The page's settings (pages.py), off the connect form.
         Field(
             "lead_campaign",
             "Campaign for new leads",
             required=False,
             pick="campaign",
-            hint="Each new contact in Bigin with a number joins it, and"
-            " the campaign's tries and gap say when the agent calls them.",
+            shown=False,
         ),
+        Field("pipeline", "Pipeline", required=False, shown=False),
+        Field(CALL_NOTES, "Call notes", required=False, shown=False),
     ),
     ways=(
         Way(
@@ -121,9 +124,8 @@ plugin = Integration(
     hooks=(Hook("alert", alerts.placed, alerts.receive),),
     every=(Every("renew_alerts", 300, alerts.renew),),
     routes=(
-        Route("GET", "/overview", pages.overview),
-        Route("GET", "/pipelines", pages.pipelines),
-        Route("GET", "/activity", pages.activity),
+        Route("GET", "/settings", pages.settings),
+        Route("POST", "/settings", pages.save, access="write"),
     ),
     crm=CRM,
 )

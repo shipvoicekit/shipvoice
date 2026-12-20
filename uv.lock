@@ -3306,7 +3306,7 @@ wheels = [
 
 [[package]]
 name = "shipvoice-integration-bigin"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-bigin/python" }
 dependencies = [
     { name = "httpx" },
@@ -3646,7 +3646,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-sdk"
-version = "0.1.3"
+version = "0.1.4"
 source = { editable = "shipvoice-sdk" }
 dependencies = [
     { name = "pydantic" },

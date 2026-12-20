@@ -11,6 +11,8 @@ from shipvoice_sdk.integrations import (
     GROUP,
     Entry,
     Every,
+    Field,
+    HostActions,
     Integration,
     IntegrationPlugin,
     Lead,
@@ -131,6 +133,38 @@ def test_a_fake_context_records_leads_and_leaves_out_a_number_twice():
     assert fake.host.leads == [("New leads", ada)]
     assert fake.host.changes == 1
     assert fake.context.values == {"lead_campaign": "New leads"}
+
+
+def test_a_setting_saved_from_the_page_reaches_the_connections_values():
+    fake = context(values={"lead_campaign": "New leads", "notes": "on"})
+    fake.host.campaigns.update({"New leads", "Reactivation"})
+
+    async def go():
+        host = fake.context.host
+        assert list(await host.campaigns()) == ["New leads", "Reactivation"]
+        await host.save_values({"lead_campaign": "Reactivation", "notes": ""})
+
+    asyncio.run(go())
+    assert fake.host.saved == [{"lead_campaign": "Reactivation", "notes": ""}]
+    assert fake.context.values == {"lead_campaign": "Reactivation"}
+
+
+def test_a_host_without_settings_says_to_update_and_lists_no_campaigns():
+    async def nothing(*_):
+        return None
+
+    async def none(*_):
+        return 0
+
+    host = HostActions(has_campaign=nothing, add_leads=none, changed=nothing)
+
+    async def go():
+        assert list(await host.campaigns()) == []
+        with pytest.raises(NotImplementedError, match="Update it"):
+            await host.save_values({"x": "y"})
+
+    asyncio.run(go())
+    assert Field("x", "X").shown is True
 
 
 INTEGRATION = """

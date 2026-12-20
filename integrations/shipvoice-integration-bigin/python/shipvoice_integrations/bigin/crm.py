@@ -13,6 +13,7 @@ import asyncio
 import hashlib
 import time
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
@@ -294,7 +295,17 @@ class BiginCrm:
     async def open(
         self, client: httpx.AsyncClient, values: Mapping[str, str]
     ) -> Session:
-        return await zoho_session(client, values, self.name)
+        opened = await zoho_session(client, values, self.name)
+        # The one pipeline the client keeps in step, when it picked one.
+        picked = values.get("pipeline", "").strip()
+        if not picked:
+            return opened
+        return replace(opened, extra={**opened.extra, "pipeline": picked})
+
+    @staticmethod
+    def _kept(s: Session, pipeline: str | None) -> bool:
+        picked = s.extra.get("pipeline")
+        return not picked or pipeline == picked
 
     def _h(self, s: Session) -> dict[str, str]:
         return {"Authorization": f"Zoho-oauthtoken {s.token}"}
@@ -398,6 +409,14 @@ class BiginCrm:
     # sub-pipeline to its own Stage values.
 
     async def pipelines(self, client: httpx.AsyncClient, s: Session) -> list[Pipeline]:
+        """The team pipelines kept in step: the one picked, or every one."""
+        found = await self.every_pipeline(client, s)
+        return [p for p in found if self._kept(s, p.external_id)]
+
+    async def every_pipeline(
+        self, client: httpx.AsyncClient, s: Session
+    ) -> list[Pipeline]:
+        """Every team pipeline in Bigin, picked or not."""
         answer = await client.get(
             self._url(s, "settings/layouts"),
             params={"module": "Pipelines"},
@@ -428,7 +447,13 @@ class BiginCrm:
             if answer.status_code == 304:
                 break
             body = _checked(self.name, answer, "read deals")
-            out += [_deal(row) for row in body.get("data") or [] if row.get("id")]
+            out += [
+                deal
+                for deal in (
+                    _deal(row) for row in body.get("data") or [] if row.get("id")
+                )
+                if self._kept(s, deal.pipeline)
+            ]
             info = body.get("info") or {}
             if not info.get("more_records"):
                 break

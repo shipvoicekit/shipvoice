@@ -42,6 +42,7 @@ from shipvoice_sdk.integrations.contract import (
     Way,
 )
 from shipvoice_sdk.integrations.crm import (
+    CALL_NOTES,
     CallLog,
     ContactSync,
     Crm,
@@ -65,6 +66,7 @@ from shipvoice_sdk.integrations.state import Entry, StaleWrite, State, update
 
 __all__ = [
     "CALL_ENDED",
+    "CALL_NOTES",
     "CARD_MOVED",
     "CONTACT_CHANGED",
     "EVENTS",
