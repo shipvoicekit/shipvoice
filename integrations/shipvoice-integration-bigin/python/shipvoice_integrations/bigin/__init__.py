@@ -73,6 +73,8 @@ plugin = Integration(
     id="bigin",
     name="Bigin",
     category="CRM",
+    source="the Zoho API Console",
+    sign_in="Zoho Self Client",
     does="Log every call on the caller's contact, keep team pipelines and deals in step"
     " both ways, and call each new lead.",
     fields=(
