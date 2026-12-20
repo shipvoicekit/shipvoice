@@ -38,7 +38,12 @@ jobs:
           set -euo pipefail
           name="${TAG%-v*}"
           code="$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/$name/json")"
-          if [ "$code" = 200 ]; then env=pypi; else env="pypi-${name#shipvoice-plugins-}"; fi
+          # An integration stays in its own environment: its trusted publisher
+          # on PyPI names that one, not 'pypi' (2026-12-20).
+          case "$name" in
+            shipvoice-integration-*) env="pypi-$name" ;;
+            *) if [ "$code" = 200 ]; then env=pypi; else env="pypi-${name#shipvoice-plugins-}"; fi ;;
+          esac
           echo "environment=$env" >> "$GITHUB_OUTPUT"
 
   publish:
