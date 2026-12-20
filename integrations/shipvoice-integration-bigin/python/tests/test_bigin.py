@@ -29,8 +29,8 @@ GOOD = {
 }
 
 
-# One team pipeline as Bigin's layouts API describes it: two sub-pipelines,
-# the second limited to two of the three stages.
+# Team pipelines as Bigin's layouts API describes them: the first with two
+# sub-pipelines, the second limited to two of the three stages.
 LAYOUTS = [
     {
         "id": "pl1",
@@ -67,7 +67,14 @@ LAYOUTS = [
                 ],
             }
         ],
-    }
+    },
+    # A second team pipeline, with no sub-pipelines.
+    {"id": "pl2", "display_label": "Client Intake", "sections": []},
+]
+# One deal in each team pipeline.
+DEALS = [
+    {"id": "d1", "Deal_Name": "Acme", "Stage": "Proposal", "Layout": {"id": "pl1"}},
+    {"id": "d2", "Deal_Name": "Shah", "Stage": "Intake", "Layout": {"id": "pl2"}},
 ]
 
 
@@ -135,6 +142,8 @@ class Bigin:
             return self._watch(request, body)
         if path == "/bigin/v2/settings/layouts":
             return httpx.Response(200, json={"layouts": LAYOUTS})
+        if path == "/bigin/v2/Pipelines" and request.method == "GET":
+            return httpx.Response(200, json={"data": DEALS, "info": {}})
         if path.startswith("/bigin/v2/Contacts/") and request.method == "GET":
             found = self.contacts.get(path.rsplit("/", 1)[1])
             return (
@@ -435,69 +444,109 @@ def test_disconnecting_bigin_stops_the_alerts():
     assert _run(lambda: fake.state.get(alerts.KEY)) is None
 
 
-def _page(fake, path: str):
+def _settings(fake, change: dict[str, Any] | None = None) -> dict[str, Any]:
     plugin = load_integration("bigin")
-    (route,) = [r for r in plugin.routes if r.method == "GET" and r.path == path]
-    return _run(lambda: route.handle(fake.context, RouteRequest(query={}, body=None)))
+    method = "GET" if change is None else "POST"
+    (route,) = [
+        r for r in plugin.routes if r.path == "/settings" and r.method == method
+    ]
+    request = RouteRequest(query={}, body=change)
+    return _run(lambda: route.handle(fake.context, request))
 
 
-def test_the_page_reads_the_alert_channels_state_and_the_campaign():
+def test_the_page_shows_the_three_settings_and_every_pipeline_live():
+    fake = _connected(Bigin())
+    fake.host.campaigns.add("Reactivation")
+    assert _settings(fake) == {
+        "problem": None,
+        "campaign": CAMPAIGN,
+        "campaigns": [CAMPAIGN, "Reactivation"],
+        "pipeline": None,
+        "pipelines": [
+            {"id": "pl1", "name": "Sales Pipeline Standard"},
+            {"id": "pl2", "name": "Client Intake"},
+        ],
+        "call_notes": True,
+        "refused": None,
+    }
+
+
+def test_a_refused_alert_channel_is_the_pages_one_line():
     bigin = Bigin()
     bigin.refuse_watch = True
     fake = _connected(bigin)
     _run(lambda: alerts.subscribe(fake.context))
-    assert _page(fake, "/overview") == {
-        "alerts": {
-            "state": "refused",
-            "problem": "Bigin refused to send new-contact alerts: No permission.",
-        },
-        "campaign": CAMPAIGN,
-    }
-
-
-def test_the_page_lists_each_pipeline_with_its_stages_read_live():
-    fake = _connected(Bigin())
-    assert _page(fake, "/pipelines") == {
-        "pipelines": [
-            {
-                "id": "pl1",
-                "name": "Sales Pipeline Standard",
-                "subs": [
-                    {
-                        "name": "New business",
-                        "stages": ["Qualification", "Proposal", "Closed Won"],
-                    },
-                    {"name": "Renewals", "stages": ["Proposal", "Closed Won"]},
-                ],
-            }
-        ],
-        "problem": None,
+    assert _settings(fake)["problem"] == {
+        "title": "New Bigin leads are not being called",
+        "detail": "Bigin refused to send new-contact alerts: No permission.",
     }
 
 
 def test_the_page_says_why_when_bigin_cannot_be_read():
     revoked = dict(GOOD, client_id="other", refresh_token="1000.revoked")
     fake = context(values=revoked, http=client(Bigin()), public_url=PUBLIC)
-    shown = _page(fake, "/pipelines")
+    shown = _settings(fake)
     assert shown["pipelines"] == []
-    assert shown["problem"]
+    assert shown["problem"]["title"] == "Bigin could not be read"
 
 
-def test_each_alert_is_kept_for_the_page_newest_first():
+def test_turning_new_leads_off_saves_it_and_stops_bigins_alerts():
     bigin = Bigin()
-    bigin.contacts["n1"] = {"id": "n1", "First_Name": "Ada", "Mobile": "+15550001111"}
     fake = _connected(bigin)
     _run(lambda: alerts.subscribe(fake.context))
-    (channel,) = bigin.channels.values()
-    hook_id = _run(lambda: fake.state.get(alerts.KEY)).value["hook_id"]
-    for body in (
-        {"module": "Contacts", "operation": "insert", "ids": ["n1"]},
-        {"module": "Pipelines", "operation": "update", "ids": ["d1", "d2"]},
-    ):
-        alert = _alert(hook_id, channel["token"], **body)
-        _run(lambda alert=alert: alerts.receive(fake.context, alert))
-    events = _page(fake, "/activity")["events"]
-    assert [(e["module"], e["records"], e["leads_added"]) for e in events] == [
-        ("Pipelines", 2, 0),
-        ("Contacts", 1, 1),
-    ]
+    assert len(bigin.channels) == 1
+    shown = _settings(fake, {"campaign": None})
+    assert fake.host.saved == [{"lead_campaign": ""}]
+    assert shown["campaign"] is None
+    assert bigin.channels == {}
+
+
+def test_picking_a_campaign_starts_bigins_alerts_for_it():
+    bigin = Bigin()
+    fake = _connected(bigin, campaign=None)
+    fake.host.campaigns.add("Reactivation")
+    shown = _settings(fake, {"campaign": "Reactivation"})
+    assert shown["campaign"] == "Reactivation"
+    assert len(bigin.channels) == 1
+
+
+def test_a_campaign_that_does_not_exist_is_refused_and_nothing_is_saved():
+    fake = _connected(Bigin())
+    shown = _settings(fake, {"campaign": "Nope"})
+    assert shown["refused"] == "No campaign is called Nope."
+    assert fake.host.saved == []
+
+
+def test_picking_a_pipeline_keeps_only_its_deals_in_step():
+    bigin = Bigin()
+    fake = _connected(bigin)
+    shown = _settings(fake, {"pipeline": "pl2"})
+    assert fake.host.saved == [{"pipeline": "pl2"}]
+    assert fake.host.changes == 1
+    assert shown["pipeline"] == "pl2"
+    big = crm.BiginCrm()
+
+    async def read():
+        opened = await big.open(fake.context.http, fake.context.values)
+        return await big.pipelines(fake.context.http, opened), await big.deals(
+            fake.context.http, opened, None
+        )
+
+    pipelines, deals = _run(read)
+    assert [p.external_id for p in pipelines] == ["pl2"]
+    assert [d.external_id for d in deals] == ["d2"]
+
+
+def test_a_pipeline_bigin_does_not_have_is_refused():
+    fake = _connected(Bigin())
+    assert _settings(fake, {"pipeline": "gone"})["refused"] == (
+        "Bigin has no such pipeline."
+    )
+    assert fake.host.saved == []
+
+
+def test_turning_call_notes_off_saves_off():
+    fake = _connected(Bigin())
+    shown = _settings(fake, {"call_notes": False})
+    assert fake.host.saved == [{"call_notes": "off"}]
+    assert shown["call_notes"] is False

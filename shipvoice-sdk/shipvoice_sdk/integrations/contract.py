@@ -43,6 +43,9 @@ class Field:
     choices: tuple[str, ...] = ()
     # Picked from the client's own records instead of typed: "campaign".
     pick: str = ""
+    # Asked in the connect form. False keeps it off the form: a setting the
+    # integration's own page changes with HostActions.save_values.
+    shown: bool = True
 
 
 @dataclass(frozen=True)
@@ -101,6 +104,16 @@ class Lead:
     fields: Mapping[str, str] = field(default_factory=dict)
 
 
+async def _no_campaigns() -> Sequence[str]:
+    return ()
+
+
+async def _cannot_save(values: Mapping[str, str]) -> None:
+    raise NotImplementedError(
+        "This ShipVoice cannot save an integration's settings. Update it, then try again."
+    )
+
+
 @dataclass(frozen=True)
 class HostActions:
     """What an integration may ask ShipVoice to do. The host fills these in;
@@ -113,6 +126,11 @@ class HostActions:
     add_leads: Callable[[str, Sequence[Lead]], Awaitable[int]]
     # Say the vendor changed, so the host reads this connection's changes now.
     changed: Callable[[], Awaitable[None]]
+    # The names of the project's campaigns, for a setting that picks one.
+    campaigns: Callable[[], Awaitable[Sequence[str]]] = _no_campaigns
+    # Save non-secret values of this connection, by field name; "" clears one.
+    # Only the integration's own non-secret fields are taken.
+    save_values: Callable[[Mapping[str, str]], Awaitable[None]] = _cannot_save
 
 
 @dataclass(frozen=True)

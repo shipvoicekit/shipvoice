@@ -82,6 +82,8 @@ class FakeHost:
     changes: int = 0
     # Numbers the host treats as on do-not-call.
     refused: set[str] = field(default_factory=set)
+    # Each save_values call, in order; the context's values change with it.
+    saved: list[dict[str, str]] = field(default_factory=list)
 
     async def has_campaign(self, name: str) -> bool:
         return name in self.campaigns
@@ -101,11 +103,24 @@ class FakeHost:
     async def changed(self) -> None:
         self.changes += 1
 
-    def actions(self) -> HostActions:
+    async def campaign_names(self) -> Sequence[str]:
+        return sorted(self.campaigns)
+
+    def actions(self, values: dict[str, str]) -> HostActions:
+        async def save_values(changes: Mapping[str, str]) -> None:
+            self.saved.append(dict(changes))
+            for name, value in changes.items():
+                if value:
+                    values[name] = value
+                else:
+                    values.pop(name, None)
+
         return HostActions(
             has_campaign=self.has_campaign,
             add_leads=self.add_leads,
             changed=self.changed,
+            campaigns=self.campaign_names,
+            save_values=save_values,
         )
 
 
@@ -130,13 +145,14 @@ def context(
     """A connection's Context for a test. Pass an httpx client with a mock transport as 'http'."""
     kept = state if state is not None else MemoryState()
     acting = host if host is not None else FakeHost()
+    kept_values = dict(values or {})
     return FakeContext(
         context=Context(
             connection_id=connection_id,
-            values=dict(values or {}),
+            values=kept_values,
             http=http,
             state=kept,
-            host=acting.actions(),
+            host=acting.actions(kept_values),
             log=logging.getLogger(f"shipvoice.integration.{connection_id}"),
             public_url=public_url,
         ),

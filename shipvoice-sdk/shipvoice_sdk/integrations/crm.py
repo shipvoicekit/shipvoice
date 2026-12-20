@@ -16,6 +16,10 @@ if TYPE_CHECKING:
     import httpx
 
 
+# A connection value: 'off' asks the host to log no calls in this CRM.
+CALL_NOTES = "call_notes"
+
+
 class CrmRefused(Exception):
     """The CRM answered, and said no. Its words, made plain."""
 
