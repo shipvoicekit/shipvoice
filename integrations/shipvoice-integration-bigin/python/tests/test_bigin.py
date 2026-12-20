@@ -15,7 +15,7 @@ from typing import Any
 import httpx
 import pytest
 from shipvoice_integrations.bigin import alerts, crm
-from shipvoice_sdk.integrations import CallLog, HookRequest, RouteRequest
+from shipvoice_sdk.integrations import CallLog, CrmRefused, HookRequest, RouteRequest
 from shipvoice_sdk.integrations.testing import context, load_integration
 
 # Bigin's API, as far as the integration uses it: httpx's MockTransport
@@ -89,6 +89,7 @@ class Bigin:
         self.noted: list[tuple[str, Any]] = []
         self.channels: dict[str, dict[str, Any]] = {}
         self.refuse_watch = False
+        self.refuse_call = False
         self.contacts: dict[str, dict[str, Any]] = {}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -133,6 +134,21 @@ class Bigin:
             self.created.append(body)
             return httpx.Response(201, json={"data": [{"details": {"id": "b2"}}]})
         if path == "/bigin/v2/Calls":
+            if self.refuse_call:
+                # Bigin turns down one record with a 202 and the reason inside.
+                return httpx.Response(
+                    202,
+                    json={
+                        "data": [
+                            {
+                                "code": "INVALID_DATA",
+                                "status": "error",
+                                "details": {"api_name": "Call_Duration"},
+                                "message": "Please provide a valid call start time and duration",
+                            }
+                        ]
+                    },
+                )
             self.logged.append(body)
             return httpx.Response(201, json={"data": [{"details": {"id": "bc1"}}]})
         if path.endswith("/Notes"):
@@ -254,6 +270,21 @@ def test_a_known_caller_gets_the_call_on_their_contact_and_a_note():
     ((path, note),) = bigin.noted
     assert path == "/bigin/v2/Contacts/b1/Notes"
     assert note["data"][0]["Note_Content"] == LOG.body
+
+
+def test_a_call_bigin_turns_down_says_why_and_adds_no_note():
+    bigin = Bigin(known=True)
+    bigin.refuse_call = True
+    c = crm.BiginCrm()
+
+    async def go():
+        http = client(bigin)
+        s = await c.open(http, GOOD)
+        await c.log_call(http, s, "b1", LOG)
+
+    with pytest.raises(CrmRefused, match="valid call start time and duration"):
+        _run(go)
+    assert bigin.noted == []
 
 
 def test_a_new_caller_is_made_a_contact_first():
