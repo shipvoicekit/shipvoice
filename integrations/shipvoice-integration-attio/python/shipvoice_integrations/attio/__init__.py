@@ -18,6 +18,7 @@ from shipvoice_sdk.integrations import (
     CALL_NOTES,
     Context,
     CrmRefused,
+    Every,
     Field,
     Hook,
     Integration,
@@ -105,6 +106,7 @@ plugin = Integration(
     on_connect=hooks.subscribe,
     on_disconnect=hooks.unsubscribe,
     hooks=(Hook("webhook", hooks.placed, hooks.receive),),
+    every=(Every("ensure_webhook", 300, hooks.ensure),),
     routes=(
         Route("GET", "/settings", settings),
         Route("POST", "/settings", save, access="write"),

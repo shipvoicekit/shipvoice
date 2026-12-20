@@ -103,6 +103,30 @@ async def unsubscribe(ctx: Context) -> None:
         ctx.log.info("attio: webhook %s not dropped: %s", webhook_id, error)
 
 
+async def ensure(ctx: Context) -> None:
+    """On a timer: a connection with no webhook gets one, as after a move
+    from ShipVoice Pro's own Attio sync, whose webhook is dropped first."""
+    kept = await ctx.state.get(KEY)
+    value: dict[str, Any] = dict(kept.value) if kept else {}
+    if value.get("hook_id"):
+        return
+    old = value.get("old_webhook_id")
+    if old:
+        try:
+            opened = await CRM.open(ctx.http, ctx.values)
+            await CRM._call(ctx.http, opened, "DELETE", f"/webhooks/{old}")
+        except AttioRefused as refused:
+            if refused.status != 404:
+                return
+        except httpx.HTTPError:
+            return
+        await ctx.state.delete(KEY)
+    if ctx.public_url:
+        problem = await subscribe(ctx)
+        if problem:
+            ctx.log.info("attio: %s", problem)
+
+
 def placed(request: HookRequest) -> tuple[str, str] | None:
     hook_id = request.path.strip("/")
     if not hook_id.startswith(PREFIX) or len(hook_id) > 64:

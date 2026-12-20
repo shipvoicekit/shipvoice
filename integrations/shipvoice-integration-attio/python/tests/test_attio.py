@@ -465,3 +465,18 @@ def test_the_page_picks_only_a_list_with_stages():
     )
     assert fake.host.saved[-1] == {"pipeline": LIST}
     assert fake.host.changes == 1
+
+
+def test_a_connection_moved_from_pro_drops_the_old_webhook_and_makes_its_own():
+    plugin = load_integration("attio")
+    attio = FakeAttio()
+    attio.webhooks["wh_old"] = "https://shipvoice.example/api/v1/hooks/attio/att_old"
+    fake = context(values=dict(TOKEN), http=client(attio))
+    asyncio.run(fake.state.put("webhook", {"old_webhook_id": "wh_old"}))
+    asyncio.run(plugin.every[0].run(fake.context))
+    kept = asyncio.run(fake.state.get("webhook"))
+    assert kept is not None and kept.value["hook_id"].startswith("att_")
+    assert list(attio.webhooks) == ["wh_1"]
+    # Once made, the timer leaves it alone.
+    asyncio.run(plugin.every[0].run(fake.context))
+    assert list(attio.webhooks) == ["wh_1"]
