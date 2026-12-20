@@ -269,10 +269,22 @@ def test_a_good_token_names_its_workspace_and_a_bad_one_says_why():
     assert not empty.ok
 
 
+def test_only_the_picked_list_is_kept_in_step():
+    async def go() -> None:
+        http, s = await opened(FakeAttio())
+        assert await crm.AttioCrm().pipelines(http, s) == []
+        http, s = await opened(FakeAttio(), pipeline=LIST)
+        assert [p.external_id for p in await crm.AttioCrm().pipelines(http, s)] == [
+            LIST
+        ]
+
+    asyncio.run(go())
+
+
 def test_only_lists_on_people_with_stages_are_pipelines():
     async def go() -> None:
         http, s = await opened(FakeAttio())
-        found = await crm.AttioCrm().pipelines(http, s)
+        found = await crm.AttioCrm().every_pipeline(http, s)
         assert [(p.external_id, p.name) for p in found] == [(LIST, "Sales")]
         # Archived statuses are not stages; the list is its own sub-pipeline.
         assert found[0].subs == ((LIST, ("Lead", "Won")),)
@@ -441,15 +453,32 @@ def test_the_page_picks_only_a_list_with_stages():
     fake = context(values=dict(TOKEN), http=client(attio))
     get, post = plugin.routes[0], plugin.routes[1]
     shown = asyncio.run(get.handle(fake.context, RouteRequest(query={}, body=None)))
-    assert [x["id"] for x in shown["lists"]] == [LIST] and shown["pipeline"] == ""
+    assert [x["id"] for x in shown["lists"]] == [LIST] and shown["pipeline"] is None
     with pytest.raises(CrmRefused):
         asyncio.run(
             post.handle(
                 fake.context, RouteRequest(query={}, body={"pipeline": "lst_plain"})
             )
         )
-    asyncio.run(
+    saved = asyncio.run(
         post.handle(fake.context, RouteRequest(query={}, body={"pipeline": LIST}))
     )
     assert fake.host.saved[-1] == {"pipeline": LIST}
+    # The page reads back the settings as saved.
+    assert saved["pipeline"] == LIST
     assert fake.host.changes == 1
+
+
+def test_a_connection_moved_from_pro_drops_the_old_webhook_and_makes_its_own():
+    plugin = load_integration("attio")
+    attio = FakeAttio()
+    attio.webhooks["wh_old"] = "https://shipvoice.example/api/v1/hooks/attio/att_old"
+    fake = context(values=dict(TOKEN), http=client(attio))
+    asyncio.run(fake.state.put("webhook", {"old_webhook_id": "wh_old"}))
+    asyncio.run(plugin.every[0].run(fake.context))
+    kept = asyncio.run(fake.state.get("webhook"))
+    assert kept is not None and kept.value["hook_id"].startswith("att_")
+    assert list(attio.webhooks) == ["wh_1"]
+    # Once made, the timer leaves it alone.
+    asyncio.run(plugin.every[0].run(fake.context))
+    assert list(attio.webhooks) == ["wh_1"]

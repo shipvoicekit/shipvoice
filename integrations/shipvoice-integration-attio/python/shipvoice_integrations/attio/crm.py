@@ -132,6 +132,10 @@ class AttioCrm:
     # Attio cannot list the entries changed since a time, so every read of
     # deals is the whole list: a card whose entry is not in it was deleted.
     full_deals = True
+    # Every contact with an email goes over, not only those with a deal, and
+    # every touch is a note on the person (what Pro's Attio sync did).
+    sends_contacts = True
+    notes_touches = True
 
     # Calls.
 
@@ -270,6 +274,18 @@ class AttioCrm:
     # Lists as pipelines.
 
     async def pipelines(self, client: httpx.AsyncClient, s: Session) -> list[Pipeline]:
+        """The picked list, as the one pipeline kept in step; none until one
+        is picked."""
+        picked = s.extra.get(PIPELINE) or ""
+        if not picked:
+            return []
+        return [
+            p for p in await self.every_pipeline(client, s) if p.external_id == picked
+        ]
+
+    async def every_pipeline(
+        self, client: httpx.AsyncClient, s: Session
+    ) -> list[Pipeline]:
         """Each list on people with a status attribute, its statuses in order.
         A list has no sub-pipelines, so its one sub-pipeline is itself."""
         found: list[Pipeline] = []

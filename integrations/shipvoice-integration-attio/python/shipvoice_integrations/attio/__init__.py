@@ -18,6 +18,7 @@ from shipvoice_sdk.integrations import (
     CALL_NOTES,
     Context,
     CrmRefused,
+    Every,
     Field,
     Hook,
     Integration,
@@ -48,9 +49,9 @@ async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
 async def settings(ctx: Context, request: RouteRequest) -> Mapping[str, Any]:
     """The page's settings: the lists with stages, and the one picked."""
     opened = await CRM.open(ctx.http, ctx.values)
-    lists = await CRM.pipelines(ctx.http, opened)
+    lists = await CRM.every_pipeline(ctx.http, opened)
     return {
-        "pipeline": ctx.values.get(PIPELINE, ""),
+        "pipeline": ctx.values.get(PIPELINE) or None,
         "call_notes": ctx.values.get(CALL_NOTES, "") != "off",
         "lists": [
             {"id": p.external_id, "name": p.name, "stages": list(p.subs[0][1])}
@@ -60,14 +61,14 @@ async def settings(ctx: Context, request: RouteRequest) -> Mapping[str, Any]:
 
 
 async def save(ctx: Context, request: RouteRequest) -> Mapping[str, Any]:
-    """Pick a list ("" for none), or switch call notes."""
+    """Pick a list (null or "" for none), or switch call notes. The settings after."""
     body = request.body if isinstance(request.body, dict) else {}
     changed: dict[str, str] = {}
     if PIPELINE in body:
         picked = str(body[PIPELINE] or "")
         if picked:
             opened = await CRM.open(ctx.http, ctx.values)
-            ids = {p.external_id for p in await CRM.pipelines(ctx.http, opened)}
+            ids = {p.external_id for p in await CRM.every_pipeline(ctx.http, opened)}
             if picked not in ids:
                 raise CrmRefused(
                     "That list is not one of this workspace's lists with stages."
@@ -78,7 +79,7 @@ async def save(ctx: Context, request: RouteRequest) -> Mapping[str, Any]:
     if changed:
         await ctx.host.save_values(changed)
         await ctx.host.changed()
-    return {"saved": sorted(changed)}
+    return await settings(ctx, request)
 
 
 plugin = Integration(
@@ -105,6 +106,7 @@ plugin = Integration(
     on_connect=hooks.subscribe,
     on_disconnect=hooks.unsubscribe,
     hooks=(Hook("webhook", hooks.placed, hooks.receive),),
+    every=(Every("ensure_webhook", 300, hooks.ensure),),
     routes=(
         Route("GET", "/settings", settings),
         Route("POST", "/settings", save, access="write"),
