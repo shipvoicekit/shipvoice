@@ -18,7 +18,14 @@ from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 import httpx
-from shipvoice_sdk.integrations import CallLog, CrmRefused, Deal, Pipeline, Session
+from shipvoice_sdk.integrations import (
+    CallLog,
+    CrmRefused,
+    Deal,
+    Person,
+    Pipeline,
+    Session,
+)
 
 TIMEOUT_S = 10.0
 
@@ -759,6 +766,46 @@ class BiginCrm:
                 timeout=TIMEOUT_S,
             )
             _checked(self.name, answer, "remove tags")
+
+    def person(self, row: Mapping[str, Any]) -> Person:
+        """A Bigin contact as the host's two-way sync compares it."""
+        name = " ".join(
+            str(row.get(k) or "").strip() for k in ("First_Name", "Last_Name")
+        ).strip()
+        phone = str(row.get("Mobile") or row.get("Phone") or "").strip()
+        modified = row.get("Modified_Time")
+        try:
+            at = datetime.fromisoformat(str(modified)) if modified else None
+        except ValueError:
+            at = None
+        return Person(
+            name=name or None,
+            email=str(row.get("Email") or "").strip().lower() or None,
+            phone=phone or None,
+            tags=tuple(
+                sorted(
+                    str(t.get("name"))
+                    for t in row.get("Tag") or []
+                    if isinstance(t, Mapping) and t.get("name")
+                )
+            ),
+            at=at,
+        )
+
+    def person_fields(self, changes: Mapping[str, Any]) -> dict[str, str]:
+        """The fields a change writes on a Bigin contact. Bigin requires a
+        last name, so a one-word name is the last name."""
+        fields: dict[str, str] = {}
+        if "name" in changes:
+            name = str(changes["name"] or "").strip()
+            first, _, last = name.rpartition(" ")
+            if name:
+                fields["First_Name"], fields["Last_Name"] = first, last
+        if "email" in changes:
+            fields["Email"] = str(changes["email"] or "")
+        if changes.get("phone"):
+            fields["Mobile"] = str(changes["phone"])
+        return fields
 
     async def delete_deal(
         self, client: httpx.AsyncClient, s: Session, deal: str

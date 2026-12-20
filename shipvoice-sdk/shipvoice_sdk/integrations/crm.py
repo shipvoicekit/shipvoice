@@ -74,6 +74,19 @@ class Deal:
     modified_by: str | None = None
 
 
+@dataclass(frozen=True)
+class Person:
+    """A CRM contact as the host's two-way sync compares it: the same five
+    things for every CRM. The plugin maps its vendor's fields to and from it."""
+
+    name: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    tags: tuple[str, ...] = ()
+    # When the CRM last changed it, for 'newer side wins'.
+    at: datetime | None = None
+
+
 @runtime_checkable
 class Crm(Protocol):
     """Finds the caller's contact by number and keeps each call on it."""
@@ -175,6 +188,15 @@ class ContactSync(Protocol):
         add: list[str],
         remove: list[str],
     ) -> None: ...
+
+    def person(self, row: Mapping[str, Any]) -> Person:
+        """One of this CRM's contact rows, as a Person."""
+        ...
+
+    def person_fields(self, changes: Mapping[str, Any]) -> dict[str, str]:
+        """The vendor's fields that write these Person changes ('name',
+        'email', 'phone'); a new contact is written the same way."""
+        ...
 
 
 @runtime_checkable

@@ -581,3 +581,30 @@ def test_turning_call_notes_off_saves_off():
     shown = _settings(fake, {"call_notes": False})
     assert fake.host.saved == [{"call_notes": "off"}]
     assert shown["call_notes"] is False
+
+
+def test_a_bigin_contact_reads_and_writes_as_a_person():
+    c = crm.BiginCrm()
+    seen = c.person(
+        {
+            "First_Name": "Ada",
+            "Last_Name": "Lovelace",
+            "Email": " Ada@Example.com ",
+            "Phone": "+15555550123",
+            "Tag": [{"name": "vip"}, {"name": "lead"}],
+            "Modified_Time": "2026-12-20T10:00:00+00:00",
+        }
+    )
+    assert (seen.name, seen.email, seen.phone) == (
+        "Ada Lovelace",
+        "ada@example.com",
+        "+15555550123",
+    )
+    assert seen.tags == ("lead", "vip")
+    assert seen.at is not None
+    # Bigin needs a last name: one word is the last name.
+    assert c.person_fields({"name": "Ada"}) == {"First_Name": "", "Last_Name": "Ada"}
+    assert c.person_fields({"email": "a@b.co", "phone": "+1"}) == {
+        "Email": "a@b.co",
+        "Mobile": "+1",
+    }
