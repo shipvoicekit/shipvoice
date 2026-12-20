@@ -1,12 +1,12 @@
 [project]
 name = "shipvoice-integration-instantly"
-version = "0.1.0"
+version = "0.1.1"
 description = "Instantly for ShipVoice: sending mailboxes, campaigns and their steps, and contacts added as leads"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.1.7,<0.2",
+    "shipvoice-sdk>=0.1.8,<0.2",
     "httpx==0.28.1",
 ]
 

@@ -1,6 +1,7 @@
 """Cold-email outreach an integration may offer (clean-Core step 6): sending
 mailboxes, campaigns with their steps and send window, and leads added to a
-campaign. The host keeps everything else: which person sends as a mailbox,
+campaign, and the emails the workspace sent and received, read for filing on
+contacts. The host keeps everything else: which person sends as a mailbox,
 contacts, opt-outs, the values each lead's email names, and what a click
 means. The plugin maps its vendor's API to these shapes and back.
 
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from shipvoice_sdk.integrations.crm import Session
@@ -135,6 +136,40 @@ class Click:
     last_at: str
 
 
+@dataclass(frozen=True)
+class Email:
+    """One email in the workspace's inbox, sent or received.
+
+    message_id is the raw Message-ID header; to and cc are header-style
+    address lists (names allowed, comma or semicolon separated). automatic
+    marks an auto-reply such as an out-of-office. created_at is when the
+    service saw it, which orders the reads; at is when it was sent."""
+
+    id: str
+    thread_id: str
+    message_id: str
+    sender: str
+    to: str = ""
+    cc: str = ""
+    subject: str = ""
+    at: datetime | None = None
+    created_at: datetime | None = None
+    text: str = ""
+    html: str = ""
+    sent: bool = False
+    mailbox: str = ""
+    automatic: bool = False
+
+
+@dataclass(frozen=True)
+class EmailPage:
+    """One read of the inbox, oldest first; after is where the next page of
+    the same read starts, None at the end."""
+
+    emails: tuple[Email, ...] = ()
+    after: str | None = None
+
+
 @runtime_checkable
 class Outreach(Protocol):
     """Mailboxes, campaigns and leads in one connected workspace."""
@@ -215,3 +250,21 @@ class Outreach(Protocol):
     async def clicks(
         self, client: httpx.AsyncClient, s: Session, campaign_id: str
     ) -> list[Click]: ...
+
+    async def emails(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        since: datetime,
+        after: str | None,
+        most: int,
+    ) -> EmailPage:
+        """Emails the service saw at or after since, oldest first, at most
+        most; after continues a read cut into pages."""
+        ...
+
+    async def email(
+        self, client: httpx.AsyncClient, s: Session, email_id: str
+    ) -> Email | None:
+        """One email; None when it is gone."""
+        ...

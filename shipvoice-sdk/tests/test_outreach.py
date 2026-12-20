@@ -4,13 +4,15 @@ Integration.outreach, the way a CRM sits on Integration.crm."""
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from shipvoice_sdk.integrations import (
     Campaign,
     Click,
+    Email,
     EmailLead,
+    EmailPage,
     Integration,
     Mailbox,
     MailboxDay,
@@ -78,6 +80,14 @@ class Fake:
 
     async def clicks(self, client: Any, s: Session, campaign_id: str) -> list[Click]:
         return []
+
+    async def emails(
+        self, client: Any, s: Session, since: datetime, after: str | None, most: int
+    ) -> EmailPage:
+        return EmailPage((Email("e1", "t1", "<m@x.io>", "a@x.io"),))
+
+    async def email(self, client: Any, s: Session, email_id: str) -> Email | None:
+        return None
 
 
 async def _ok(ctx: Any) -> Outcome:

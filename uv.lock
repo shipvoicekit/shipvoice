@@ -3409,7 +3409,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-integration-instantly"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "integrations/shipvoice-integration-instantly/python" }
 dependencies = [
     { name = "httpx" },
@@ -3755,7 +3755,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-sdk"
-version = "0.1.7"
+version = "0.1.8"
 source = { editable = "shipvoice-sdk" }
 dependencies = [
     { name = "pydantic" },

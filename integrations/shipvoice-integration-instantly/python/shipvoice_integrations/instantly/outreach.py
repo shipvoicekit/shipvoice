@@ -1,5 +1,6 @@
 """Instantly behind ShipVoice's Outreach capability: its accounts as
-mailboxes, its campaigns with their one sequence and schedule, and leads.
+mailboxes, its campaigns with their one sequence and schedule, leads, and
+its emails for the host to file on contacts.
 
 Instantly's shapes stay here. A step's wait lives on the step before it in
 Instantly ('delay', in 'delay_unit'); its days run Sunday 0 to Saturday 6,
@@ -9,7 +10,7 @@ ours Monday 0 to Sunday 6; its time zones are a fixed list (zones.py).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
@@ -18,7 +19,9 @@ from shipvoice_integrations.instantly.zones import GMT, instantly_zone
 from shipvoice_sdk.integrations import (
     Campaign,
     Click,
+    Email,
     EmailLead,
+    EmailPage,
     Mailbox,
     MailboxDay,
     NewCampaign,
@@ -198,6 +201,45 @@ def campaign_of(
     )
 
 
+# Instantly's email types: 1 a campaign step it sent, 2 a reply it received,
+# 3 an email sent by hand from its inbox.
+SENT_TYPES = frozenset({1, 3})
+
+
+def _when(value: Any) -> datetime | None:
+    if not value:
+        return None
+    try:
+        at = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
+
+
+def email_of(item: Mapping[str, Any]) -> Email:
+    """One Instantly email in the contract's shape."""
+    body = item.get("body") or {}
+    html = body.get("html") if isinstance(body, dict) else None
+    text = body.get("text") if isinstance(body, dict) else None
+    created = _when(item.get("timestamp_created"))
+    return Email(
+        id=str(item.get("id") or ""),
+        thread_id=str(item.get("thread_id") or item.get("id") or ""),
+        message_id=str(item.get("message_id") or ""),
+        sender=str(item.get("from_address_email") or "").strip().lower(),
+        to=str(item.get("to_address_email_list") or "").replace(";", ","),
+        cc=str(item.get("cc_address_email_list") or "").replace(";", ","),
+        subject=str(item.get("subject") or ""),
+        at=_when(item.get("timestamp_email")) or created,
+        created_at=created,
+        text=str(text or ""),
+        html=str(html or ""),
+        sent=item.get("ue_type") in SENT_TYPES,
+        mailbox=str(item.get("eaccount") or "").lower(),
+        automatic=bool(item.get("is_auto_reply")),
+    )
+
+
 def lead_of(lead: EmailLead) -> dict[str, Any]:
     made: dict[str, Any] = {"email": lead.email}
     for key, value in (
@@ -371,3 +413,26 @@ class InstantlyOutreach:
             if count and at:
                 out.append(Click(str(lead.get("email") or "").lower(), count, str(at)))
         return out
+
+    async def emails(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        since: datetime,
+        after: str | None,
+        most: int,
+    ) -> EmailPage:
+        stamp = since.astimezone(UTC).isoformat().replace("+00:00", "Z")
+        page = await InstantlyApi(client, s.token).emails(stamp, after, most)
+        items = [i for i in page.get("items") or [] if i.get("id")]
+        more = page.get("next_starting_after")
+        return EmailPage(
+            tuple(email_of(i) for i in items),
+            str(more) if more and items else None,
+        )
+
+    async def email(
+        self, client: httpx.AsyncClient, s: Session, email_id: str
+    ) -> Email | None:
+        found = await InstantlyApi(client, s.token).email(email_id)
+        return email_of(found) if found else None

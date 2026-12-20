@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
@@ -367,3 +367,60 @@ def test_an_instantly_that_does_not_answer_is_named_unreachable():
 
     with pytest.raises(OutreachUnreachable):
         _run(down, lambda c, s: OUTREACH.campaigns(c, s))  # type: ignore[arg-type]
+
+
+def _mail(n: int, **over: Any) -> dict[str, Any]:
+    return {
+        "id": f"e-{n}",
+        "thread_id": f"t-{n}",
+        "message_id": f"<m{n}@mail.test>",
+        "from_address_email": "alex@getacme.test",
+        "to_address_email_list": "Ada <ada@lead.test>;bo@lead.test",
+        "subject": "A question",
+        "timestamp_created": f"2026-12-1{n}T10:00:00.000Z",
+        "timestamp_email": f"2026-12-1{n}T09:59:00.000Z",
+        "ue_type": 1,
+        "eaccount": "Alex@GetAcme.test",
+        "body": {"text": "Hello", "html": "<p>Hello</p>"},
+        **over,
+    }
+
+
+def test_the_inbox_reads_in_pages_oldest_first_from_where_it_was_asked():
+    pages = {
+        None: ([_mail(1), _mail(2)], "e-2"),
+        "e-2": ([_mail(3, ue_type=2, is_auto_reply=1)], None),
+    }
+    asked: list[dict[str, Any]] = []
+
+    def inbox(request: httpx.Request) -> httpx.Response:
+        asked.append(dict(request.url.params))
+        items, more = pages[request.url.params.get("starting_after")]
+        return httpx.Response(200, json={"items": items, "next_starting_after": more})
+
+    since = datetime(2026, 12, 1, tzinfo=UTC)
+    first = _run(inbox, lambda c, s: OUTREACH.emails(c, s, since, None, 2))  # type: ignore[arg-type]
+    second = _run(inbox, lambda c, s: OUTREACH.emails(c, s, since, first.after, 2))  # type: ignore[arg-type]
+    assert [e.id for e in first.emails] == ["e-1", "e-2"] and first.after == "e-2"
+    assert [e.id for e in second.emails] == ["e-3"] and second.after is None
+    assert (
+        asked[0]["min_timestamp_created"] == "2026-12-01T00:00:00Z"
+        and asked[0]["sort_order"] == "asc"
+    )
+    one = first.emails[0]
+    assert (one.sent, one.mailbox, one.to, one.text) == (
+        True,
+        "alex@getacme.test",
+        "Ada <ada@lead.test>,bo@lead.test",
+        "Hello",
+    )
+    assert one.created_at == datetime(2026, 12, 11, 10, 0, tzinfo=UTC)
+    reply = second.emails[0]
+    assert (reply.sent, reply.automatic) == (False, True)
+
+
+def test_an_email_instantly_no_longer_has_reads_as_none():
+    def gone(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"message": "Not found"})
+
+    assert _run(gone, lambda c, s: OUTREACH.email(c, s, "e-9")) is None  # type: ignore[arg-type]
