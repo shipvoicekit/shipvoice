@@ -274,6 +274,8 @@ class IntegrationPlugin(Protocol):
     crm: Any
     # The object behind Outreach (mailboxes, campaigns, leads), or None.
     outreach: Any
+    # The object behind Market (paid tools in one account), or None.
+    market: Any
     state_version: int
     upgrade: Upgrade | None
 
@@ -305,6 +307,8 @@ class Integration:
     tools: tuple[Tool, ...] = ()
     crm: Any = None
     outreach: Any = None
+    # Paid tools in one account (market.Market), or None.
+    market: Any = None
     state_version: int = 1
     upgrade: Upgrade | None = None
     slot: str = field(default=SLOT, init=False)

@@ -7,7 +7,7 @@ refuses a plugin built on another line. Before 1.0 the line is the minor
 it is the major. The SDK's own version is on the contract's line.
 """
 
-__version__ = "0.1.8"
+__version__ = "0.1.9"
 
 CONTRACT_VERSION = "0.1"
 

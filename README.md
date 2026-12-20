@@ -92,6 +92,7 @@ pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
 | [Noise](plugins/enhancer/shipvoice-plugins-noise) | Noise | Noise cancellation on LiveKit Cloud, Krisp or ai-coustics | `enhancer.managed` |
 | [Attio](integrations/shipvoice-integration-attio/python) | Integration | Attio, the CRM a client connects in the console | `integration.attio` |
 | [Instantly](integrations/shipvoice-integration-instantly/python) | Integration | Instantly, the cold-email workspace a client connects in the console | `integration.instantly` |
+| [Treg](integrations/shipvoice-integration-treg/python) | Integration | Treg, the marketplace of paid data and tool APIs a client connects in the console | `integration.treg` |
 | [Bigin](integrations/shipvoice-integration-bigin/python) | Integration | Bigin by Zoho, the CRM a client connects in the console | `integration.bigin` |
 
 Memory, knowledge and noise plugins are a package each, named `shipvoice-plugins-<id>` (an integration:
