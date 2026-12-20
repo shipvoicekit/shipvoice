@@ -453,17 +453,19 @@ def test_the_page_picks_only_a_list_with_stages():
     fake = context(values=dict(TOKEN), http=client(attio))
     get, post = plugin.routes[0], plugin.routes[1]
     shown = asyncio.run(get.handle(fake.context, RouteRequest(query={}, body=None)))
-    assert [x["id"] for x in shown["lists"]] == [LIST] and shown["pipeline"] == ""
+    assert [x["id"] for x in shown["lists"]] == [LIST] and shown["pipeline"] is None
     with pytest.raises(CrmRefused):
         asyncio.run(
             post.handle(
                 fake.context, RouteRequest(query={}, body={"pipeline": "lst_plain"})
             )
         )
-    asyncio.run(
+    saved = asyncio.run(
         post.handle(fake.context, RouteRequest(query={}, body={"pipeline": LIST}))
     )
     assert fake.host.saved[-1] == {"pipeline": LIST}
+    # The page reads back the settings as saved.
+    assert saved["pipeline"] == LIST
     assert fake.host.changes == 1
 
 

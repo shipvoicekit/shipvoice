@@ -51,7 +51,7 @@ async def settings(ctx: Context, request: RouteRequest) -> Mapping[str, Any]:
     opened = await CRM.open(ctx.http, ctx.values)
     lists = await CRM.every_pipeline(ctx.http, opened)
     return {
-        "pipeline": ctx.values.get(PIPELINE, ""),
+        "pipeline": ctx.values.get(PIPELINE) or None,
         "call_notes": ctx.values.get(CALL_NOTES, "") != "off",
         "lists": [
             {"id": p.external_id, "name": p.name, "stages": list(p.subs[0][1])}
@@ -61,7 +61,7 @@ async def settings(ctx: Context, request: RouteRequest) -> Mapping[str, Any]:
 
 
 async def save(ctx: Context, request: RouteRequest) -> Mapping[str, Any]:
-    """Pick a list ("" for none), or switch call notes."""
+    """Pick a list (null or "" for none), or switch call notes. The settings after."""
     body = request.body if isinstance(request.body, dict) else {}
     changed: dict[str, str] = {}
     if PIPELINE in body:
@@ -79,7 +79,7 @@ async def save(ctx: Context, request: RouteRequest) -> Mapping[str, Any]:
     if changed:
         await ctx.host.save_values(changed)
         await ctx.host.changed()
-    return {"saved": sorted(changed)}
+    return await settings(ctx, request)
 
 
 plugin = Integration(
