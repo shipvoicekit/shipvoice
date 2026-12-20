@@ -63,6 +63,13 @@ from shipvoice_sdk.integrations.events import (
     CardMoved,
     ContactChanged,
 )
+from shipvoice_sdk.integrations.forms import (
+    FormLead,
+    FormPage,
+    FormsRefused,
+    LeadForm,
+    LeadForms,
+)
 from shipvoice_sdk.integrations.market import (
     COMPANY,
     PEOPLE,
@@ -130,6 +137,9 @@ __all__ = [
     "Entry",
     "Every",
     "Field",
+    "FormLead",
+    "FormPage",
+    "FormsRefused",
     "Hook",
     "HookRequest",
     "HookResponse",
@@ -137,6 +147,8 @@ __all__ = [
     "Integration",
     "IntegrationPlugin",
     "Lead",
+    "LeadForm",
+    "LeadForms",
     "Mailbox",
     "MailboxDay",
     "Market",
