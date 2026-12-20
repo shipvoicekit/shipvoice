@@ -48,7 +48,7 @@ async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
 async def settings(ctx: Context, request: RouteRequest) -> Mapping[str, Any]:
     """The page's settings: the lists with stages, and the one picked."""
     opened = await CRM.open(ctx.http, ctx.values)
-    lists = await CRM.pipelines(ctx.http, opened)
+    lists = await CRM.every_pipeline(ctx.http, opened)
     return {
         "pipeline": ctx.values.get(PIPELINE, ""),
         "call_notes": ctx.values.get(CALL_NOTES, "") != "off",
@@ -67,7 +67,7 @@ async def save(ctx: Context, request: RouteRequest) -> Mapping[str, Any]:
         picked = str(body[PIPELINE] or "")
         if picked:
             opened = await CRM.open(ctx.http, ctx.values)
-            ids = {p.external_id for p in await CRM.pipelines(ctx.http, opened)}
+            ids = {p.external_id for p in await CRM.every_pipeline(ctx.http, opened)}
             if picked not in ids:
                 raise CrmRefused(
                     "That list is not one of this workspace's lists with stages."

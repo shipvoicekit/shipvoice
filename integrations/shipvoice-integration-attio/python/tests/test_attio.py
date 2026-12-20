@@ -269,10 +269,22 @@ def test_a_good_token_names_its_workspace_and_a_bad_one_says_why():
     assert not empty.ok
 
 
+def test_only_the_picked_list_is_kept_in_step():
+    async def go() -> None:
+        http, s = await opened(FakeAttio())
+        assert await crm.AttioCrm().pipelines(http, s) == []
+        http, s = await opened(FakeAttio(), pipeline=LIST)
+        assert [p.external_id for p in await crm.AttioCrm().pipelines(http, s)] == [
+            LIST
+        ]
+
+    asyncio.run(go())
+
+
 def test_only_lists_on_people_with_stages_are_pipelines():
     async def go() -> None:
         http, s = await opened(FakeAttio())
-        found = await crm.AttioCrm().pipelines(http, s)
+        found = await crm.AttioCrm().every_pipeline(http, s)
         assert [(p.external_id, p.name) for p in found] == [(LIST, "Sales")]
         # Archived statuses are not stages; the list is its own sub-pipeline.
         assert found[0].subs == ((LIST, ("Lead", "Won")),)

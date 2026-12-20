@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-integration-attio"
-version = "0.1.0"
+version = "0.1.1"
 description = "Attio for ShipVoice: calls as notes on people, a list's stages kept in step with a board both ways"
 readme = "README.md"
 requires-python = ">=3.11"
