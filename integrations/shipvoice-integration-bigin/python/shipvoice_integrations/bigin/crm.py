@@ -339,9 +339,9 @@ class BiginCrm:
             headers=self._h(s),
             timeout=TIMEOUT_S,
         )
-        return str(
-            _checked(self.name, answer, "create contacts")["data"][0]["details"]["id"]
-        )
+        body = _checked(self.name, answer, "create contacts")
+        _record_ok(self.name, body, "create contacts")
+        return str(body["data"][0]["details"]["id"])
 
     async def log_call(
         self, client: httpx.AsyncClient, s: Session, contact: str, log: CallLog
@@ -365,9 +365,9 @@ class BiginCrm:
             headers=self._h(s),
             timeout=TIMEOUT_S,
         )
-        logged = str(
-            _checked(self.name, answer, "create calls")["data"][0]["details"]["id"]
-        )
+        body = _checked(self.name, answer, "create calls")
+        _record_ok(self.name, body, "create calls")
+        logged = str(body["data"][0]["details"]["id"])
         note = await client.post(
             self._url(s, f"Contacts/{contact}/Notes"),
             json={
@@ -383,7 +383,7 @@ class BiginCrm:
             headers=self._h(s),
             timeout=TIMEOUT_S,
         )
-        _checked(self.name, note, "add notes")
+        _record_ok(self.name, _checked(self.name, note, "add notes"), "add notes")
         return logged
 
     async def caller(

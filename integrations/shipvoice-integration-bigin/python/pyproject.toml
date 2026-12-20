@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-integration-bigin"
-version = "0.3.0"
+version = "0.3.1"
 description = "Bigin by Zoho for ShipVoice: calls on contacts, pipelines and deals both ways, new leads called"
 readme = "README.md"
 requires-python = ">=3.11"
