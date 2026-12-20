@@ -1,0 +1,17 @@
+# shipvoice-integration-instantly
+
+Instantly for ShipVoice. Once a client connects its workspace:
+
+- its sending mailboxes show with their warm-up state, daily limit and what each sent today;
+- its campaigns show with their leads, emails sent and replies, and can be paused or started;
+- a campaign can be made as a draft, with its steps and send window, and its steps and mailboxes changed;
+- contacts are added to a campaign as leads, with the values its emails name;
+- each lead's link clicks are read back.
+
+Instantly sends every email. ShipVoice never sends a cold email itself.
+
+## Connecting
+
+The client makes an API key in Instantly, under Settings, Integrations, API keys, with every scope, and pastes it here.
+
+MIT.
