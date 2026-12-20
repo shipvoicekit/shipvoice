@@ -135,6 +135,21 @@ def test_a_fake_context_records_leads_and_leaves_out_a_number_twice():
     assert fake.context.values == {"lead_campaign": "New leads"}
 
 
+def test_an_integration_says_where_its_keys_come_from_and_how_it_signs_in():
+    """The connect dialog's two pointers travel with the plugin, so a host
+    needs no entry of its own for them."""
+    plugin = Integration(
+        id="acme",
+        name="Acme",
+        test=_test,
+        source="the Acme developer console",
+        sign_in="Acme service account",
+    )
+    assert plugin.source == "the Acme developer console"
+    assert plugin.sign_in == "Acme service account"
+    assert Integration(id="acme", name="Acme", test=_test).source == ""
+
+
 def test_a_setting_saved_from_the_page_reaches_the_connections_values():
     fake = context(values={"lead_campaign": "New leads", "notes": "on"})
     fake.host.campaigns.update({"New leads", "Reactivation"})
