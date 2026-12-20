@@ -2,7 +2,8 @@
 
 Only what ShipVoice reads and changes: the sending mailboxes (Instantly calls
 them accounts), their sending in a day, the campaigns with their counts, a new
-campaign saved as a draft, pausing and starting one, and adding leads. Every
+campaign saved as a draft, pausing and starting one, adding leads, and the
+emails the workspace sent and received. Every
 call carries a 10 second timeout. A 429 is retried after its Retry-After, at
 most twice; anything else Instantly refuses is raised with its own words.
 """
@@ -185,3 +186,26 @@ class InstantlyApi:
             body["skip_if_in_workspace"] = True
         found = await self._call("POST", "/leads/add", body=body)
         return found if isinstance(found, dict) else {}
+
+    async def emails(self, since: str, after: str | None, most: int) -> dict[str, Any]:
+        """One page of the workspace's emails created at or after since,
+        oldest first."""
+        params: dict[str, Any] = {
+            "limit": max(1, min(most, 100)),
+            "min_timestamp_created": since,
+            "sort_order": "asc",
+        }
+        if after:
+            params["starting_after"] = after
+        found = await self._call("GET", "/emails", params=params)
+        return found if isinstance(found, dict) else {}
+
+    async def email(self, email_id: str) -> dict[str, Any] | None:
+        """One email; None when Instantly no longer has it."""
+        try:
+            found = await self._call("GET", f"/emails/{email_id}")
+        except OutreachRefused as refused:
+            if refused.status == 404:
+                return None
+            raise
+        return found if isinstance(found, dict) else None
