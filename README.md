@@ -93,6 +93,7 @@ pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
 | [Attio](integrations/shipvoice-integration-attio/python) | Integration | Attio, the CRM a client connects in the console | `integration.attio` |
 | [Instantly](integrations/shipvoice-integration-instantly/python) | Integration | Instantly, the cold-email workspace a client connects in the console | `integration.instantly` |
 | [Treg](integrations/shipvoice-integration-treg/python) | Integration | Treg, the marketplace of paid data and tool APIs a client connects in the console | `integration.treg` |
+| [Meta Lead Ads](integrations/shipvoice-integration-meta-leads/python) | Integration | Each new lead from a client's Facebook and Instagram lead forms, read about once a minute | `integration.meta_leads` |
 | [Bigin](integrations/shipvoice-integration-bigin/python) | Integration | Bigin by Zoho, the CRM a client connects in the console | `integration.bigin` |
 
 Memory, knowledge and noise plugins are a package each, named `shipvoice-plugins-<id>` (an integration:

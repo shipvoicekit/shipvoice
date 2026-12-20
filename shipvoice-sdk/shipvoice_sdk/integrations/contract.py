@@ -276,6 +276,8 @@ class IntegrationPlugin(Protocol):
     outreach: Any
     # The object behind Market (paid tools in one account), or None.
     market: Any
+    # The object behind LeadForms (pages, forms and their leads), or None.
+    lead_forms: Any
     state_version: int
     upgrade: Upgrade | None
 
@@ -309,6 +311,8 @@ class Integration:
     outreach: Any = None
     # Paid tools in one account (market.Market), or None.
     market: Any = None
+    # Lead forms in one account (forms.LeadForms), or None.
+    lead_forms: Any = None
     state_version: int = 1
     upgrade: Upgrade | None = None
     slot: str = field(default=SLOT, init=False)

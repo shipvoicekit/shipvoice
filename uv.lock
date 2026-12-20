@@ -15,6 +15,7 @@ members = [
     "shipvoice-integration-attio",
     "shipvoice-integration-bigin",
     "shipvoice-integration-instantly",
+    "shipvoice-integration-meta-leads",
     "shipvoice-integration-treg",
     "shipvoice-plugins-graphiti",
     "shipvoice-plugins-mem0",
@@ -3663,6 +3664,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "shipvoice-integration-meta-leads"
+version = "0.1.0"
+source = { editable = "integrations/shipvoice-integration-meta-leads/python" }
+dependencies = [
+    { name = "httpx" },
+    { name = "shipvoice-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.28.1" },
+    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+]
+
+[[package]]
 name = "shipvoice-integration-treg"
 version = "0.1.0"
 source = { editable = "integrations/shipvoice-integration-treg/python" }
@@ -4012,7 +4028,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-sdk"
-version = "0.1.9"
+version = "0.1.10"
 source = { editable = "shipvoice-sdk" }
 dependencies = [
     { name = "pydantic" },
