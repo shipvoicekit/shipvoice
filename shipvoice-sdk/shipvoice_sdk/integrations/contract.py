@@ -287,6 +287,11 @@ class Integration:
     does: str = ""
     fields: tuple[Field, ...] = ()
     ways: tuple[Way, ...] = ()
+    # The connect dialog's pointers: where the keys come from, when it is not
+    # the service's own site, and how it signs in, when the method's own name
+    # does not say (Bigin: "the Zoho API Console", "Zoho Self Client").
+    source: str = ""
+    sign_in: str = ""
     prepare: Prepare | None = None
     events: tuple[str, ...] = ()
     on: On | None = None
