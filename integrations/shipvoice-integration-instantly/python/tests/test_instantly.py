@@ -12,11 +12,18 @@ import httpx
 import pytest
 from shipvoice_integrations.instantly import OUTREACH, plugin
 from shipvoice_integrations.instantly import test as check_key
+from shipvoice_integrations.instantly.outreach import (
+    campaign_of,
+    mailbox_of,
+    sequence_of,
+    steps_of,
+)
 from shipvoice_sdk.integrations import (
     EmailLead,
     NewCampaign,
     Outreach,
     OutreachRefused,
+    OutreachUnreachable,
     Step,
     Variant,
     Window,
@@ -130,7 +137,7 @@ class FakeInstantly:
         return httpx.Response(404, json={"message": "Not found"})
 
 
-def _run(fake: FakeInstantly, body: Any) -> Any:
+def _run(fake: Any, body: Any) -> Any:
     async def go() -> Any:
         async with httpx.AsyncClient(transport=httpx.MockTransport(fake)) as client:
             s = await OUTREACH.open(client, KEY)
@@ -287,3 +294,76 @@ def test_a_connection_with_no_key_is_refused_before_any_call():
 
     with pytest.raises(OutreachRefused):
         asyncio.run(go())
+
+
+def test_a_paused_warmup_reads_as_paused_and_a_stopped_campaign_as_paused():
+    assert (
+        mailbox_of({"email": "a@x.io", "status": 1, "warmup_status": 0}).state
+        == "paused"
+    )
+    assert campaign_of({"id": "c", "name": "x", "status": -2}).status == "paused"
+    assert campaign_of({"id": "c", "name": "x", "status": 4}).status == "active"
+
+
+def test_replies_count_unique_people_not_every_reply():
+    shown = campaign_of(
+        {"id": "c-1", "name": "Clinics", "status": 1},
+        {
+            "leads_count": 3,
+            "emails_sent_count": 9,
+            "reply_count": 5,
+            "reply_count_unique": 2,
+        },
+    )
+    assert (shown.leads, shown.sent, shown.replies) == (3, 9, 2)
+
+
+def test_a_step_shows_the_wait_instantly_keeps_on_the_step_before():
+    found = {
+        "sequences": [
+            {
+                "steps": [
+                    {
+                        "delay": 3,
+                        "delay_unit": "days",
+                        "variants": [
+                            {"subject": "A", "body": "a"},
+                            {"subject": "Off", "body": "x", "v_disabled": True},
+                        ],
+                    },
+                    {
+                        "delay": 1,
+                        "delay_unit": "weeks",
+                        "variants": [{"subject": "B", "body": "b"}],
+                    },
+                    {"delay": 0, "variants": [{"subject": "C", "body": "c"}]},
+                ]
+            }
+        ]
+    }
+    steps = steps_of(found)
+    assert [s.wait_days for s in steps] == [0, 3, 7]
+    assert [v.subject for v in steps[0].variants] == ["A"]
+    (sequence,) = sequence_of(steps)
+    assert [step["delay"] for step in sequence["steps"]] == [3, 7, 0]
+
+
+def test_a_busy_instantly_is_asked_again_after_its_wait():
+    calls: list[int] = []
+
+    def busy(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) < 3:
+            return httpx.Response(429, headers={"Retry-After": "0"})
+        return httpx.Response(200, json={"items": [{"email": "a@x.io"}]})
+
+    boxes = _run(busy, lambda c, s: OUTREACH.mailboxes(c, s))  # type: ignore[arg-type]
+    assert [b.address for b in boxes] == ["a@x.io"] and len(calls) == 3
+
+
+def test_an_instantly_that_does_not_answer_is_named_unreachable():
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("timed out", request=request)
+
+    with pytest.raises(OutreachUnreachable):
+        _run(down, lambda c, s: OUTREACH.campaigns(c, s))  # type: ignore[arg-type]
