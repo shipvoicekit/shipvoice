@@ -255,3 +255,8 @@ def test_a_staff_members_bookings_show_on_their_team_calendar():
     found = _run(vendor, body)
     (event,) = found.events
     assert event.external_id == "bk-1" and event.starts_at == datetime(2026, 12, 22, 14)
+
+
+def test_the_accounts_staff_are_listed_to_link_people_to():
+    found = _run(Setmore(), lambda c: BOOKING.staff(c, REFRESH))
+    assert found == [{"id": STAFF, "name": "Naz K"}]

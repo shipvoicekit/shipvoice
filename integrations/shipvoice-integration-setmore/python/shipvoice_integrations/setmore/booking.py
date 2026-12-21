@@ -19,6 +19,7 @@ from shipvoice_integrations.setmore.api import (
     access_token,
     forget,
     forget_all,
+    staff,
 )
 from shipvoice_sdk.integrations import Session
 from shipvoice_sdk.integrations.booking import Attendance, Booked
@@ -29,6 +30,7 @@ class SetmoreBooking:
     access_token = staticmethod(access_token)
     forget = staticmethod(forget)
     forget_all = staticmethod(forget_all)
+    staff = staticmethod(staff)
 
     async def open(
         self, client: httpx.AsyncClient, values: Mapping[str, str]

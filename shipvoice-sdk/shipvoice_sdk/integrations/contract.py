@@ -292,6 +292,10 @@ class IntegrationPlugin(Protocol):
     alerts: Any
     # The object behind Releases (releases posted by webhook), or None.
     releases: Any
+    # A factory for the carrier behind a number (carriers.CarrierFactory), or None.
+    carrier: Any
+    # Whether a client may connect more than one account of it.
+    multiple: bool
     # The MCP server a person signs in to with its own OAuth, or ''.
     mcp_server: str
     state_version: int
@@ -343,6 +347,10 @@ class Integration:
     alerts: Any = None
     # Releases a client ships, posted by webhook (releases.Releases).
     releases: Any = None
+    # The carrier behind a client's numbers (carriers.CarrierFactory), or None.
+    carrier: Any = None
+    # A client may connect more than one account (two Twilio accounts).
+    multiple: bool = False
     # The MCP server a person signs in to with its own OAuth; the host runs
     # the sign-in and passes the token as values['access_token'].
     mcp_server: str = ""

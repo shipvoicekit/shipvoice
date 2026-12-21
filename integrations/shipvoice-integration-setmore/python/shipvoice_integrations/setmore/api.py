@@ -378,6 +378,32 @@ class SetmoreCalendar:
         return out
 
 
+async def staff(client: httpx.AsyncClient, refresh_token: str) -> list[dict[str, str]]:
+    """Every staff member on the account, as id and name, page by page.
+    Raises CalendarRefused for the token and httpx's error for the rest."""
+    token = await access_token(client, refresh_token)
+    out: list[dict[str, str]] = []
+    params: dict[str, Any] = {"limit": 100}
+    for _ in range(20):
+        answer = await client.get(
+            f"{SETMORE}/staff",
+            params=params,
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=TIMEOUT_S,
+        )
+        answer.raise_for_status()
+        body = answer.json()
+        for person in body.get("data") or []:
+            name = " ".join(
+                str(v) for v in (person.get("first_name"), person.get("last_name")) if v
+            )
+            out.append({"id": str(person.get("id") or ""), "name": name})
+        if not body.get("cursor"):
+            break
+        params["cursor"] = body["cursor"]
+    return [s for s in out if s["id"]]
+
+
 async def check(client: httpx.AsyncClient, values: Mapping[str, str]) -> str:
     """The token, then the staff and services it reads, named with their IDs so
     the person connecting can pick the right ones. Raises CalendarRefused."""
