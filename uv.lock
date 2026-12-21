@@ -3961,18 +3961,29 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-integration-bigin"
-version = "0.4.1"
+version = "0.5.0"
 source = { editable = "integrations/shipvoice-integration-bigin/python" }
 dependencies = [
     { name = "httpx" },
     { name = "shipvoice-sdk" },
 ]
 
+[package.optional-dependencies]
+livekit = [
+    { name = "shipvoice-sdk", extra = ["livekit"] },
+]
+pipecat = [
+    { name = "shipvoice-sdk", extra = ["pipecat"] },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["pipecat"], marker = "extra == 'pipecat'", editable = "shipvoice-sdk" },
 ]
+provides-extras = ["livekit", "pipecat"]
 
 [[package]]
 name = "shipvoice-integration-calcom"
