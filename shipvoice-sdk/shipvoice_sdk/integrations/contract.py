@@ -26,7 +26,7 @@ SLOT = "integration"
 # the integration is connected.
 PICKED, EVERY_CALL = "agent", "every_call"
 
-_ID = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
+_ID = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 
 
 @dataclass(frozen=True)
@@ -278,6 +278,28 @@ class IntegrationPlugin(Protocol):
     market: Any
     # The object behind LeadForms (pages, forms and their leads), or None.
     lead_forms: Any
+    # The object behind Docs (a workspace of pages), or None.
+    docs: Any
+    # The object behind Booking (a calendar an agent books in), or None.
+    booking: Any
+    # The object behind Chats (chat channels), or None.
+    chats: Any
+    # A factory for one person's calendar (team_calendars.Factory), or None.
+    team_calendar: Any
+    # A factory for one mailbox (mail.MailFactory), or None.
+    mail: Any
+    # The object behind Alerts (where a team hears alerts), or None.
+    alerts: Any
+    # The object behind Releases (releases posted by webhook), or None.
+    releases: Any
+    # A factory for the carrier behind a number (carriers.CarrierFactory), or None.
+    carrier: Any
+    # Whether a client may connect more than one account of it.
+    multiple: bool
+    # The object behind Social (an account on a social network), or None.
+    social: Any
+    # The MCP server a person signs in to with its own OAuth, or ''.
+    mcp_server: str
     state_version: int
     upgrade: Upgrade | None
 
@@ -313,6 +335,29 @@ class Integration:
     market: Any = None
     # Lead forms in one account (forms.LeadForms), or None.
     lead_forms: Any = None
+    # A workspace of pages (docs.Docs), or None.
+    docs: Any = None
+    # A calendar an agent books a caller in (booking.Booking), or None.
+    booking: Any = None
+    # Chat channels in one account (chats.Chats), or None.
+    chats: Any = None
+    # A factory for one team member's own calendar (team_calendars.Factory).
+    team_calendar: Any = None
+    # A factory for one signed-in mailbox (mail.MailFactory).
+    mail: Any = None
+    # Where a team hears its alerts (alerts.Alerts).
+    alerts: Any = None
+    # Releases a client ships, posted by webhook (releases.Releases).
+    releases: Any = None
+    # The carrier behind a client's numbers (carriers.CarrierFactory), or None.
+    carrier: Any = None
+    # A client may connect more than one account (two Twilio accounts).
+    multiple: bool = False
+    # A client's account on a social network (social.Social), or None.
+    social: Any = None
+    # The MCP server a person signs in to with its own OAuth; the host runs
+    # the sign-in and passes the token as values['access_token'].
+    mcp_server: str = ""
     state_version: int = 1
     upgrade: Upgrade | None = None
     slot: str = field(default=SLOT, init=False)
@@ -320,7 +365,7 @@ class Integration:
     def __post_init__(self) -> None:
         if not _ID.match(self.id):
             raise ValueError(
-                f"integration id {self.id!r} must be 2 to 40 lowercase letters,"
+                f"integration id {self.id!r} must be 1 to 40 lowercase letters,"
                 " digits or underscores, starting with a letter"
             )
         unknown = [e for e in self.events if e not in EVENTS]

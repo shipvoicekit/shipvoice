@@ -94,6 +94,18 @@ pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
 | [Instantly](integrations/shipvoice-integration-instantly/python) | Integration | Instantly, the cold-email workspace a client connects in the console | `integration.instantly` |
 | [Treg](integrations/shipvoice-integration-treg/python) | Integration | Treg, the marketplace of paid data and tool APIs a client connects in the console | `integration.treg` |
 | [Meta Lead Ads](integrations/shipvoice-integration-meta-leads/python) | Integration | Each new lead from a client's Facebook and Instagram lead forms, read about once a minute | `integration.meta_leads` |
+| [Notion](integrations/shipvoice-integration-notion/python) | Integration | The pages and databases a client picks, read and written through Notion's own MCP server | `integration.notion` |
+| [Cal.com](integrations/shipvoice-integration-calcom/python) | Integration | An agent offers open times and books, moves and cancels the caller's booking in the client's own Cal.com | `integration.calcom` |
+| [Photon](integrations/shipvoice-integration-photon/python) | Integration | Agents answer iMessage, SMS, WhatsApp, Telegram and email from the client's own Photon | `integration.photon` |
+| [Google Calendar](integrations/shipvoice-integration-google-calendar/python) | Integration | Each person's own calendar, and the calendar agents book callers in | `integration.google_calendar` |
+| [Setmore](integrations/shipvoice-integration-setmore/python) | Integration | Agents book the caller's appointment; each staff member's calendar shows on the team's | `integration.setmore` |
+| [Gmail](integrations/shipvoice-integration-gmail/python) | Integration | Each person's mailbox, read and filed on contacts, and mail sent from it | `integration.gmail` |
+| [Slack](integrations/shipvoice-integration-slack/python) | Integration | A team hears its alerts in a Slack channel | `integration.slack` |
+| [Microsoft Teams](integrations/shipvoice-integration-teams/python) | Integration | A team hears its alerts in a Teams channel | `integration.teams` |
+| [Discord](integrations/shipvoice-integration-discord/python) | Integration | A team hears its alerts in a Discord channel | `integration.discord` |
+| [GitHub](integrations/shipvoice-integration-github/python) | Integration | A repository's published releases, posted by webhook | `integration.github` |
+| [Twilio](integrations/shipvoice-integration-twilio/python) | Integration | The carrier behind a client's numbers, on its own Twilio account | `integration.twilio` |
+| [X](integrations/shipvoice-integration-x/python) | Integration | A client's X account posts, replies and answers direct messages | `integration.x` |
 | [Bigin](integrations/shipvoice-integration-bigin/python) | Integration | Bigin by Zoho, the CRM a client connects in the console | `integration.bigin` |
 
 Memory, knowledge and noise plugins are a package each, named `shipvoice-plugins-<id>` (an integration:
