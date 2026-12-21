@@ -10,7 +10,15 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from shipvoice_sdk.integrations import Field, Integration, Outcome, Param, Route, Tool
+from shipvoice_sdk.integrations import (
+    Field,
+    Integration,
+    Outcome,
+    Param,
+    Route,
+    RouteRefused,
+    Tool,
+)
 from shipvoice_sdk.integrations.contract import Context, RouteRequest
 from shipvoice_sdk.integrations.serve import env_values, router
 
@@ -33,6 +41,10 @@ async def _rename(context: Context, request: RouteRequest) -> Any:
     return {"label": context.values["label"]}
 
 
+async def _refuse(context: Context, request: RouteRequest) -> Any:
+    raise RouteRefused(409, "That campaign is already running.")
+
+
 async def _count(context: Context, arguments: Mapping[str, Any]) -> Mapping[str, Any]:
     entry = await context.state.get("count")
     n = (entry.value if entry else 0) + int(arguments.get("by", 1))
@@ -51,6 +63,7 @@ plugin = Integration(
     routes=(
         Route("GET", "/campaigns", _campaigns),
         Route("POST", "/label", _rename, access="write"),
+        Route("POST", "/start", _refuse, access="write"),
     ),
     tools=(
         Tool(
@@ -125,7 +138,7 @@ def test_a_tool_runs_with_its_arguments_and_keeps_its_state() -> None:
 def test_the_root_says_what_it_offers() -> None:
     about = _app({}).get("/acme/").json()
     assert about["connected"] is False
-    assert [r["path"] for r in about["routes"]] == ["/campaigns", "/label"]
+    assert [r["path"] for r in about["routes"]] == ["/campaigns", "/label", "/start"]
     assert about["tools"][0]["id"] == "count_up"
 
 
@@ -133,3 +146,9 @@ def test_the_root_says_what_it_offers() -> None:
 def test_a_body_that_is_not_json_arguments_is_refused(body: bytes) -> None:
     answer = _app({"api_key": "k1"}).post("/acme/tools/count_up", content=body)
     assert answer.status_code == 422
+
+
+def test_a_route_that_refuses_answers_with_its_status_and_words() -> None:
+    answer = _app({"api_key": "k1"}).post("/acme/x/start")
+    assert answer.status_code == 409
+    assert answer.json()["detail"] == "That campaign is already running."

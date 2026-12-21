@@ -24,11 +24,13 @@ from shipvoice_sdk.integrations import (
     Outreach,
     OutreachRefused,
     OutreachUnreachable,
+    RouteRefused,
     Step,
     Variant,
     Window,
 )
-from shipvoice_sdk.integrations.testing import load_integration
+from shipvoice_sdk.integrations.contract import RouteRequest
+from shipvoice_sdk.integrations.testing import context, load_integration
 
 KEY = {"api_key": "inst-" + "k" * 30}
 
@@ -424,3 +426,103 @@ def test_an_email_instantly_no_longer_has_reads_as_none():
         return httpx.Response(404, json={"message": "Not found"})
 
     assert _run(gone, lambda c, s: OUTREACH.email(c, s, "e-9")) is None  # type: ignore[arg-type]
+
+
+# The console page's own routes, run as any host runs them.
+
+
+def _call(
+    fake: FakeInstantly, method: str, path: str, body: Any = None, **query: str
+) -> Any:
+    route = next(r for r in plugin.routes if r.method == method and r.path == path)
+
+    async def go() -> Any:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(fake)) as client:
+            fake_ctx = context(values=KEY, http=client)
+            return await route.handle(
+                fake_ctx.context, RouteRequest(query=query, body=body)
+            )
+
+    return asyncio.run(go())
+
+
+NEW_PAGE = {
+    "name": "December",
+    "mailboxes": ["Ana@Send.io"],
+    "days": [0, 1, 2],
+    "from": "08:00",
+    "to": "16:00",
+    "steps": [{"wait_days": 0, "variants": [{"subject": "Hi", "body": "Hello"}]}],
+}
+
+
+def test_every_route_that_changes_instantly_is_a_write():
+    assert {(r.method, r.access) for r in plugin.routes} == {
+        ("GET", "read"),
+        ("POST", "write"),
+    }
+
+
+def test_mailboxes_are_named_by_address_with_their_warmup():
+    boxes = _call(FakeInstantly(), "GET", "/mailboxes")
+    assert [b["id"] for b in boxes] == ["ana@send.io", "bo@send.io", "cy@send.io"]
+    assert boxes[0]["warmup_score"] == 95
+    assert boxes[2]["problem"] == "Bad password"
+
+
+def test_a_new_campaign_is_a_draft_with_its_steps_and_mailboxes():
+    fake = FakeInstantly()
+    made = _call(fake, "POST", "/campaigns", NEW_PAGE)
+    assert made["status"] == "draft"
+    whole = _call(fake, "GET", "/campaign", id=made["id"])
+    assert whole["mailbox_ids"] == ["ana@send.io"]
+    assert whole["steps"][0]["variants"] == [{"subject": "Hi", "body": "Hello"}]
+    assert (whole["from"], whole["to"]) == ("08:00", "16:00")
+
+
+def test_a_campaign_starts_and_pauses_and_says_its_status():
+    fake = FakeInstantly()
+    made = _call(fake, "POST", "/campaigns", NEW_PAGE)
+    assert (
+        _call(fake, "POST", "/campaign/start", {"id": made["id"]})["status"] == "active"
+    )
+    assert (
+        _call(fake, "POST", "/campaign/pause", {"id": made["id"]})["status"] == "paused"
+    )
+
+
+def test_people_added_by_email_say_who_was_left_out():
+    fake = FakeInstantly()
+    made = _call(fake, "POST", "/campaigns", NEW_PAGE)
+    added = _call(
+        fake,
+        "POST",
+        "/campaign/leads",
+        {"id": made["id"], "leads": [{"email": "a@x.io"}, {"email": "blocked@x.io"}]},
+    )
+    assert added["added"] == 1
+    assert [s["name"] for s in added["skipped"]] == ["blocked@x.io"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        None,
+        {**NEW_PAGE, "name": ""},
+        {**NEW_PAGE, "steps": []},
+        {**NEW_PAGE, "mailboxes": "ana@send.io"},
+    ],
+)
+def test_a_campaign_the_page_cannot_make_is_refused_with_the_reason(body: Any):
+    with pytest.raises(RouteRefused) as refused:
+        _call(FakeInstantly(), "POST", "/campaigns", body)
+    assert refused.value.status == 422
+
+
+def test_a_key_instantly_refuses_reads_as_its_own_words():
+    fake = FakeInstantly()
+    fake.refuse = 401
+    with pytest.raises(RouteRefused) as refused:
+        _call(fake, "GET", "/campaigns")
+    assert refused.value.status == 401
+    assert "Invalid API key" in refused.value.message

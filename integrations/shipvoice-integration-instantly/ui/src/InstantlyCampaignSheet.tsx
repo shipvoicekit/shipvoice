@@ -28,6 +28,7 @@ import {
 } from "@shipvoice/sdk-ui/kit";
 import { useToast } from "@shipvoice/sdk-ui";
 import {
+  useOffers,
   usePro,
   type InstantlyCampaign,
   type InstantlyCampaignDetail,
@@ -92,6 +93,7 @@ export function InstantlyCampaignSheet({
     saveInstantlySequence,
     setInstantlyCampaignMailboxes,
   } = usePro();
+  const offers = useOffers();
   const [read, setRead] = useState<InstantlyCampaignDetail | null>(null);
   const [steps, setSteps] = useState<InstantlyStep[]>([]);
   const [busy, setBusy] = useState(false);
@@ -314,7 +316,7 @@ export function InstantlyCampaignSheet({
           )}
         </div>
         <SheetFooter className="flex-row justify-end gap-2">
-          {read && (
+          {read && offers.templates && (
             <Button
               variant="ghost"
               className="mr-auto"

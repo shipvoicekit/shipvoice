@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
+import type { HostActions } from "./actions.js";
 import { IntegrationHost, type Connection, type Host, type HostApi } from "./host.js";
 
 /** A request a page made through a fake host's api. */
 export interface FakeCall {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   path: string;
-  /** Set when the call went to Pro's own routes (useConsoleApi), not the integration's. */
-  on?: "console";
   body?: unknown;
 }
 
@@ -14,11 +13,10 @@ export interface FakeHostOptions {
   connection?: Connection | null;
   connections?: Connection[];
   project?: Host["project"];
-  /**
-   * Answers by "METHOD /path", or "METHOD console:/path" for Pro's own routes;
-   * a request with no answer rejects.
-   */
+  /** Answers by "METHOD /path"; a request with no answer rejects. */
   responses?: Record<string, unknown>;
+  /** The host actions the page is given; none unless set. */
+  actions?: HostActions;
 }
 
 export interface FakeHost extends Host {
@@ -39,15 +37,9 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
   const calls: FakeCall[] = [];
   const toasts: FakeHost["toasts"] = [];
   const responses = options.responses ?? {};
-  function answer<T>(
-    method: FakeCall["method"],
-    path: string,
-    body?: unknown,
-    on?: "console",
-  ): Promise<T> {
-    const call: FakeCall = body === undefined ? { method, path } : { method, path, body };
-    calls.push(on ? { ...call, on } : call);
-    const key = on ? `${method} console:${path}` : `${method} ${path}`;
+  function answer<T>(method: FakeCall["method"], path: string, body?: unknown): Promise<T> {
+    calls.push(body === undefined ? { method, path } : { method, path, body });
+    const key = `${method} ${path}`;
     return key in responses
       ? Promise.resolve(responses[key] as T)
       : Promise.reject(new Error(`fakeHost has no answer for ${key}`));
@@ -59,20 +51,13 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     put: (path, body) => answer("PUT", path, body),
     delete: (path) => answer("DELETE", path),
   };
-  const consoleApi: HostApi = {
-    get: (path) => answer("GET", path, undefined, "console"),
-    post: (path, body) => answer("POST", path, body, "console"),
-    patch: (path, body) => answer("PATCH", path, body, "console"),
-    put: (path, body) => answer("PUT", path, body, "console"),
-    delete: (path) => answer("DELETE", path, undefined, "console"),
-  };
   const connection = options.connection === undefined ? sampleConnection : options.connection;
   return {
     project: options.project ?? { id: "proj_1", name: "Sample project" },
     connection,
     connections: options.connections ?? (connection ? [connection] : []),
     api,
-    consoleApi,
+    ...(options.actions ? { actions: options.actions } : {}),
     toast: {
       success: (message) => toasts.push({ kind: "success", message }),
       error: (message) => toasts.push({ kind: "error", message }),

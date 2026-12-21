@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
+import type { HostActions } from "./actions.js";
 
 /** The project the console has open. */
 export interface Project {
@@ -37,12 +38,10 @@ export interface Host {
   connections: readonly Connection[];
   api: HostApi;
   /**
-   * ShipVoice Pro's own routes, under '/api/v1', as the signed-in person: for a
-   * page that shows what Pro keeps for the integration, such as Gmail's
-   * mailboxes or the contacts an Instantly campaign takes. Absent on a console
-   * from before 0.1.2.
+   * What the page may ask the host for beyond its own routes; see HostActions.
+   * Absent on a host that offers none, such as a page run without Pro.
    */
-  consoleApi?: HostApi;
+  actions?: HostActions;
   toast: Toast;
 }
 
@@ -76,13 +75,12 @@ export function useHostApi(): HostApi {
   return useHost("useHostApi").api;
 }
 
-/** ShipVoice Pro's own routes; see Host.consoleApi. */
-export function useConsoleApi(): HostApi {
-  const api = useHost("useConsoleApi").consoleApi;
-  if (api === undefined) {
-    throw new Error("This console does not give pages its own routes. Update ShipVoice Pro.");
-  }
-  return api;
+const NO_ACTIONS: HostActions = Object.freeze({});
+
+/** What the host offers beyond the page's own routes. Each action may be missing. */
+export function useHostActions(): HostActions {
+  // The same object every render, so a page can depend on it.
+  return useHost("useHostActions").actions ?? NO_ACTIONS;
 }
 
 export function useProject(): Project {

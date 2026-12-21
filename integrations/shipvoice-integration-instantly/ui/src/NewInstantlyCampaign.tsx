@@ -34,6 +34,7 @@ import {
 import { useToast } from "@shipvoice/sdk-ui";
 import {
   extraVariables,
+  useOffers,
   usePro,
   type EmailTemplate,
   type InstantlyCampaign,
@@ -111,6 +112,7 @@ export function NewInstantlyCampaign({
     listInstantlyCampaigns,
     readInstantlyCampaign,
   } = usePro();
+  const offers = useOffers();
   const sending = mailboxes.filter((m) => !m.problem);
   const [source, setSource] = useState<Source>(template ? "template" : "blank");
   const [templates, setTemplates] = useState<EmailTemplate[] | null>(null);
@@ -135,16 +137,18 @@ export function NewInstantlyCampaign({
   useEffect(() => {
     if (!open) return;
     let live = true;
-    listEmailTemplates(projectId)
-      .then((t) => live && setTemplates(t))
-      .catch(() => live && setTemplates([]));
+    if (offers.templates) {
+      listEmailTemplates(projectId)
+        .then((t) => live && setTemplates(t))
+        .catch(() => live && setTemplates([]));
+    }
     listInstantlyCampaigns(projectId)
       .then((c) => live && setCampaigns(c))
       .catch(() => live && setCampaigns([]));
     return () => {
       live = false;
     };
-  }, [open, projectId]);
+  }, [open, projectId, offers.templates]);
 
   function close(next: boolean): void {
     if (busy) return;
@@ -260,7 +264,9 @@ export function NewInstantlyCampaign({
               aria-label="Start from"
             >
               <ToggleGroupItem value="blank">Blank</ToggleGroupItem>
-              <ToggleGroupItem value="template">A template</ToggleGroupItem>
+              {offers.templates && (
+                <ToggleGroupItem value="template">A template</ToggleGroupItem>
+              )}
               <ToggleGroupItem value="copy">Another campaign</ToggleGroupItem>
             </ToggleGroup>
             {source !== "blank" && (

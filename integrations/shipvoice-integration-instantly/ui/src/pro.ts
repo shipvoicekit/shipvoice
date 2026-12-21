@@ -1,10 +1,17 @@
 /**
- * What Instantly's page reads and changes in ShipVoice Pro, through Pro's own
- * routes (useConsoleApi). Instantly sends; Pro keeps the connection, the
- * mailboxes' senders, the contacts, the templates and the prospect lists.
- * The functions keep the console's own names and arguments.
+ * What Instantly's page reads and changes. Instantly's own records (mailboxes,
+ * campaigns, steps, leads by email) come from this integration's routes, which
+ * need only the API key. The host's records (its team, who each mailbox sends
+ * as, contacts, templates, prospect lists, each person's link) come from host
+ * actions, and only when the host offers them: ShipVoice Pro does, a page run
+ * on its own does not. The functions keep the console's names and arguments.
  */
-import { useConsoleApi, type HostApi } from "@shipvoice/sdk-ui";
+import {
+  useHostActions,
+  useHostApi,
+  type HostActions,
+  type HostApi,
+} from "@shipvoice/sdk-ui";
 import { useMemo } from "react";
 
 /** One sending mailbox in the Instantly workspace. */
@@ -189,40 +196,105 @@ export function extraVariables(steps: InstantlyStep[]): string[] {
 }
 
 const enc = encodeURIComponent;
-const project = (id: string) => `/projects/${enc(id)}`;
-const instantly = (id: string) => `${project(id)}/instantly`;
-const campaign = (id: string, c: string) =>
-  `${instantly(id)}/campaigns/${enc(c)}`;
 
-/** A read Pro answers with 404 when the feature is not set up yet. */
-async function orNull<T>(read: Promise<T>): Promise<T | null> {
-  try {
-    return await read;
-  } catch (e) {
-    if ((e as { status?: number }).status === 404) return null;
-    throw e;
-  }
+/** The empty workspace a page shows before Instantly is connected. */
+const NOT_CONNECTED: InstantlyState = {
+  connected: false,
+  problem: null,
+  last_sync_at: null,
+  key_last4: null,
+  mailboxes: [],
+  people: [],
+};
+
+type RawMailbox = Omit<InstantlyMailbox, "sends_as_id" | "sends_as_name">;
+
+function need<T>(action: T | undefined, what: string): T {
+  if (action === undefined) throw new Error(`${what} needs ShipVoice.`);
+  return action;
 }
 
-export function proOf(api: HostApi) {
+/** What this host lets the page do beyond Instantly itself. */
+export function offersOf(a: HostActions) {
   return {
-    readInstantly: (p: string) => api.get<InstantlyState>(instantly(p)),
-    setSendsAs: (p: string, mailboxId: string, personId: string | null) =>
-      api.put<void>(`${instantly(p)}/mailboxes/${enc(mailboxId)}/sends-as`, {
-        person_id: personId,
+    senders: a.outreach !== undefined && a.people !== undefined,
+    contacts: a.outreach !== undefined && a.searchContacts !== undefined,
+    templates: a.emailTemplates !== undefined,
+    prospects: a.prospects !== undefined && a.outreach !== undefined,
+    links: a.outreach?.links !== undefined,
+  };
+}
+
+export function proOf(api: HostApi, a: HostActions) {
+  async function readInstantly(_project: string): Promise<InstantlyState> {
+    let boxes: RawMailbox[];
+    try {
+      boxes = await api.get<RawMailbox[]>("/mailboxes");
+    } catch (e) {
+      if ((e as { status?: number }).status === 404) return NOT_CONNECTED;
+      throw e;
+    }
+    const [people, senders, links] = await Promise.all([
+      a.people ? a.people() : Promise.resolve([]),
+      a.outreach
+        ? a.outreach.senders()
+        : Promise.resolve({} as Record<string, string | null>),
+      a.outreach?.links ? a.outreach.links.read() : Promise.resolve(null),
+    ]);
+    return {
+      connected: true,
+      problem: null,
+      last_sync_at: null,
+      key_last4: null,
+      links,
+      people,
+      mailboxes: boxes.map((b) => {
+        const id = senders[b.address] ?? null;
+        return {
+          ...b,
+          sends_as_id: id,
+          sends_as_name: people.find((p) => p.id === id)?.name ?? null,
+        };
       }),
-    listInstantlyCampaigns: (p: string) =>
-      api.get<InstantlyCampaign[]>(`${instantly(p)}/campaigns`),
-    createInstantlyCampaign: (p: string, c: InstantlyCampaignNew) =>
-      api.post<InstantlyCampaign>(`${instantly(p)}/campaigns`, c),
-    runInstantlyCampaign: (p: string, c: string, run: "pause" | "start") =>
-      api.post<InstantlyCampaign>(`${campaign(p, c)}/${run}`),
-    readInstantlyCampaign: (p: string, c: string) =>
-      api.get<InstantlyCampaignDetail>(campaign(p, c)),
-    saveInstantlySequence: (p: string, c: string, steps: InstantlyStep[]) =>
-      api.put<InstantlyCampaignDetail>(`${campaign(p, c)}/sequence`, { steps }),
+    };
+  }
+
+  return {
+    readInstantly,
+    setSendsAs: (_p: string, mailbox: string, personId: string | null) =>
+      need(a.outreach, "Picking who a mailbox sends as").setSender(
+        mailbox,
+        personId,
+      ),
+    listInstantlyCampaigns: (_p: string) =>
+      api.get<InstantlyCampaign[]>("/campaigns"),
+    createInstantlyCampaign: (_p: string, c: InstantlyCampaignNew) =>
+      api.post<InstantlyCampaign>("/campaigns", {
+        name: c.name,
+        mailboxes: c.mailbox_ids,
+        days: c.days,
+        from: c.from,
+        to: c.to,
+        steps: c.steps ?? [
+          {
+            wait_days: 0,
+            variants: [{ subject: c.subject ?? "", body: c.body ?? "" }],
+          },
+        ],
+      }),
+    runInstantlyCampaign: (_p: string, id: string, run: "pause" | "start") =>
+      api.post<InstantlyCampaign>(`/campaign/${run}`, { id }),
+    readInstantlyCampaign: (_p: string, id: string) =>
+      api.get<InstantlyCampaignDetail>(`/campaign?id=${enc(id)}`),
+    saveInstantlySequence: (_p: string, id: string, steps: InstantlyStep[]) =>
+      api.post<InstantlyCampaignDetail>("/campaign/steps", { id, steps }),
+    setInstantlyCampaignMailboxes: (_p: string, id: string, emails: string[]) =>
+      api.post<InstantlyCampaignDetail>("/campaign/mailboxes", {
+        id,
+        mailboxes: emails,
+      }),
     addToInstantlyCampaign: (
-      p: string,
+      _p: string,
       c: string,
       contactIds: string[],
       options: {
@@ -230,66 +302,78 @@ export function proOf(api: HostApi) {
         check?: boolean;
       } = {},
     ) =>
-      api.post<InstantlyAdded>(`${campaign(p, c)}/leads`, {
-        contact_ids: contactIds,
-        variables: options.variables ?? {},
-        check: options.check ?? false,
+      need(a.outreach, "Adding contacts").addContacts(c, contactIds, options),
+    addByEmail: (c: string, emails: string[]) =>
+      api.post<InstantlyAdded>("/campaign/leads", {
+        id: c,
+        leads: emails.map((email) => ({ email })),
       }),
-    setInstantlyLinks: (p: string, links: InstantlyLinks | null) =>
-      api.put<InstantlyState>(`${instantly(p)}/links`, links),
-    setInstantlyCampaignMailboxes: (p: string, c: string, emails: string[]) =>
-      api.put<InstantlyCampaignDetail>(`${campaign(p, c)}/mailboxes`, {
-        emails,
-      }),
-    listEmailTemplates: (p: string) =>
-      api.get<EmailTemplate[]>(`${project(p)}/email-templates`),
-    saveEmailTemplate: (p: string, t: EmailTemplateNew) =>
-      api.post<EmailTemplate>(`${project(p)}/email-templates`, t),
-    listContacts: (q: {
+    setInstantlyLinks: async (p: string, links: InstantlyLinks | null) => {
+      await need(a.outreach?.links, "Links per person").save(links);
+      return readInstantly(p);
+    },
+    listSecrets: async (_p: string): Promise<ProjectSecret[]> =>
+      (await need(a.outreach?.links, "Links per person").secrets()).map(
+        (name) => ({
+          name,
+          last4: "",
+          created_at: "",
+        }),
+      ),
+    listEmailTemplates: (_p: string) =>
+      need(a.emailTemplates, "Templates").list(),
+    saveEmailTemplate: (_p: string, t: EmailTemplateNew) =>
+      need(a.emailTemplates, "Templates").save(t),
+    listContacts: async (q: {
       limit: number;
       offset: number;
       q?: string;
       everyone?: boolean;
     }) => {
-      const params = new URLSearchParams({
-        limit: String(q.limit),
-        offset: String(q.offset),
-      });
-      if (q.q?.trim()) params.set("q", q.q.trim());
-      if (q.everyone) params.set("everyone", "1");
-      return api.get<{ contacts: InboxContact[]; count: number }>(
-        `/inbox?${params}`,
-      );
+      const contacts = await need(a.searchContacts, "Contacts")(q.q ?? "");
+      return {
+        contacts: contacts.map((c) => ({
+          ...c,
+          address: c.email ?? "",
+        })) as InboxContact[],
+        count: contacts.length,
+      };
     },
-    listSecrets: async (p: string) =>
-      (await api.get<{ secrets: ProjectSecret[] }>(`${project(p)}/secrets`))
-        .secrets,
-    listProspectLists: (p: string) =>
-      orNull(api.get<ProspectListsState>(`${project(p)}/prospect-lists`)),
-    listProspects: (p: string, listId: string | null) =>
-      orNull(
-        api.get<{ prospects: ListedProspect[] }>(
-          `${project(p)}/prospects/people${listId ? `?list=${enc(listId)}` : ""}`,
-        ),
-      ),
+    listProspectLists: async (
+      _p: string,
+    ): Promise<ProspectListsState | null> => {
+      const lists = await need(a.prospects, "Prospect lists").lists();
+      return lists
+        ? {
+            lists: lists.map((l) => ({ ...l, created_at: "" })),
+            total: lists.reduce((n, l) => n + l.count, 0),
+          }
+        : null;
+    },
+    listProspects: async (_p: string, listId: string | null) => ({
+      prospects: await need(a.prospects, "Prospect lists").people(listId),
+    }),
     sendToCampaign: (
-      p: string,
+      _p: string,
       campaignId: string,
       pick: { list_id: string } | { prospect_ids: string[] },
-    ) =>
-      api.post<SentToCampaign>(`${project(p)}/prospect-lists/to-campaign`, {
-        campaign_id: campaignId,
-        ...pick,
-      }),
+    ) => need(a.prospects, "Prospect lists").send(campaignId, pick),
   };
 }
 
 export type Pro = ReturnType<typeof proOf>;
 
-/** Pro's routes this page uses, for the signed-in person. */
+/** Instantly's own routes and the host's actions, for this page. */
 export function usePro(): Pro {
-  const api = useConsoleApi();
-  return useMemo(() => proOf(api), [api]);
+  const api = useHostApi();
+  const actions = useHostActions();
+  return useMemo(() => proOf(api, actions), [api, actions]);
+}
+
+/** What the host offers beyond Instantly; a part that needs one is left out without it. */
+export function useOffers() {
+  const actions = useHostActions();
+  return useMemo(() => offersOf(actions), [actions]);
 }
 
 /** How long ago, in words: "3 minutes ago". */

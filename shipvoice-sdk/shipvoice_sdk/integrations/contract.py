@@ -224,6 +224,16 @@ class RouteRequest:
     body: Any
 
 
+class RouteRefused(Exception):
+    """A route's answer when it cannot do what the page asked: the host
+    answers with this status and the message as its detail."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
 @dataclass(frozen=True)
 class Route:
     """One call the integration's own console page makes, under

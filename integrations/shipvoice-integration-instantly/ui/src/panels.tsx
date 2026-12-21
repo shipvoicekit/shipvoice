@@ -44,6 +44,7 @@ import { Chip, type ChipColor } from "./chip.js";
 import { InstantlyCampaignSheet } from "./InstantlyCampaignSheet.js";
 import { NewInstantlyCampaign } from "./NewInstantlyCampaign.js";
 import {
+  useOffers,
   usePro,
   type InstantlyCampaign,
   type InstantlyMailbox,
@@ -162,6 +163,7 @@ function Waiting({
 /** The Mailboxes tab: each sending mailbox, who it sends as, and how it is doing. */
 export function MailboxesPanel() {
   const { setSendsAs } = usePro();
+  const offers = useOffers();
   const project = useProject();
   const toast = useToast();
   const { state, put, problem } = useInstantly();
@@ -204,6 +206,7 @@ export function MailboxesPanel() {
         <Mailboxes
           boxes={current.mailboxes}
           people={current.people}
+          senders={offers.senders}
           busy={busy}
           onPick={(box, id) => void pick(current, box, id)}
         />
@@ -215,6 +218,7 @@ export function MailboxesPanel() {
 /** The Campaigns tab: every campaign, and making, opening, starting and pausing one. */
 export function CampaignsPanel() {
   const { listInstantlyCampaigns, runInstantlyCampaign } = usePro();
+  const offers = useOffers();
   const project = useProject();
   const toast = useToast();
   const { state, put, problem } = useInstantly();
@@ -290,15 +294,17 @@ export function CampaignsPanel() {
                   steps and start it.
                 </p>
                 <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setLinking(true)}
-                  >
-                    {current.links
-                      ? `Links: ${current.links.variable}`
-                      : "Links per person"}
-                  </Button>
+                  {offers.links && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setLinking(true)}
+                    >
+                      {current.links
+                        ? `Links: ${current.links.variable}`
+                        : "Links per person"}
+                    </Button>
+                  )}
                   <Button size="sm" onClick={() => setMaking(true)}>
                     New campaign
                   </Button>
@@ -445,11 +451,14 @@ export function CampaignsPanel() {
 function Mailboxes({
   boxes,
   people,
+  senders,
   busy,
   onPick,
 }: {
   boxes: InstantlyMailbox[];
   people: InstantlyState["people"];
+  /** The host keeps who each mailbox sends as. */
+  senders: boolean;
   busy: string | null;
   onPick: (box: InstantlyMailbox, personId: string) => void;
 }): React.JSX.Element {
@@ -501,7 +510,7 @@ function Mailboxes({
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="pl-5">Mailbox</TableHead>
-              <TableHead>Sends as</TableHead>
+              {senders && <TableHead>Sends as</TableHead>}
               <TableHead>Warm-up</TableHead>
               <TableHead className="text-right">Sent today</TableHead>
               <TableHead className="text-right">Replies, 7 days</TableHead>
@@ -521,31 +530,33 @@ function Mailboxes({
                     {box.address}
                   </span>
                 </TableCell>
-                <TableCell>
-                  <Select
-                    value={box.sends_as_id ?? NOBODY}
-                    disabled={busy !== null}
-                    onValueChange={(v) => onPick(box, v)}
-                  >
-                    <SelectTrigger
-                      size="sm"
-                      aria-label={`${box.address} sends as`}
-                      className="w-40"
+                {senders && (
+                  <TableCell>
+                    <Select
+                      value={box.sends_as_id ?? NOBODY}
+                      disabled={busy !== null}
+                      onValueChange={(v) => onPick(box, v)}
                     >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectItem value={NOBODY}>Nobody yet</SelectItem>
-                        {people.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.name}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </TableCell>
+                      <SelectTrigger
+                        size="sm"
+                        aria-label={`${box.address} sends as`}
+                        className="w-40"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value={NOBODY}>Nobody yet</SelectItem>
+                          {people.map((p) => (
+                            <SelectItem key={p.id} value={p.id}>
+                              {p.name}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </TableCell>
+                )}
                 <TableCell>
                   {box.problem ? (
                     <Chip variant="caption" color="warning">

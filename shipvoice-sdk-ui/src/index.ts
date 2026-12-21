@@ -14,7 +14,7 @@ export {
   useConnections,
   useHostApi,
   useProject,
-  useConsoleApi,
+  useHostActions,
   useToast,
   type Connection,
   type Host,
@@ -23,3 +23,20 @@ export {
   type Toast,
 } from "./host.js";
 export { HostApiError, isOwnPath, scopedApi } from "./api.js";
+export { standaloneHost, type StandaloneHostOptions } from "./standalone.js";
+export type {
+  ContactRef,
+  ContactsAdded,
+  EmailStep,
+  EmailTemplate,
+  EmailTemplateNew,
+  EmailVariant,
+  HostActions,
+  LeftOut,
+  ListedProspect,
+  Person,
+  PersonLinks,
+  ProspectList,
+  ProspectsSent,
+  TeamMailbox,
+} from "./actions.js";

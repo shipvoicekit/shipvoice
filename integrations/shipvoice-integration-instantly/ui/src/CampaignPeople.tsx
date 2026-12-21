@@ -13,6 +13,8 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
+  Field,
+  FieldLabel,
   Input,
   ScrollArea,
   Skeleton,
@@ -26,9 +28,15 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
+  Textarea,
 } from "@shipvoice/sdk-ui/kit";
 import { useToast } from "@shipvoice/sdk-ui";
-import { usePro, type InboxContact, type InstantlyAdded } from "./pro.js";
+import {
+  useOffers,
+  usePro,
+  type InboxContact,
+  type InstantlyAdded,
+} from "./pro.js";
 import { useEffect, useState } from "react";
 import { FromProspectList } from "./FromProspectList.js";
 /**
@@ -40,22 +48,115 @@ import { FromProspectList } from "./FromProspectList.js";
 
 type Values = Record<string, Record<string, string>>;
 
-export function CampaignPeople({
-  projectId,
-  campaignId,
-  campaignName,
-  open,
-  onOpenChange,
-  onAdded,
-}: {
+type PeopleProps = {
   projectId: string;
   campaignId: string;
   campaignName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAdded: (added: number) => void;
-}): React.JSX.Element {
+};
+
+/**
+ * Add people to a campaign: from the host's contacts or prospect lists when it
+ * keeps them (ShipVoice Pro), or by email when it does not.
+ */
+export function CampaignPeople(props: PeopleProps): React.JSX.Element {
+  const offers = useOffers();
+  return offers.contacts ? <FromContacts {...props} /> : <ByEmail {...props} />;
+}
+
+/** One address a line; Instantly leaves out anyone already in the campaign. */
+function ByEmail({
+  campaignId,
+  campaignName,
+  open,
+  onOpenChange,
+  onAdded,
+}: PeopleProps): React.JSX.Element {
   const toast = useToast();
+  const { addByEmail } = usePro();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const emails = [
+    ...new Set(
+      text
+        .split(/[\s,;]+/)
+        .map((e) => e.trim())
+        .filter((e) => e.includes("@")),
+    ),
+  ];
+
+  async function add(): Promise<void> {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const result = await addByEmail(campaignId, emails);
+      const left = result.skipped.length;
+      toast.success(
+        `${result.added} added to ${campaignName}.` +
+          (left ? ` ${left} already in Instantly.` : ""),
+      );
+      onAdded(result.added);
+      setText("");
+      onOpenChange(false);
+    } catch (e) {
+      setProblem(
+        e instanceof Error ? e.message : "Instantly did not take them.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Add people to {campaignName}</DialogTitle>
+          <DialogDescription>
+            One email a line. Anyone already in the campaign is left out.
+          </DialogDescription>
+        </DialogHeader>
+        {problem && (
+          <Alert variant="destructive">
+            <AlertDescription>{problem}</AlertDescription>
+          </Alert>
+        )}
+        <Field>
+          <FieldLabel htmlFor="people-emails">Emails</FieldLabel>
+          <Textarea
+            id="people-emails"
+            rows={8}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </Field>
+        <DialogFooter>
+          <Button
+            disabled={busy || emails.length === 0}
+            onClick={() => void add()}
+          >
+            {busy && <Spinner data-icon="inline-start" />}
+            Add {emails.length || ""}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FromContacts({
+  projectId,
+  campaignId,
+  campaignName,
+  open,
+  onOpenChange,
+  onAdded,
+}: PeopleProps): React.JSX.Element {
+  const toast = useToast();
+  const offers = useOffers();
   const { listContacts, addToInstantlyCampaign } = usePro();
   const [q, setQ] = useState("");
   const [contacts, setContacts] = useState<InboxContact[] | null>(null);
@@ -176,7 +277,7 @@ export function CampaignPeople({
           </DialogDescription>
         </DialogHeader>
 
-        {!checked && (
+        {!checked && offers.prospects && (
           <Tabs
             value={from}
             onValueChange={(v) => setFrom(v as "contacts" | "list")}
