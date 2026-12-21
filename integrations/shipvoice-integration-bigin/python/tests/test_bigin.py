@@ -641,6 +641,32 @@ def test_a_new_deal_names_its_pipeline_as_bigin_documents_it():
     assert "Layout" not in row
 
 
+def test_a_new_deal_carries_the_closing_date_a_default_pipeline_requires():
+    # Bigin's default pipeline makes Closing_Date mandatory: without it every
+    # new deal comes back 400 MANDATORY_NOT_FOUND.
+    sent: list[Any] = []
+    made = httpx.Response(201, json={"data": [{"details": {"id": "d9"}}]})
+    s = crm.Session(token="t", base="https://www.zohoapis.ca", extra={})
+
+    async def go() -> str:
+        async with _deal_bigin(made, sent) as http:
+            return await crm.BiginCrm().create_deal(
+                http,
+                s,
+                name="Ada Lovelace",
+                contact="c1",
+                pipeline="pl1",
+                sub_pipeline="Sales",
+                stage="Intake",
+            )
+
+    _run(go)
+    (row,) = sent[0]["data"]
+    due = datetime.strptime(row["Closing_Date"], "%Y-%m-%d").date()
+    today = datetime.now(UTC).date()
+    assert due == today + timedelta(days=crm.CLOSING_DAYS)
+
+
 def test_a_refused_deal_says_bigin_own_words_and_the_field():
     # Zoho puts the reason inside the record, not at the top.
     refused = httpx.Response(

@@ -14,7 +14,7 @@ import hashlib
 import time
 from collections.abc import Mapping
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 
 import httpx
@@ -215,6 +215,13 @@ DEAL_FIELDS = (
 )
 # 200 deals a page: 40,000 deals at most a read.
 DEAL_PAGES = 200
+# Bigin's default pipeline makes a deal's Closing_Date mandatory. A deal an
+# agent opens is due this many days on; the team moves it as the matter goes.
+CLOSING_DAYS = 30
+
+
+def _closing_date() -> str:
+    return (datetime.now(UTC) + timedelta(days=CLOSING_DAYS)).date().isoformat()
 
 
 def _values(field_: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -530,6 +537,7 @@ class BiginCrm:
                         "Sub_Pipeline": sub_pipeline,
                         "Stage": stage,
                         "Contact_Name": {"id": contact},
+                        "Closing_Date": _closing_date(),
                     }
                 ]
             },
