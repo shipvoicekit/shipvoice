@@ -388,7 +388,6 @@ class BiginCrm:
                         "Call_Duration": f"{seconds // 60:02d}:{seconds % 60:02d}",
                         "Description": log.body,
                         "Contact_Name": {"id": contact},
-                        "Closing_Date": _closing_date(),
                     }
                 ]
             },
@@ -538,6 +537,7 @@ class BiginCrm:
                         "Sub_Pipeline": sub_pipeline,
                         "Stage": stage,
                         "Contact_Name": {"id": contact},
+                        "Closing_Date": _closing_date(),
                     }
                 ]
             },
