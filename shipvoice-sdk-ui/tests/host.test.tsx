@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { useConnection, useHostApi, useProject, useToast } from "../src";
+import { useEffect, useState } from "react";
+import { useConnection, useHostApi, useProject, useProjectApi, useToast } from "../src";
 import { WithHost, fakeHost } from "../src/testing";
 
 function Pipelines() {
@@ -58,4 +59,38 @@ test("a fake host records api calls and toasts for a plugin's tests", async () =
     { method: "POST", path: "/deals", body: { name: "x" } },
   ]);
   expect(host.toasts).toEqual([{ kind: "success", message: "Saved" }]);
+});
+
+test("a page reaches its project's own routes, kept apart from the integration's", async () => {
+  const host = fakeHost({ responses: { "GET project:/gmail": [{ id: "mb_1" }] } });
+  function Mailboxes() {
+    const api = useProjectApi();
+    const [count, setCount] = useState<number | null>(null);
+    useEffect(() => {
+      void api.get<unknown[]>("/gmail").then((list) => setCount(list.length));
+    }, [api]);
+    return <p>{count === null ? "Loading" : `${count} mailbox`}</p>;
+  }
+  render(
+    <WithHost host={host}>
+      <Mailboxes />
+    </WithHost>,
+  );
+  expect(await screen.findByText("1 mailbox")).toBeTruthy();
+  expect(host.calls).toEqual([{ method: "GET", path: "/gmail", on: "project" }]);
+});
+
+test("a console without the project's routes says to update Pro", () => {
+  const { projectApi: _gone, ...older } = fakeHost();
+  function Page() {
+    useProjectApi();
+    return null;
+  }
+  expect(() =>
+    render(
+      <WithHost host={older}>
+        <Page />
+      </WithHost>,
+    ),
+  ).toThrow("Update ShipVoice Pro");
 });

@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [shipvoice-integration-bigin, shipvoice-integration-attio]
+        package: [shipvoice-integration-bigin, shipvoice-integration-attio, shipvoice-integration-gmail]
     defaults:
       run:
         working-directory: integrations/${{ matrix.package }}/ui

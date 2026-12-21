@@ -52,3 +52,14 @@ test("an empty answer reads as null", async () => {
   const { impl } = fetchReturning(204, null);
   await expect(scopedApi(BASE, impl).delete("/deals/d1")).resolves.toBeNull();
 });
+
+test("put stays under the integration's routes", async () => {
+  const seen: string[] = [];
+  const api = scopedApi("/base", async (input, init) => {
+    seen.push(`${init?.method} ${String(input)}`);
+    return new Response("{}", { status: 200 });
+  });
+  await api.put("/settings", { on: true });
+  await expect(api.put("/../escape", {})).rejects.toThrow("outside");
+  expect(seen).toEqual(["PUT /base/settings"]);
+});

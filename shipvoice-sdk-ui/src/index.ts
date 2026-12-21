@@ -14,6 +14,7 @@ export {
   useConnections,
   useHostApi,
   useProject,
+  useProjectApi,
   useToast,
   type Connection,
   type Host,

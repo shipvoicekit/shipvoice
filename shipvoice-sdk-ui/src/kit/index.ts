@@ -3,6 +3,7 @@
  * page looks native. Classes resolve against the console's CSS variables when
  * the page runs inside it.
  */
+export * from "./alert-dialog.js";
 export * from "./alert.js";
 export * from "./badge.js";
 export * from "./button.js";
