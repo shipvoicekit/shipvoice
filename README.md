@@ -101,6 +101,7 @@ pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
 | [Setmore](integrations/shipvoice-integration-setmore/python) | Integration | Agents book the caller's appointment; each staff member's calendar shows on the team's | `integration.setmore` |
 | [Gmail](integrations/shipvoice-integration-gmail/python) | Integration | Each person's mailbox, read and filed on contacts, and mail sent from it | `integration.gmail` |
 | [Slack](integrations/shipvoice-integration-slack/python) | Integration | A team hears its alerts in a Slack channel | `integration.slack` |
+| [Microsoft Teams](integrations/shipvoice-integration-teams/python) | Integration | A team hears its alerts in a Teams channel | `integration.teams` |
 | [Bigin](integrations/shipvoice-integration-bigin/python) | Integration | Bigin by Zoho, the CRM a client connects in the console | `integration.bigin` |
 
 Memory, knowledge and noise plugins are a package each, named `shipvoice-plugins-<id>` (an integration:

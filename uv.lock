@@ -23,6 +23,7 @@ members = [
     "shipvoice-integration-photon",
     "shipvoice-integration-setmore",
     "shipvoice-integration-slack",
+    "shipvoice-integration-teams",
     "shipvoice-integration-treg",
     "shipvoice-plugins-graphiti",
     "shipvoice-plugins-mem0",
@@ -3867,6 +3868,21 @@ requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
     { name = "slack-sdk", specifier = "==3.46.0" },
+]
+
+[[package]]
+name = "shipvoice-integration-teams"
+version = "0.1.0"
+source = { editable = "integrations/shipvoice-integration-teams/python" }
+dependencies = [
+    { name = "httpx" },
+    { name = "shipvoice-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.28.1" },
+    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
 ]
 
 [[package]]
