@@ -17,6 +17,21 @@ agent = Agent(instructions="You book appointments.", tools=tools(plugin))
 
 Set `SHIPVOICE_CALCOM_API_KEY` (Cal.com, Settings, Developer, API keys) and `SHIPVOICE_CALCOM_EVENT_TYPE_ID` (the number in the event's address). A whole agent is in [examples/livekit_calcom.py](https://github.com/shipvoicekit/shipvoice-plugins/blob/main/examples/livekit_calcom.py).
 
+## In a Pipecat bot
+
+```
+pip install "shipvoice-integration-calcom[pipecat]"
+```
+
+```python
+from shipvoice_sdk.pipecat import tools
+from shipvoice_integrations.calcom import plugin
+
+context = LLMContext(messages, tools=tools(plugin))
+```
+
+Same two variables. Pipecat registers the handlers itself. See [examples/pipecat_calcom.py](https://github.com/shipvoicekit/shipvoice-plugins/blob/main/examples/pipecat_calcom.py).
+
 <details>
 <summary>The tools</summary>
 

@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
       - name: Sync the SDK alone
-        run: uv sync --package shipvoice-sdk --extra serve --extra livekit
+        run: uv sync --package shipvoice-sdk --extra serve --extra livekit --extra pipecat
       - name: Ruff
         run: uv run --no-sync --with ruff==0.16.4 ruff check . && uv run --no-sync --with ruff==0.16.4 ruff format --check .
       - name: Mypy

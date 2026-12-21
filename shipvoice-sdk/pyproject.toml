@@ -25,6 +25,12 @@ livekit = [
     "httpx>=0.28.1,<1",
 ]
 
+# An integration's tools as Pipecat function schemas (shipvoice_sdk.pipecat).
+pipecat = [
+    "pipecat-ai>=1.19.0,<2",
+    "httpx>=0.28.1,<1",
+]
+
 [project.scripts]
 shipvoice-sdk = "shipvoice_sdk.cli:main"
 
