@@ -608,3 +608,69 @@ def test_a_bigin_contact_reads_and_writes_as_a_person():
         "Email": "a@b.co",
         "Mobile": "+1",
     }
+
+
+def _deal_bigin(answer: httpx.Response, sent: list[Any]) -> httpx.AsyncClient:
+    def bigin(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return answer
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(bigin))
+
+
+def test_a_new_deal_names_its_pipeline_as_bigin_documents_it():
+    sent: list[Any] = []
+    made = httpx.Response(201, json={"data": [{"details": {"id": "d9"}}]})
+    s = crm.Session(token="t", base="https://www.zohoapis.ca", extra={})
+
+    async def go() -> str:
+        async with _deal_bigin(made, sent) as http:
+            return await crm.BiginCrm().create_deal(
+                http,
+                s,
+                name="Ada Lovelace",
+                contact="c1",
+                pipeline="pl1",
+                sub_pipeline="Sales",
+                stage="Intake",
+            )
+
+    assert _run(go) == "d9"
+    (row,) = sent[0]["data"]
+    assert row["Pipeline"] == {"id": "pl1"}
+    assert "Layout" not in row
+
+
+def test_a_refused_deal_says_bigin_own_words_and_the_field():
+    # Zoho puts the reason inside the record, not at the top.
+    refused = httpx.Response(
+        400,
+        json={
+            "data": [
+                {
+                    "code": "MANDATORY_NOT_FOUND",
+                    "status": "error",
+                    "message": "required field not found",
+                    "details": {"api_name": "Closing_Date"},
+                }
+            ]
+        },
+    )
+    s = crm.Session(token="t", base="https://www.zohoapis.ca", extra={})
+
+    async def go() -> str:
+        async with _deal_bigin(refused, []) as http:
+            return await crm.BiginCrm().create_deal(
+                http,
+                s,
+                name="Ada",
+                contact="c1",
+                pipeline="pl1",
+                sub_pipeline="Sales",
+                stage="Intake",
+            )
+
+    with pytest.raises(CrmRefused) as said:
+        _run(go)
+    assert "required field not found" in str(said.value)
+    assert "Closing_Date" in str(said.value)

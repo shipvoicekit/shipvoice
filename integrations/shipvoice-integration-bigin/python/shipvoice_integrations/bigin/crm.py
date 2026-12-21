@@ -39,7 +39,22 @@ def _said(answer: httpx.Response) -> str:
         body = body[0]
     if not isinstance(body, dict):
         return ""
-    for key in ("message", "error_description", "error", "msg"):
+    # Zoho puts a refused record's reason inside it: data[0], with the field.
+    rows = body.get("data")
+    if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+        row = rows[0]
+        said = _words(row)
+        details = row.get("details")
+        field = details.get("api_name") if isinstance(details, dict) else None
+        if said and isinstance(field, str) and field:
+            return f"{said.rstrip('.')} ({field})"
+        if said:
+            return said
+    return _words(body)
+
+
+def _words(body: dict[str, Any]) -> str:
+    for key in ("message", "error_description", "error", "msg", "code"):
         value = body.get(key)
         if isinstance(value, str) and value:
             return value
@@ -511,7 +526,7 @@ class BiginCrm:
                 "data": [
                     {
                         "Deal_Name": name,
-                        "Layout": {"id": pipeline},
+                        "Pipeline": {"id": pipeline},
                         "Sub_Pipeline": sub_pipeline,
                         "Stage": stage,
                         "Contact_Name": {"id": contact},
