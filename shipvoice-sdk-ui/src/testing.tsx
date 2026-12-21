@@ -5,8 +5,8 @@ import { IntegrationHost, type Connection, type Host, type HostApi } from "./hos
 export interface FakeCall {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   path: string;
-  /** Set when the call went to the project's routes (useProjectApi), not the integration's. */
-  on?: "project";
+  /** Set when the call went to Pro's own routes (useConsoleApi), not the integration's. */
+  on?: "console";
   body?: unknown;
 }
 
@@ -15,7 +15,7 @@ export interface FakeHostOptions {
   connections?: Connection[];
   project?: Host["project"];
   /**
-   * Answers by "METHOD /path", or "METHOD project:/path" for the project's routes;
+   * Answers by "METHOD /path", or "METHOD console:/path" for Pro's own routes;
    * a request with no answer rejects.
    */
   responses?: Record<string, unknown>;
@@ -43,11 +43,11 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     method: FakeCall["method"],
     path: string,
     body?: unknown,
-    on?: "project",
+    on?: "console",
   ): Promise<T> {
     const call: FakeCall = body === undefined ? { method, path } : { method, path, body };
     calls.push(on ? { ...call, on } : call);
-    const key = on ? `${method} project:${path}` : `${method} ${path}`;
+    const key = on ? `${method} console:${path}` : `${method} ${path}`;
     return key in responses
       ? Promise.resolve(responses[key] as T)
       : Promise.reject(new Error(`fakeHost has no answer for ${key}`));
@@ -59,12 +59,12 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     put: (path, body) => answer("PUT", path, body),
     delete: (path) => answer("DELETE", path),
   };
-  const projectApi: HostApi = {
-    get: (path) => answer("GET", path, undefined, "project"),
-    post: (path, body) => answer("POST", path, body, "project"),
-    patch: (path, body) => answer("PATCH", path, body, "project"),
-    put: (path, body) => answer("PUT", path, body, "project"),
-    delete: (path) => answer("DELETE", path, undefined, "project"),
+  const consoleApi: HostApi = {
+    get: (path) => answer("GET", path, undefined, "console"),
+    post: (path, body) => answer("POST", path, body, "console"),
+    patch: (path, body) => answer("PATCH", path, body, "console"),
+    put: (path, body) => answer("PUT", path, body, "console"),
+    delete: (path) => answer("DELETE", path, undefined, "console"),
   };
   const connection = options.connection === undefined ? sampleConnection : options.connection;
   return {
@@ -72,7 +72,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     connection,
     connections: options.connections ?? (connection ? [connection] : []),
     api,
-    projectApi,
+    consoleApi,
     toast: {
       success: (message) => toasts.push({ kind: "success", message }),
       error: (message) => toasts.push({ kind: "error", message }),

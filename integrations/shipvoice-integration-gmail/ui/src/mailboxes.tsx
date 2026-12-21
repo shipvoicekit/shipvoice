@@ -1,9 +1,9 @@
 /**
  * Gmail's Mailboxes tab: each person's own mailboxes on this client. The
  * mailboxes, their mail and the Email tab are ShipVoice Pro's; this page only
- * shows them, through the project's routes ('/gmail').
+ * shows them, through Pro's own routes ('/projects/<project>/gmail').
  */
-import { useProjectApi } from "@shipvoice/sdk-ui";
+import { useConsoleApi, useProject } from "@shipvoice/sdk-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -116,7 +116,9 @@ function Disconnect({
 }
 
 export function MailboxesPanel() {
-  const api = useProjectApi();
+  const api = useConsoleApi();
+  const project = useProject();
+  const root = `/projects/${encodeURIComponent(project.id)}/gmail`;
   const [mailboxes, setMailboxes] = useState<Mailbox[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -124,13 +126,13 @@ export function MailboxesPanel() {
   useEffect(() => {
     let live = true;
     api
-      .get<Mailbox[]>("/gmail")
+      .get<Mailbox[]>(root)
       .then((list) => live && setMailboxes(list))
       .catch(() => live && setProblem("The mailboxes could not be read."));
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, root]);
 
   async function change(
     key: string,
@@ -150,7 +152,7 @@ export function MailboxesPanel() {
     }
   }
 
-  const path = (box: Mailbox) => `/gmail/${encodeURIComponent(box.id)}`;
+  const path = (box: Mailbox) => `${root}/${encodeURIComponent(box.id)}`;
   const disconnect = (box: Mailbox) =>
     change(
       box.id,
