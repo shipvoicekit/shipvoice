@@ -36,6 +36,7 @@ from shipvoice_sdk.integrations.contract import (
     HostActions,
     IntegrationPlugin,
     Lead,
+    RouteRefused,
     RouteRequest,
 )
 from shipvoice_sdk.integrations.testing import MemoryState
@@ -194,7 +195,12 @@ def router(
             query=dict(request.query_params), body=await body_of(request)
         )
         async with http() as client:
-            return await found.handle(context(client), asked)
+            try:
+                return await found.handle(context(client), asked)
+            except RouteRefused as error:
+                raise HTTPException(
+                    status_code=error.status, detail=error.message
+                ) from error
 
     @made.post("/tools/{tool_id}")
     async def run_tool(tool_id: str, request: Request) -> Any:

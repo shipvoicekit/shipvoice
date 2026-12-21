@@ -1,9 +1,10 @@
 /**
  * Gmail's Mailboxes tab: each person's own mailboxes on this client. The
  * mailboxes, their mail and the Email tab are ShipVoice Pro's; this page only
- * shows them, through Pro's own routes ('/projects/<project>/gmail').
+ * shows them, through the host's teamMailboxes action. Without it (a page run
+ * outside Pro) the tab says where mailboxes live.
  */
-import { useConsoleApi, useProject } from "@shipvoice/sdk-ui";
+import { useHostActions, type TeamMailbox } from "@shipvoice/sdk-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,25 +37,7 @@ import {
 } from "@shipvoice/sdk-ui/kit";
 import { useEffect, useState } from "react";
 
-export type Mailbox = {
-  id: string;
-  address: string;
-  owner_id: string | null;
-  /** True when it is the signed-in person's own. */
-  mine: boolean;
-  owner_name?: string | null;
-  /** The signed-in person may disconnect it: its owner, or an agency owner. */
-  can_remove?: boolean;
-  status: string;
-  problem: string | null;
-  last_read_at: string | null;
-  /** Google let it send; a read-only sign-in signs in again to send. */
-  can_send?: boolean;
-  /** Its owner lets agents use it on calls. */
-  agents?: boolean;
-  /** Its owner keeps its mail to themselves; the team does not see it. */
-  private?: boolean;
-};
+export type Mailbox = TeamMailbox;
 
 export function ago(at: string, now = Date.now()): string {
   const seconds = Math.round((new Date(at).getTime() - now) / 1000);
@@ -116,23 +99,42 @@ function Disconnect({
 }
 
 export function MailboxesPanel() {
-  const api = useConsoleApi();
-  const project = useProject();
-  const root = `/projects/${encodeURIComponent(project.id)}/gmail`;
+  const { teamMailboxes } = useHostActions();
+  if (!teamMailboxes) {
+    return (
+      <Empty className="border border-dashed">
+        <EmptyHeader>
+          <EmptyTitle>Mailboxes live in ShipVoice</EmptyTitle>
+          <EmptyDescription>
+            Each person connects their own Gmail in ShipVoice Pro, and their
+            mailboxes show here.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+  return <Mailboxes boxes={teamMailboxes} />;
+}
+
+function Mailboxes({
+  boxes,
+}: {
+  boxes: NonNullable<ReturnType<typeof useHostActions>["teamMailboxes"]>;
+}) {
   const [mailboxes, setMailboxes] = useState<Mailbox[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    api
-      .get<Mailbox[]>(root)
+    boxes
+      .list()
       .then((list) => live && setMailboxes(list))
       .catch(() => live && setProblem("The mailboxes could not be read."));
     return () => {
       live = false;
     };
-  }, [api, root]);
+  }, [boxes]);
 
   async function change(
     key: string,
@@ -152,25 +154,24 @@ export function MailboxesPanel() {
     }
   }
 
-  const path = (box: Mailbox) => `${root}/${encodeURIComponent(box.id)}`;
   const disconnect = (box: Mailbox) =>
     change(
       box.id,
-      () => api.delete(path(box)),
+      () => boxes.remove(box.id),
       (list) => list.filter((b) => b.id !== box.id),
       "The mailbox could not be disconnected.",
     );
   const hide = (box: Mailbox, on: boolean) =>
     change(
       `private-${box.id}`,
-      () => api.put(`${path(box)}/private`, { on }),
+      () => boxes.setPrivate(box.id, on),
       (list) => list.map((b) => (b.id === box.id ? { ...b, private: on } : b)),
       "The mailbox could not be changed.",
     );
   const lend = (box: Mailbox, on: boolean) =>
     change(
       `agents-${box.id}`,
-      () => api.put(`${path(box)}/agent-use`, { on }),
+      () => boxes.setAgentUse(box.id, on),
       (list) => list.map((b) => (b.id === box.id ? { ...b, agents: on } : b)),
       "The mailbox could not be changed.",
     );

@@ -1,6 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import { useEffect, useState } from "react";
-import { useConnection, useHostApi, useProject, useConsoleApi, useToast } from "../src";
+import {
+  standaloneHost,
+  useConnection,
+  useHostActions,
+  useHostApi,
+  useProject,
+  useToast,
+} from "../src";
 import { WithHost, fakeHost } from "../src/testing";
 
 function Pipelines() {
@@ -61,36 +68,71 @@ test("a fake host records api calls and toasts for a plugin's tests", async () =
   expect(host.toasts).toEqual([{ kind: "success", message: "Saved" }]);
 });
 
-test("a page reaches Pro's own routes, kept apart from the integration's", async () => {
-  const host = fakeHost({ responses: { "GET console:/projects/proj_1/gmail": [{ id: "mb_1" }] } });
-  function Mailboxes() {
-    const api = useConsoleApi();
-    const [count, setCount] = useState<number | null>(null);
+test("a page asks the host for its own records through an action", async () => {
+  const host = fakeHost({
+    actions: { people: () => Promise.resolve([{ id: "p1", name: "Dana" }]) },
+  });
+  function Team() {
+    const { people } = useHostActions();
+    const [names, setNames] = useState<string | null>(null);
     useEffect(() => {
-      void api.get<unknown[]>("/projects/proj_1/gmail").then((list) => setCount(list.length));
-    }, [api]);
-    return <p>{count === null ? "Loading" : `${count} mailbox`}</p>;
+      void people?.().then((found) => setNames(found.map((p) => p.name).join(", ")));
+    }, [people]);
+    return <p>{names ?? "Loading"}</p>;
   }
   render(
     <WithHost host={host}>
-      <Mailboxes />
+      <Team />
     </WithHost>,
   );
-  expect(await screen.findByText("1 mailbox")).toBeTruthy();
-  expect(host.calls).toEqual([{ method: "GET", path: "/projects/proj_1/gmail", on: "console" }]);
+  expect(await screen.findByText("Dana")).toBeTruthy();
 });
 
-test("a console without its own routes for pages says to update Pro", () => {
-  const { consoleApi: _gone, ...older } = fakeHost();
-  function Page() {
-    useConsoleApi();
-    return null;
+test("a host with no actions offers none, so the page leaves that part out", () => {
+  function Team() {
+    const { people } = useHostActions();
+    return <p>{people ? "Team" : "No team here"}</p>;
   }
-  expect(() =>
-    render(
-      <WithHost host={older}>
-        <Page />
-      </WithHost>,
-    ),
-  ).toThrow("Update ShipVoice Pro");
+  render(
+    <WithHost host={fakeHost()}>
+      <Team />
+    </WithHost>,
+  );
+  expect(screen.getByText("No team here")).toBeTruthy();
+});
+
+test("a standalone host calls the served integration's own routes and nothing else", async () => {
+  const seen: string[] = [];
+  const host = standaloneHost({
+    base: "/instantly/",
+    integration: "instantly",
+    fetch: (input) => {
+      seen.push(String(input));
+      return Promise.resolve(new Response(JSON.stringify({ ok: true })));
+    },
+  });
+  await expect(host.api.get("/campaigns")).resolves.toEqual({ ok: true });
+  expect(seen).toEqual(["/instantly/x/campaigns"]);
+  expect(host.actions).toBeUndefined();
+  expect(host.connection?.status).toBe("connected");
+});
+
+test("a host with no actions gives the same empty actions every render", () => {
+  const seen: object[] = [];
+  function Page({ round }: { round: number }) {
+    seen.push(useHostActions());
+    return <p>{round}</p>;
+  }
+  const host = fakeHost();
+  const { rerender } = render(
+    <WithHost host={host}>
+      <Page round={1} />
+    </WithHost>,
+  );
+  rerender(
+    <WithHost host={host}>
+      <Page round={2} />
+    </WithHost>,
+  );
+  expect(seen[0]).toBe(seen[1]);
 });

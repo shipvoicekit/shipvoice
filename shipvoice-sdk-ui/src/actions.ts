@@ -1,0 +1,181 @@
+/**
+ * What a page may ask its host for beyond the integration's own routes: the
+ * host's own records, such as its team, contacts and email templates. Every
+ * action is optional. ShipVoice Pro offers them; a page run without Pro
+ * (standaloneHost) has none, so a page checks for an action and leaves out
+ * the part that needs it. A page never calls the host's routes itself.
+ *
+ * New actions are added one at a time, as a page needs them.
+ */
+
+/** Someone on the team. */
+export interface Person {
+  id: string;
+  name: string;
+}
+
+/** A contact the host keeps, as a picker shows it. */
+export interface ContactRef {
+  id: string;
+  name: string | null;
+  email: string | null;
+  company?: string | null;
+}
+
+/** One version of a step's email; two or more make an A/B test. */
+export interface EmailVariant {
+  subject: string;
+  body: string;
+}
+
+/** One email in a sequence, sent a number of days after the one before. */
+export interface EmailStep {
+  wait_days: number;
+  variants: EmailVariant[];
+}
+
+/** A whole sequence kept to start a campaign from. */
+export interface EmailTemplate {
+  id: string;
+  name: string;
+  /** Shown on every client of the agency. */
+  agency: boolean;
+  steps: EmailStep[];
+  /** Monday 0 to Sunday 6; null keeps the campaign's own window. */
+  days: number[] | null;
+  from: string | null;
+  to: string | null;
+  editable: boolean;
+  updated_at: string | null;
+  last_used_at: string | null;
+}
+
+export interface EmailTemplateNew {
+  name: string;
+  steps: EmailStep[];
+  agency?: boolean;
+  days?: number[] | null;
+  from?: string | null;
+  to?: string | null;
+}
+
+/** Why a contact was left out, one line each. */
+export interface LeftOut {
+  contact_id: string;
+  name: string;
+  reason: string;
+}
+
+/** What adding contacts to an outreach campaign did, or would do on a check. */
+export interface ContactsAdded {
+  added: number;
+  skipped: LeftOut[];
+  /** Variables the sequence names that each person needs a value for. */
+  variables?: string[];
+  /** On a check: what each person would get. */
+  people?: { contact_id: string; name: string; values: Record<string, string> }[];
+}
+
+/** A list of prospects the host keeps, and how many are on it. */
+export interface ProspectList {
+  id: string;
+  name: string;
+  count: number;
+}
+
+export interface ListedProspect {
+  id: string;
+  name: string;
+  title: string;
+  company: string;
+  email: string | null;
+  email_status: "verified" | "guessed" | "none";
+  status: "new" | "in_campaign" | "skipped" | "moved";
+  campaign: { id: string; name: string } | null;
+}
+
+export interface ProspectsSent {
+  added: number;
+  already_in_campaign: number;
+  instantly_skipped: number;
+  moved: number;
+  no_email: number;
+  skipped: number;
+}
+
+/** Where each person's own link is made, such as report_link, when they join a campaign. */
+export interface PersonLinks {
+  variable: string;
+  url: string;
+  /** The name of the host's secret sent with the request. */
+  secret: string;
+  by: string;
+}
+
+/** A mailbox someone on the team signed in, as the host keeps it. */
+export interface TeamMailbox {
+  id: string;
+  address: string;
+  owner_id: string | null;
+  /** True when it is the signed-in person's own. */
+  mine: boolean;
+  owner_name?: string | null;
+  /** The signed-in person may disconnect it: its owner, or an agency owner. */
+  can_remove?: boolean;
+  status: string;
+  problem: string | null;
+  last_read_at: string | null;
+  /** The sign-in lets it send; a read-only one signs in again to send. */
+  can_send?: boolean;
+  /** Its owner lets agents use it on calls. */
+  agents?: boolean;
+  /** Its owner keeps its mail to themselves; the team does not see it. */
+  private?: boolean;
+}
+
+export interface HostActions {
+  /** The team, for picking who something belongs to. */
+  people?: () => Promise<Person[]>;
+  /** Contacts that match the words, with an email when the host has one. */
+  searchContacts?: (words: string) => Promise<ContactRef[]>;
+  /** The host's email sequence templates. */
+  emailTemplates?: {
+    list: () => Promise<EmailTemplate[]>;
+    save: (template: EmailTemplateNew) => Promise<EmailTemplate>;
+  };
+  /**
+   * Outreach the host joins to its contacts: who each sending mailbox sends as,
+   * contacts added to a campaign (the host keeps their values, and leaves out
+   * anyone it should), and each person's own link.
+   */
+  outreach?: {
+    senders: () => Promise<Record<string, string | null>>;
+    setSender: (mailbox: string, personId: string | null) => Promise<void>;
+    addContacts: (
+      campaignId: string,
+      contactIds: string[],
+      options?: { variables?: Record<string, Record<string, string>>; check?: boolean },
+    ) => Promise<ContactsAdded>;
+    links?: {
+      read: () => Promise<PersonLinks | null>;
+      save: (links: PersonLinks | null) => Promise<void>;
+      secrets: () => Promise<string[]>;
+    };
+  };
+  /** The host's prospect lists, and sending them to an outreach campaign. */
+  prospects?: {
+    lists: () => Promise<ProspectList[] | null>;
+    people: (listId: string | null) => Promise<ListedProspect[]>;
+    send: (
+      campaignId: string,
+      pick: { list_id: string } | { prospect_ids: string[] },
+    ) => Promise<ProspectsSent>;
+  };
+  /** Mailboxes each person signed in to the host themselves (Gmail). */
+  teamMailboxes?: {
+    list: () => Promise<TeamMailbox[]>;
+    remove: (id: string) => Promise<void>;
+    setPrivate: (id: string, on: boolean) => Promise<void>;
+    setAgentUse: (id: string, on: boolean) => Promise<void>;
+  };
+}

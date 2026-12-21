@@ -3,7 +3,9 @@ their steps, and contacts added to a campaign as leads. Instantly sends every
 email; ShipVoice never sends a cold email itself.
 
 ShipVoice reaches Instantly through the capability on 'outreach' (Outreach);
-this package names no part of ShipVoice.
+this package names no part of ShipVoice. Its console page calls the routes in
+'routes', which need only the API key, so the page also runs without
+ShipVoice (shipvoice_sdk.integrations.serve).
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from collections.abc import Mapping
 import httpx
 from shipvoice_integrations.instantly.api import InstantlyApi
 from shipvoice_integrations.instantly.outreach import InstantlyOutreach
+from shipvoice_integrations.instantly.routes import ROUTES
 from shipvoice_integrations.instantly.version import __version__
 from shipvoice_sdk.integrations import (
     Field,
@@ -68,6 +71,7 @@ plugin = Integration(
     ),
     test=test,
     outreach=OUTREACH,
+    routes=ROUTES,
 )
 
 __all__ = ["OUTREACH", "InstantlyOutreach", "__version__", "plugin"]

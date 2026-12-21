@@ -33,6 +33,7 @@ export default defineIntegrationUI({ id: "example", Page });
   - `useProject()` is the open project.
   - `useHostApi()` calls your own integration's routes only. A path that would leave them is refused before a request is sent.
   - `useToast()` shows a message in the console.
+  - `useHostActions()` is what the host offers beyond your own routes: its team, contacts, email templates and the like. Every action may be missing, so check for one and leave out the part that needs it. A page never calls the host's own routes.
 - Secret values never reach the browser. A secret field reads as null when it is set.
 - `@shipvoice/sdk-ui/kit`: the console's own shadcn components (Button, Card, Badge, Table, Tabs, Dialog, Select, Field and more), so your page looks built in. Use them, not your own markup.
 - `@shipvoice/sdk-ui/testing`: `fakeHost()` and `WithHost` to test your page with canned answers. They record every call and toast your page makes.
@@ -48,6 +49,24 @@ render(
   </WithHost>,
 );
 ```
+
+## Run your page without ShipVoice
+
+Serve the Python package with `shipvoice_sdk.integrations.serve` (see the SDK's README), then draw its page in any React app:
+
+```tsx
+import { IntegrationHost, standaloneHost } from "@shipvoice/sdk-ui";
+import instantly from "@shipvoice/integration-instantly";
+
+const host = standaloneHost({ base: "/instantly", integration: "instantly" });
+const Tab = instantly.tabs![0]!.Panel;
+
+<IntegrationHost value={host}>
+  <Tab />
+</IntegrationHost>;
+```
+
+It has no ShipVoice records. Pass `actions` to offer your own app's team or contacts the same way ShipVoice Pro does.
 
 ## Versions
 
