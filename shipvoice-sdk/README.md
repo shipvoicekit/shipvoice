@@ -9,6 +9,15 @@ uv run shipvoice-sdk new provider acme     # a package that installs, loads and 
 uv run shipvoice-sdk check                 # every installed plugin, as ShipVoice will load it
 ```
 
+A community integration lives in a repository of its own and is added to ShipVoice Pro from its GitHub URL. It is installed beside Pro and held to the versions Pro runs, so check it fits first:
+
+```bash
+uv run shipvoice-sdk new integration acme              # a repository: package, test, MIT licence, CI
+uv run shipvoice-sdk check shipvoice-integration-acme --pro latest
+```
+
+'--pro' reads Pro's pinned versions from 'pro/<version>/constraints.txt' in this repository ('latest', a version such as 0.37.12, or a local file). It fails on a requirement no version Pro runs meets, and on an id one of Pro's own plugins uses. The CI that 'new integration' writes runs it on every push.
+
 In a plugin's tests:
 
 ```python

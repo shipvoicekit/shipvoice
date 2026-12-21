@@ -8,6 +8,7 @@ from pathlib import Path
 
 from shipvoice_sdk.check import check_package, plugin_packages
 from shipvoice_sdk.new import KINDS, NewError, new_package
+from shipvoice_sdk.pro import fit_problems, load
 from shipvoice_sdk.version import CONTRACT_VERSION, __version__
 
 
@@ -25,8 +26,14 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument(
         "packages", nargs="*", help="package names; every installed plugin when none"
     )
+    check.add_argument(
+        "--pro",
+        metavar="VERSION",
+        help="also check each package fits this ShipVoice Pro release's versions"
+        " ('latest', a version, or a constraints.txt file)",
+    )
     new = commands.add_parser("new", help="start a plugin package")
-    new.add_argument("slot", choices=sorted(KINDS))
+    new.add_argument("slot", choices=sorted([*KINDS, "integration"]))
     new.add_argument("id")
     new.add_argument(
         "--root",
@@ -48,9 +55,21 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     packages = args.packages or plugin_packages()
+    constraints = ""
+    if args.pro:
+        try:
+            constraints = load(args.pro)
+        except OSError as error:
+            print(
+                f"ShipVoice Pro {args.pro}'s versions could not be read: {error}",
+                file=sys.stderr,
+            )
+            return 1
     failed = 0
     for package in packages:
         problems = check_package(package)
+        if args.pro:
+            problems = [*problems, *fit_problems(package, constraints)]
         if problems:
             failed += 1
             for problem in problems:

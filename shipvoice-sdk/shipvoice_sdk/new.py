@@ -211,7 +211,20 @@ _WRITERS = {
 
 
 def new_package(slot: str, plugin_id: str, root: Path) -> Path:
-    """Write the package under root/plugins/<kind>/ and return its folder."""
+    """Write the package under root/plugins/<kind>/ and return its folder.
+    An integration is a repository of its own, under root/."""
+    if slot == "integration":
+        if not _ID.match(plugin_id):
+            raise NewError(
+                f"an id is lower case letters, digits and underscores, starting with a letter: {plugin_id!r}"
+            )
+        if (root / f"shipvoice-integration-{plugin_id.replace('_', '-')}").exists():
+            raise NewError(
+                f"shipvoice-integration-{plugin_id} already exists in {root}"
+            )
+        from shipvoice_sdk.new_integration import new_integration
+
+        return new_integration(plugin_id, root)
     if slot not in _WRITERS:
         raise NewError(f"'new' writes a {', '.join(_WRITERS)} plugin, not {slot!r}")
     if not _ID.match(plugin_id):
