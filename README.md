@@ -99,6 +99,7 @@ pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
 | [Photon](integrations/shipvoice-integration-photon/python) | Integration | Agents answer iMessage, SMS, WhatsApp, Telegram and email from the client's own Photon | `integration.photon` |
 | [Google Calendar](integrations/shipvoice-integration-google-calendar/python) | Integration | Each person's own calendar, and the calendar agents book callers in | `integration.google_calendar` |
 | [Setmore](integrations/shipvoice-integration-setmore/python) | Integration | Agents book the caller's appointment; each staff member's calendar shows on the team's | `integration.setmore` |
+| [Gmail](integrations/shipvoice-integration-gmail/python) | Integration | Each person's mailbox, read and filed on contacts, and mail sent from it | `integration.gmail` |
 | [Bigin](integrations/shipvoice-integration-bigin/python) | Integration | Bigin by Zoho, the CRM a client connects in the console | `integration.bigin` |
 
 Memory, knowledge and noise plugins are a package each, named `shipvoice-plugins-<id>` (an integration:

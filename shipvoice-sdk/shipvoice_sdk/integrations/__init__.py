@@ -94,6 +94,13 @@ from shipvoice_sdk.integrations.forms import (
     LeadForm,
     LeadForms,
 )
+from shipvoice_sdk.integrations.mail import (
+    Batch,
+    Mail,
+    MailProvider,
+    MailRefused,
+    Sent,
+)
 from shipvoice_sdk.integrations.market import (
     COMPANY,
     PEOPLE,
@@ -156,6 +163,7 @@ __all__ = [
     "X_PROFILE",
     "Attendance",
     "Attendee",
+    "Batch",
     "Booked",
     "Booking",
     "CalendarProvider",
@@ -206,6 +214,9 @@ __all__ = [
     "Lead",
     "LeadForm",
     "LeadForms",
+    "Mail",
+    "MailProvider",
+    "MailRefused",
     "Mailbox",
     "MailboxDay",
     "Market",
@@ -224,6 +235,7 @@ __all__ = [
     "Reach",
     "Route",
     "RouteRequest",
+    "Sent",
     "Session",
     "StaleWrite",
     "State",

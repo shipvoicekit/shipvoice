@@ -286,6 +286,8 @@ class IntegrationPlugin(Protocol):
     chats: Any
     # A factory for one person's calendar (team_calendars.Factory), or None.
     team_calendar: Any
+    # A factory for one mailbox (mail.MailFactory), or None.
+    mail: Any
     # The MCP server a person signs in to with its own OAuth, or ''.
     mcp_server: str
     state_version: int
@@ -331,6 +333,8 @@ class Integration:
     chats: Any = None
     # A factory for one team member's own calendar (team_calendars.Factory).
     team_calendar: Any = None
+    # A factory for one signed-in mailbox (mail.MailFactory).
+    mail: Any = None
     # The MCP server a person signs in to with its own OAuth; the host runs
     # the sign-in and passes the token as values['access_token'].
     mcp_server: str = ""
