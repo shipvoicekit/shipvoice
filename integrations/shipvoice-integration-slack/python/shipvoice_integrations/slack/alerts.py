@@ -51,6 +51,8 @@ class SlackAlerts:
         self._hook = hook
 
     def refuses(self, way: str, secret: str) -> str | None:
+        if way == BOT_TOKEN and not secret.strip().startswith("xoxb-"):
+            return "That is not a bot token. It starts with xoxb-."
         if way == WEBHOOK and not secret.strip().startswith(WEBHOOK_PREFIX):
             return f"A Slack webhook URL starts with {WEBHOOK_PREFIX}."
         if way not in self.ways:

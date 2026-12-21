@@ -149,11 +149,12 @@ def test_a_webhook_is_checked_without_posting(slack):
         )
 
 
-def test_a_webhook_url_of_another_host_is_refused_before_asking():
+def test_a_secret_of_the_wrong_shape_is_refused_before_asking():
     assert "hooks.slack.com" in (
         ALERTS.refuses("webhook", "https://example.com/x") or ""
     )
     assert ALERTS.refuses("webhook", SLACK_HOOK) is None
+    assert "xoxb-" in (ALERTS.refuses("bot_token", "xoxp-user") or "")
 
 
 def test_channels_list_private_ones_and_fall_back_to_public_without_the_scope(slack):
