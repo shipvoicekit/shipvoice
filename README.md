@@ -97,6 +97,8 @@ pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
 | [Notion](integrations/shipvoice-integration-notion/python) | Integration | The pages and databases a client picks, read and written through Notion's own MCP server | `integration.notion` |
 | [Cal.com](integrations/shipvoice-integration-calcom/python) | Integration | An agent offers open times and books, moves and cancels the caller's booking in the client's own Cal.com | `integration.calcom` |
 | [Photon](integrations/shipvoice-integration-photon/python) | Integration | Agents answer iMessage, SMS, WhatsApp, Telegram and email from the client's own Photon | `integration.photon` |
+| [Google Calendar](integrations/shipvoice-integration-google-calendar/python) | Integration | Each person's own calendar, and the calendar agents book callers in | `integration.google_calendar` |
+| [Setmore](integrations/shipvoice-integration-setmore/python) | Integration | Agents book the caller's appointment; each staff member's calendar shows on the team's | `integration.setmore` |
 | [Bigin](integrations/shipvoice-integration-bigin/python) | Integration | Bigin by Zoho, the CRM a client connects in the console | `integration.bigin` |
 
 Memory, knowledge and noise plugins are a package each, named `shipvoice-plugins-<id>` (an integration:

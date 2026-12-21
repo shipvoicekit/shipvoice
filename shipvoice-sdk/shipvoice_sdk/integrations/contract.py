@@ -284,6 +284,8 @@ class IntegrationPlugin(Protocol):
     booking: Any
     # The object behind Chats (chat channels), or None.
     chats: Any
+    # A factory for one person's calendar (team_calendars.Factory), or None.
+    team_calendar: Any
     # The MCP server a person signs in to with its own OAuth, or ''.
     mcp_server: str
     state_version: int
@@ -327,6 +329,8 @@ class Integration:
     booking: Any = None
     # Chat channels in one account (chats.Chats), or None.
     chats: Any = None
+    # A factory for one team member's own calendar (team_calendars.Factory).
+    team_calendar: Any = None
     # The MCP server a person signs in to with its own OAuth; the host runs
     # the sign-in and passes the token as values['access_token'].
     mcp_server: str = ""

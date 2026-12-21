@@ -15,10 +15,12 @@ members = [
     "shipvoice-integration-attio",
     "shipvoice-integration-bigin",
     "shipvoice-integration-calcom",
+    "shipvoice-integration-google-calendar",
     "shipvoice-integration-instantly",
     "shipvoice-integration-meta-leads",
     "shipvoice-integration-notion",
     "shipvoice-integration-photon",
+    "shipvoice-integration-setmore",
     "shipvoice-integration-treg",
     "shipvoice-plugins-graphiti",
     "shipvoice-plugins-mem0",
@@ -3738,6 +3740,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "shipvoice-integration-google-calendar"
+version = "0.1.0"
+source = { editable = "integrations/shipvoice-integration-google-calendar/python" }
+dependencies = [
+    { name = "httpx" },
+    { name = "shipvoice-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.28.1" },
+    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+]
+
+[[package]]
 name = "shipvoice-integration-instantly"
 version = "0.1.1"
 source = { editable = "integrations/shipvoice-integration-instantly/python" }
@@ -3798,6 +3815,21 @@ dependencies = [
 requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "photonhq-api", specifier = "==0.10.0" },
+    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+]
+
+[[package]]
+name = "shipvoice-integration-setmore"
+version = "0.1.0"
+source = { editable = "integrations/shipvoice-integration-setmore/python" }
+dependencies = [
+    { name = "httpx" },
+    { name = "shipvoice-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.28.1" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
 ]
 
