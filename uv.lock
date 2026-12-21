@@ -3782,18 +3782,25 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-integration-calcom"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "integrations/shipvoice-integration-calcom/python" }
 dependencies = [
     { name = "httpx" },
     { name = "shipvoice-sdk" },
 ]
 
+[package.optional-dependencies]
+livekit = [
+    { name = "shipvoice-sdk", extra = ["livekit"] },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
 ]
+provides-extras = ["livekit"]
 
 [[package]]
 name = "shipvoice-integration-discord"
@@ -4354,13 +4361,17 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-sdk"
-version = "0.1.13"
+version = "0.1.14"
 source = { editable = "shipvoice-sdk" }
 dependencies = [
     { name = "pydantic" },
 ]
 
 [package.optional-dependencies]
+livekit = [
+    { name = "httpx" },
+    { name = "livekit-agents" },
+]
 serve = [
     { name = "fastapi" },
     { name = "httpx" },
@@ -4369,10 +4380,12 @@ serve = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", marker = "extra == 'serve'", specifier = ">=0.135.0,<1" },
+    { name = "httpx", marker = "extra == 'livekit'", specifier = ">=0.28.1,<1" },
     { name = "httpx", marker = "extra == 'serve'", specifier = ">=0.28.1,<1" },
+    { name = "livekit-agents", marker = "extra == 'livekit'", specifier = ">=1.9.1,<2" },
     { name = "pydantic", specifier = ">=2.13.4,<3" },
 ]
-provides-extras = ["serve"]
+provides-extras = ["serve", "livekit"]
 
 [[package]]
 name = "six"

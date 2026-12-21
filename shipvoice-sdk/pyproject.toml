@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-sdk"
-version = "0.1.13"
+version = "0.1.14"
 description = "The contract a ShipVoice plugin fits, a fake host to test it on, and 'check' and 'new'"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -16,6 +16,12 @@ dependencies = [
 # FastAPI app (shipvoice_sdk.integrations.serve).
 serve = [
     "fastapi>=0.135.0,<1",
+    "httpx>=0.28.1,<1",
+]
+
+# An integration's tools as LiveKit Agents function tools (shipvoice_sdk.livekit).
+livekit = [
+    "livekit-agents>=1.9.1,<2",
     "httpx>=0.28.1,<1",
 ]
 

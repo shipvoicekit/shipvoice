@@ -1,14 +1,18 @@
 [project]
 name = "shipvoice-integration-calcom"
-version = "0.1.0"
+version = "0.2.0"
 description = "Cal.com for ShipVoice: an agent offers open times and books, moves and cancels the caller's booking in the client's own Cal.com"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.1.11,<0.2",
+    "shipvoice-sdk>=0.1.14,<0.2",
     "httpx==0.28.1",
 ]
+
+[project.optional-dependencies]
+# Its booking tools in a LiveKit Agents agent: shipvoice_sdk.livekit.tools(plugin).
+livekit = ["shipvoice-sdk[livekit]>=0.1.14,<0.2"]
 
 [project.entry-points."shipvoice.integrations"]
 "integration.calcom" = "shipvoice_integrations.calcom:plugin"
