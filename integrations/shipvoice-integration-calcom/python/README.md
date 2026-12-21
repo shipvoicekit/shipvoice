@@ -9,8 +9,8 @@ pip install "shipvoice-integration-calcom[livekit]"
 ```
 
 ```python
-from shipvoice_sdk.livekit import tools
-from shipvoice_integrations.calcom import plugin
+from shipvoice.sdk.livekit import tools
+from shipvoice.integrations.calcom import plugin
 
 agent = Agent(instructions="You book appointments.", tools=tools(plugin))
 ```
@@ -24,8 +24,8 @@ pip install "shipvoice-integration-calcom[pipecat]"
 ```
 
 ```python
-from shipvoice_sdk.pipecat import tools
-from shipvoice_integrations.calcom import plugin
+from shipvoice.sdk.pipecat import tools
+from shipvoice.integrations.calcom import plugin
 
 context = LLMContext(messages, tools=tools(plugin))
 ```

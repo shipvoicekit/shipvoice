@@ -10,8 +10,8 @@ tools=tools(plugin, ...).
 """
 
 from pipecat.processors.aggregators.llm_context import LLMContext
-from shipvoice_integrations.calcom import plugin
-from shipvoice_sdk.pipecat import tools
+from shipvoice.integrations.calcom import plugin
+from shipvoice.sdk.pipecat import tools
 
 messages = [
     {

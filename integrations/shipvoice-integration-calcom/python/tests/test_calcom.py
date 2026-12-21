@@ -10,10 +10,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
-from shipvoice_integrations.calcom import BOOKING, plugin
-from shipvoice_integrations.calcom import test as check_key
-from shipvoice_sdk.integrations import Booking, CalendarRefused
-from shipvoice_sdk.integrations.testing import load_integration
+from shipvoice.integrations.calcom import BOOKING, plugin
+from shipvoice.integrations.calcom import test as check_key
+from shipvoice.sdk.integrations import Booking, CalendarRefused
+from shipvoice.sdk.integrations.testing import load_integration
 
 # Built at run time so it never reads as a key in the source.
 KEY = "cal_live_" + "northbeam" + "0" * 16

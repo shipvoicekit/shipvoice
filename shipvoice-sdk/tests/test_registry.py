@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from shipvoice_sdk.registry import (
+from shipvoice.sdk.registry import (
     PluginRegistry,
     contract_problem,
     discover,
     listing_problems,
     sdk_requirement,
 )
-from shipvoice_sdk.testing import load
+from shipvoice.sdk.testing import load
 
 
 def test_a_host_refuses_a_plugin_built_on_another_contract_line():
@@ -26,7 +26,7 @@ def test_the_sdk_requirement_covers_this_contract_line_only():
 
 
 def test_two_packages_claiming_one_plugin_is_a_problem(make_package):
-    code = 'from shipvoice_sdk import Feature\nplugin = Feature(slot="memory", id="acme", factory=dict)\n'
+    code = 'from shipvoice.sdk import Feature\nplugin = Feature(slot="memory", id="acme", factory=dict)\n'
     make_package("acme-one", {"memory.acme": "plugin"}, code)
     make_package("acme-two", {"memory.acme": "plugin"}, code)
     found = [item for item in discover() if item.id == "acme"]
@@ -35,7 +35,7 @@ def test_two_packages_claiming_one_plugin_is_a_problem(make_package):
 
 
 def test_the_fake_host_loads_a_plugin_as_core_does(make_package):
-    code = 'from shipvoice_sdk import Feature\nplugin = Feature(slot="memory", id="acme3", factory=dict)\n'
+    code = 'from shipvoice.sdk import Feature\nplugin = Feature(slot="memory", id="acme3", factory=dict)\n'
     make_package("acme-three", {"memory.acme3": "plugin"}, code)
     plugin = load("memory", "acme3")
     assert plugin is PluginRegistry(discover()).load(("memory", "acme3"))

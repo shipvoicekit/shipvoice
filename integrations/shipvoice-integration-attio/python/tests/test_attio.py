@@ -15,9 +15,9 @@ from typing import Any
 
 import httpx
 import pytest
-from shipvoice_integrations.attio import crm
-from shipvoice_sdk.integrations import CallLog, CrmRefused, HookRequest, RouteRequest
-from shipvoice_sdk.integrations.testing import context, load_integration
+from shipvoice.integrations.attio import crm
+from shipvoice.sdk.integrations import CallLog, CrmRefused, HookRequest, RouteRequest
+from shipvoice.sdk.integrations.testing import context, load_integration
 
 TOKEN = {"token": "good"}
 LIST = "lst_1"

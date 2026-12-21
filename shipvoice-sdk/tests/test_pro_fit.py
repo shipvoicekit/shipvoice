@@ -4,8 +4,8 @@ fits the versions ShipVoice Pro runs and keeps clear of Pro's own ids."""
 from __future__ import annotations
 
 import pytest
-from shipvoice_sdk.cli import main
-from shipvoice_sdk.pro import fit_problems, pins, satisfied
+from shipvoice.sdk.cli import main
+from shipvoice.sdk.pro import fit_problems, pins, satisfied
 
 TEAMS = "shipvoice-integration-teams"
 
@@ -28,8 +28,8 @@ class _Teams:
 
 @pytest.fixture(autouse=True)
 def _installed(monkeypatch):
-    monkeypatch.setattr("shipvoice_sdk.pro.distribution", lambda _: _Teams())
-    monkeypatch.setattr("shipvoice_sdk.cli.check_package", lambda _: [])
+    monkeypatch.setattr("shipvoice.sdk.pro.distribution", lambda _: _Teams())
+    monkeypatch.setattr("shipvoice.sdk.cli.check_package", lambda _: [])
 
 
 def _constraints(tmp_path, *lines: str):
@@ -76,7 +76,7 @@ def test_an_id_one_of_pros_own_plugins_uses_is_refused(tmp_path, monkeypatch):
     class Dist:
         name, requires, entry_points = "acme-slack", [], [Point()]
 
-    monkeypatch.setattr("shipvoice_sdk.pro.distribution", lambda _: Dist())
+    monkeypatch.setattr("shipvoice.sdk.pro.distribution", lambda _: Dist())
     taken = _constraints(tmp_path, "shipvoice-integration-slack==0.1.0")
     (problem,) = fit_problems("acme-slack", taken.read_text())
     assert "'slack'" in problem.problem
@@ -86,6 +86,6 @@ def test_pro_versions_that_cannot_be_read_fail_the_check(tmp_path, capsys, monke
     def offline(*_args, **_kwargs):
         raise OSError("offline")
 
-    monkeypatch.setattr("shipvoice_sdk.pro.urllib.request.urlopen", offline)
+    monkeypatch.setattr("shipvoice.sdk.pro.urllib.request.urlopen", offline)
     assert main(["check", TEAMS, "--pro", "0.37.12"]) == 1
     assert "could not be read" in capsys.readouterr().err

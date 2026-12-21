@@ -1,0 +1,73 @@
+[project]
+name = "shipvoice"
+version = "0.1.0"
+description = "ShipVoice integrations and plugins for voice agents: pick them as extras"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["shipvoice-sdk>=0.2.0,<0.3"]
+
+# One extra per integration or plugin, and one per agent framework.
+[project.optional-dependencies]
+livekit = ["shipvoice-sdk[livekit]>=0.2.0,<0.3"]
+pipecat = ["shipvoice-sdk[pipecat]>=0.2.0,<0.3"]
+attio = ["shipvoice-integration-attio>=0.2.0,<0.3"]
+bigin = ["shipvoice-integration-bigin>=0.5.0,<0.6"]
+calcom = ["shipvoice-integration-calcom>=0.2.0,<0.3"]
+discord = ["shipvoice-integration-discord>=0.2.0,<0.3"]
+github = ["shipvoice-integration-github>=0.2.0,<0.3"]
+gmail = ["shipvoice-integration-gmail>=0.2.0,<0.3"]
+google-calendar = ["shipvoice-integration-google-calendar>=0.2.0,<0.3"]
+instantly = ["shipvoice-integration-instantly>=0.3.0,<0.4"]
+meta-leads = ["shipvoice-integration-meta-leads>=0.2.0,<0.3"]
+notion = ["shipvoice-integration-notion>=0.2.0,<0.3"]
+photon = ["shipvoice-integration-photon>=0.2.0,<0.3"]
+setmore = ["shipvoice-integration-setmore>=0.2.0,<0.3"]
+slack = ["shipvoice-integration-slack>=0.2.0,<0.3"]
+teams = ["shipvoice-integration-teams>=0.2.0,<0.3"]
+treg = ["shipvoice-integration-treg>=0.2.0,<0.3"]
+twilio = ["shipvoice-integration-twilio>=0.2.0,<0.3"]
+x = ["shipvoice-integration-x>=0.2.0,<0.3"]
+noise = ["shipvoice-plugins-noise>=0.2.0,<0.3"]
+pgvector = ["shipvoice-plugins-pgvector>=0.2.0,<0.3"]
+qdrant = ["shipvoice-plugins-qdrant>=0.2.0,<0.3"]
+graphiti = ["shipvoice-plugins-graphiti>=0.2.0,<0.3"]
+mem0 = ["shipvoice-plugins-mem0>=0.2.0,<0.3"]
+zep = ["shipvoice-plugins-zep>=0.2.0,<0.3"]
+providers = ["shipvoice-plugins-providers>=0.2.0,<0.3"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# No code of its own: 'shipvoice' is the namespace every package shares, and
+# this wheel only gathers them.
+[tool.hatch.build.targets.wheel]
+bypass-selection = true
+
+[tool.uv.sources]
+shipvoice-sdk = { workspace = true }
+shipvoice-integration-attio = { workspace = true }
+shipvoice-integration-bigin = { workspace = true }
+shipvoice-integration-calcom = { workspace = true }
+shipvoice-integration-discord = { workspace = true }
+shipvoice-integration-github = { workspace = true }
+shipvoice-integration-gmail = { workspace = true }
+shipvoice-integration-google-calendar = { workspace = true }
+shipvoice-integration-instantly = { workspace = true }
+shipvoice-integration-meta-leads = { workspace = true }
+shipvoice-integration-notion = { workspace = true }
+shipvoice-integration-photon = { workspace = true }
+shipvoice-integration-setmore = { workspace = true }
+shipvoice-integration-slack = { workspace = true }
+shipvoice-integration-teams = { workspace = true }
+shipvoice-integration-treg = { workspace = true }
+shipvoice-integration-twilio = { workspace = true }
+shipvoice-integration-x = { workspace = true }
+shipvoice-plugins-noise = { workspace = true }
+shipvoice-plugins-pgvector = { workspace = true }
+shipvoice-plugins-qdrant = { workspace = true }
+shipvoice-plugins-graphiti = { workspace = true }
+shipvoice-plugins-mem0 = { workspace = true }
+shipvoice-plugins-zep = { workspace = true }
+shipvoice-plugins-providers = { workspace = true }

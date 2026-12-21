@@ -11,10 +11,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
-from shipvoice_integrations.google_calendar import BOOKING, plugin, team_calendar
-from shipvoice_integrations.google_calendar import test as check_token
-from shipvoice_sdk.integrations import Booking, CalendarProvider, Draft
-from shipvoice_sdk.integrations.testing import load_integration
+from shipvoice.integrations.google_calendar import BOOKING, plugin, team_calendar
+from shipvoice.integrations.google_calendar import test as check_token
+from shipvoice.sdk.integrations import Booking, CalendarProvider, Draft
+from shipvoice.sdk.integrations.testing import load_integration
 
 ACCESS = "ya29.test"
 ZONE = ZoneInfo("America/Toronto")

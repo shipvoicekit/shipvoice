@@ -11,8 +11,8 @@ import pytest
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
 from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.services.llm_service import FunctionCallParams
-from shipvoice_integrations.calcom import plugin
-from shipvoice_sdk.pipecat import tools
+from shipvoice.integrations.calcom import plugin
+from shipvoice.sdk.pipecat import tools
 from tests.test_calcom import EVENT, KEY, CalCom
 
 

@@ -3,10 +3,10 @@ closest matches. asyncpg and the embedder are stubbed: no database, no network."
 
 import asyncio
 
-import shipvoice_plugins.knowledge.pgvector as ps
-from shipvoice_plugins.knowledge.pgvector import PgvectorStore
-from shipvoice_sdk.features.knowledge import Document
-from shipvoice_sdk.testing import settings
+import shipvoice.plugins.knowledge.pgvector as ps
+from shipvoice.plugins.knowledge.pgvector import PgvectorStore
+from shipvoice.sdk.features.knowledge import Document
+from shipvoice.sdk.testing import settings
 
 
 def Settings(**values):

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from shipvoice_sdk.check import check_package
-from shipvoice_sdk.cli import main
+from shipvoice.sdk.check import check_package
+from shipvoice.sdk.cli import main
 
 PROVIDER = """
-from shipvoice_sdk import DirectProvider
+from shipvoice.sdk import DirectProvider
 plugin = DirectProvider(id="acme", package="livekit-plugins-acme", module="acme",
                         stages=("tts",), credentials=("ACME_API_KEY",))
 """

@@ -9,12 +9,12 @@ from typing import Any
 
 import httpx
 import pytest
-from shipvoice_integrations.treg import MARKET, plugin
-from shipvoice_integrations.treg import test as check_token
-from shipvoice_integrations.treg.catalog import tool_of
-from shipvoice_integrations.treg.market import read
-from shipvoice_integrations.treg.relay import balance_of
-from shipvoice_sdk.integrations import (
+from shipvoice.integrations.treg import MARKET, plugin
+from shipvoice.integrations.treg import test as check_token
+from shipvoice.integrations.treg.catalog import tool_of
+from shipvoice.integrations.treg.market import read
+from shipvoice.integrations.treg.relay import balance_of
+from shipvoice.sdk.integrations import (
     COMPANY,
     PERSON,
     SIMILAR_COMPANIES,
@@ -23,10 +23,10 @@ from shipvoice_sdk.integrations import (
     CatalogUnreachable,
     Market,
 )
-from shipvoice_sdk.integrations import (
+from shipvoice.sdk.integrations import (
     PEOPLE as PEOPLE_USE,
 )
-from shipvoice_sdk.integrations.testing import load_integration
+from shipvoice.sdk.integrations.testing import load_integration
 
 TOKEN = "treg_team_test_token_9fK2"
 

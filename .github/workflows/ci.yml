@@ -142,8 +142,8 @@ jobs:
       - name: shipvoice-sdk check
         run: uv run --no-sync shipvoice-sdk check "${{ matrix.package }}"
       - name: Mypy
-        run: uv run --no-sync --with mypy==2.3.1 mypy --strict --namespace-packages --explicit-package-bases shipvoice_integrations
+        run: uv run --no-sync --with mypy==2.3.1 mypy --strict --namespace-packages --explicit-package-bases shipvoice
       - name: Pytest
         run: uv run --no-sync --with pytest==9.1.1 pytest -q tests
       - name: Nothing imports ShipVoice Pro
-        run: "! grep -rnE '^(from|import) (services|models|repository|api|wiring|core|plugins)[. ]' shipvoice_integrations tests"
+        run: "! grep -rnE '^(from|import) (services|models|repository|api|wiring|core|plugins)[. ]' shipvoice tests"

@@ -9,10 +9,10 @@ from typing import Any
 
 import httpx
 import pytest
-from shipvoice_integrations.teams import ALERTS, plugin
-from shipvoice_integrations.teams import test as check_values
-from shipvoice_sdk.integrations import Alerts, AlertsRefused
-from shipvoice_sdk.integrations.testing import load_integration
+from shipvoice.integrations.teams import ALERTS, plugin
+from shipvoice.integrations.teams import test as check_values
+from shipvoice.sdk.integrations import Alerts, AlertsRefused
+from shipvoice.sdk.integrations.testing import load_integration
 
 HOOK = "https://prod-12.westus.logic.azure.com/workflows/abc/triggers/manual/paths/invoke?sig=good"
 

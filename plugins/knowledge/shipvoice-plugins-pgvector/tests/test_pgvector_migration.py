@@ -3,8 +3,8 @@ can run more than once."""
 
 import asyncio
 
-import shipvoice_plugins.knowledge.pgvector.migration as mig
-from shipvoice_sdk.testing import settings
+import shipvoice.plugins.knowledge.pgvector.migration as mig
+from shipvoice.sdk.testing import settings
 
 
 def Settings(**values):

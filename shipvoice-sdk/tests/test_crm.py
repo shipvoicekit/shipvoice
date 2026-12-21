@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from shipvoice_sdk.integrations import ContactSync, Person
+from shipvoice.sdk.integrations import ContactSync, Person
 
 
 class _Reads:

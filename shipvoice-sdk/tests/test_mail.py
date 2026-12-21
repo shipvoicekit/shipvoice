@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from email.message import EmailMessage
 from typing import Any
 
-from shipvoice_sdk.integrations import (
+from shipvoice.sdk.integrations import (
     Batch,
     Integration,
     Mail,
@@ -17,7 +17,7 @@ from shipvoice_sdk.integrations import (
     Outcome,
     Sent,
 )
-from shipvoice_sdk.integrations.mail import (
+from shipvoice.sdk.integrations.mail import (
     MOST_BODY,
     addresses,
     bodies,

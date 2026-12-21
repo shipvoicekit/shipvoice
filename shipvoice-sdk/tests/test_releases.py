@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from shipvoice_sdk.integrations import Delivery, Integration, Outcome, Release, Releases
+from shipvoice.sdk.integrations import Delivery, Integration, Outcome, Release, Releases
 
 
 class Fake:

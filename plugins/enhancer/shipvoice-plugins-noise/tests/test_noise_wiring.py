@@ -1,8 +1,8 @@
 """The managed enhancer loads by its entry point and builds from the install's settings."""
 
-from shipvoice_plugins.enhancer.noise import ManagedEnhancer
-from shipvoice_sdk.features.enhancer import SpeechEnhancer
-from shipvoice_sdk.testing import load, settings
+from shipvoice.plugins.enhancer.noise import ManagedEnhancer
+from shipvoice.sdk.features.enhancer import SpeechEnhancer
+from shipvoice.sdk.testing import load, settings
 
 
 def test_managed_loads_and_builds_a_speech_enhancer():

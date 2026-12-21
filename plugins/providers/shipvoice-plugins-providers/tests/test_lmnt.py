@@ -2,8 +2,8 @@
 
 from importlib.metadata import version
 
-from shipvoice_sdk.contracts import PROTOCOLS
-from shipvoice_sdk.registry import PluginRegistry, discover
+from shipvoice.sdk.contracts import PROTOCOLS
+from shipvoice.sdk.registry import PluginRegistry, discover
 
 
 def test_it_registers_as_provider_lmnt():
