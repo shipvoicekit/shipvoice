@@ -45,6 +45,21 @@ The `Context` holds one connection's values, an HTTP client, that connection's o
 
 `shipvoice_sdk.integrations.testing` has `context()`, which builds a fake host and state for an integration's tests, and `load_integration()`.
 
+## Run an integration without ShipVoice
+
+Every integration also runs on its own, in any FastAPI app. Its console page's routes and its tools are served from the environment's keys:
+
+    pip install 'shipvoice-sdk[serve]' shipvoice-integration-instantly
+
+    from fastapi import FastAPI
+    from shipvoice_sdk.integrations.serve import router
+    from shipvoice_integrations.instantly import plugin
+
+    app = FastAPI()
+    app.include_router(router(plugin), prefix="/instantly")
+
+Set SHIPVOICE_INSTANTLY_API_KEY, one variable per field. 'GET /instantly/' lists its routes and tools; 'POST /instantly/tools/<id>' runs a tool; '/instantly/x/<path>' is what its React page calls. What needs ShipVoice itself (contacts, campaigns, the team) answers as an empty host would.
+
 ## The contract version
 
 `shipvoice_sdk.CONTRACT_VERSION` is `0.1`. A plugin requires this SDK on its contract line, for example shipvoice-sdk>=0.1.0,<0.2, so an SDK patch reaches every plugin without a new release of each; everything else a plugin needs stays pinned exactly. ShipVoice refuses, at boot, a plugin built on another contract line, and says which release it needs. Before 1.0 a line is the minor (0.1, 0.2); from 1.0 it is the major.
