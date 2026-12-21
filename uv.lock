@@ -4067,18 +4067,29 @@ provides-extras = ["livekit", "pipecat", "attio", "bigin", "calcom", "discord", 
 
 [[package]]
 name = "shipvoice-integration-attio"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "integrations/shipvoice-integration-attio/python" }
 dependencies = [
     { name = "httpx" },
     { name = "shipvoice-sdk" },
 ]
 
+[package.optional-dependencies]
+livekit = [
+    { name = "shipvoice-sdk", extra = ["livekit"] },
+]
+pipecat = [
+    { name = "shipvoice-sdk", extra = ["pipecat"] },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["pipecat"], marker = "extra == 'pipecat'", editable = "shipvoice-sdk" },
 ]
+provides-extras = ["livekit", "pipecat"]
 
 [[package]]
 name = "shipvoice-integration-bigin"
@@ -4134,18 +4145,29 @@ provides-extras = ["livekit", "pipecat"]
 
 [[package]]
 name = "shipvoice-integration-discord"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "integrations/shipvoice-integration-discord/python" }
 dependencies = [
     { name = "httpx" },
     { name = "shipvoice-sdk" },
 ]
 
+[package.optional-dependencies]
+livekit = [
+    { name = "shipvoice-sdk", extra = ["livekit"] },
+]
+pipecat = [
+    { name = "shipvoice-sdk", extra = ["pipecat"] },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["pipecat"], marker = "extra == 'pipecat'", editable = "shipvoice-sdk" },
 ]
+provides-extras = ["livekit", "pipecat"]
 
 [[package]]
 name = "shipvoice-integration-github"
@@ -4164,33 +4186,55 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-integration-gmail"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "integrations/shipvoice-integration-gmail/python" }
 dependencies = [
     { name = "httpx" },
     { name = "shipvoice-sdk" },
 ]
 
+[package.optional-dependencies]
+livekit = [
+    { name = "shipvoice-sdk", extra = ["livekit"] },
+]
+pipecat = [
+    { name = "shipvoice-sdk", extra = ["pipecat"] },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["pipecat"], marker = "extra == 'pipecat'", editable = "shipvoice-sdk" },
 ]
+provides-extras = ["livekit", "pipecat"]
 
 [[package]]
 name = "shipvoice-integration-google-calendar"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "integrations/shipvoice-integration-google-calendar/python" }
 dependencies = [
     { name = "httpx" },
     { name = "shipvoice-sdk" },
 ]
 
+[package.optional-dependencies]
+livekit = [
+    { name = "shipvoice-sdk", extra = ["livekit"] },
+]
+pipecat = [
+    { name = "shipvoice-sdk", extra = ["pipecat"] },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["pipecat"], marker = "extra == 'pipecat'", editable = "shipvoice-sdk" },
 ]
+provides-extras = ["livekit", "pipecat"]
 
 [[package]]
 name = "shipvoice-integration-instantly"
@@ -4269,22 +4313,33 @@ provides-extras = ["livekit", "pipecat"]
 
 [[package]]
 name = "shipvoice-integration-setmore"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "integrations/shipvoice-integration-setmore/python" }
 dependencies = [
     { name = "httpx" },
     { name = "shipvoice-sdk" },
 ]
 
+[package.optional-dependencies]
+livekit = [
+    { name = "shipvoice-sdk", extra = ["livekit"] },
+]
+pipecat = [
+    { name = "shipvoice-sdk", extra = ["pipecat"] },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["pipecat"], marker = "extra == 'pipecat'", editable = "shipvoice-sdk" },
 ]
+provides-extras = ["livekit", "pipecat"]
 
 [[package]]
 name = "shipvoice-integration-slack"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "integrations/shipvoice-integration-slack/python" }
 dependencies = [
     { name = "aiohttp" },
@@ -4293,28 +4348,50 @@ dependencies = [
     { name = "slack-sdk" },
 ]
 
+[package.optional-dependencies]
+livekit = [
+    { name = "shipvoice-sdk", extra = ["livekit"] },
+]
+pipecat = [
+    { name = "shipvoice-sdk", extra = ["pipecat"] },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = "==3.14.5" },
     { name = "httpx", specifier = "==0.28.1" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["pipecat"], marker = "extra == 'pipecat'", editable = "shipvoice-sdk" },
     { name = "slack-sdk", specifier = "==3.46.0" },
 ]
+provides-extras = ["livekit", "pipecat"]
 
 [[package]]
 name = "shipvoice-integration-teams"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "integrations/shipvoice-integration-teams/python" }
 dependencies = [
     { name = "httpx" },
     { name = "shipvoice-sdk" },
 ]
 
+[package.optional-dependencies]
+livekit = [
+    { name = "shipvoice-sdk", extra = ["livekit"] },
+]
+pipecat = [
+    { name = "shipvoice-sdk", extra = ["pipecat"] },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["pipecat"], marker = "extra == 'pipecat'", editable = "shipvoice-sdk" },
 ]
+provides-extras = ["livekit", "pipecat"]
 
 [[package]]
 name = "shipvoice-integration-treg"
@@ -4335,7 +4412,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-integration-twilio"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "integrations/shipvoice-integration-twilio/python" }
 dependencies = [
     { name = "httpx" },
@@ -4343,12 +4420,23 @@ dependencies = [
     { name = "shipvoice-sdk" },
 ]
 
+[package.optional-dependencies]
+livekit = [
+    { name = "shipvoice-sdk", extra = ["livekit"] },
+]
+pipecat = [
+    { name = "shipvoice-sdk", extra = ["pipecat"] },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "phonenumbers", specifier = "==9.0.42" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
+    { name = "shipvoice-sdk", extras = ["pipecat"], marker = "extra == 'pipecat'", editable = "shipvoice-sdk" },
 ]
+provides-extras = ["livekit", "pipecat"]
 
 [[package]]
 name = "shipvoice-integration-x"
@@ -4702,7 +4790,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-sdk"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "shipvoice-sdk" }
 dependencies = [
     { name = "pydantic" },

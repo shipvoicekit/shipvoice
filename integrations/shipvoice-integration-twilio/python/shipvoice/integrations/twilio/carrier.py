@@ -260,6 +260,27 @@ class Twilio:
             raise _refused(self.name, answer)
         return str(answer.json().get("sid") or "")
 
+    async def send_text(
+        self,
+        client: httpx.AsyncClient,
+        values: Mapping[str, str],
+        *,
+        sender: str,
+        to: str,
+        body: str,
+    ) -> str:
+        """Send one text from one of the account's numbers. Returns the
+        message SID."""
+        answer = await client.post(
+            f"{self._account(values)}/Messages.json",
+            data={"From": sender, "To": to, "Body": body},
+            auth=self._auth(values),
+            timeout=TIMEOUT_S,
+        )
+        if answer.status_code not in (200, 201):
+            raise _refused(self.name, answer)
+        return str(answer.json().get("sid") or "")
+
     async def message(
         self, client: httpx.AsyncClient, values: Mapping[str, str], sid: str
     ) -> dict[str, Any] | None:

@@ -52,7 +52,7 @@ class Meta:
         if path == "me/accounts":
             page = {
                 "id": PAGE,
-                "name": "Naz Law",
+                "name": "Acme Law",
                 "tasks": self.tasks,
                 "access_token": PAGE_TOKEN,
             }
@@ -116,7 +116,7 @@ def test_a_lead_after_the_cursor_comes_with_its_name_phone_and_email() -> None:
         return page, forms, await LEAD_FORMS.leads(client, s, forms[0], 999)
 
     page, forms, leads = _run(meta, body)
-    assert (page.id, page.name) == (PAGE, "Naz Law")
+    assert (page.id, page.name) == (PAGE, "Acme Law")
     assert [(f.id, f.name) for f in forms] == [(FORM, "Consult")]
     (lead,) = leads
     assert (lead.id, lead.created_at) == ("l1", 1_000)
@@ -144,7 +144,7 @@ def test_a_first_and_last_name_make_the_name_when_there_is_no_full_name() -> Non
 def test_a_page_named_by_the_client_narrows_the_pages() -> None:
     async def body(client: httpx.AsyncClient) -> Any:
         named = await LEAD_FORMS.open(
-            client, {"access_token": SYSTEM, "page": "naz law"}
+            client, {"access_token": SYSTEM, "page": "acme law"}
         )
         other = await LEAD_FORMS.open(client, {"access_token": SYSTEM, "page": "Other"})
         return await LEAD_FORMS.pages(client, named), await LEAD_FORMS.pages(
@@ -160,7 +160,7 @@ def test_the_token_test_names_the_pages_it_reads_leads_on() -> None:
     outcome = _run(Meta(), lambda c: check_token(c, {"access_token": SYSTEM}))
     assert (
         outcome.ok
-        and outcome.message == "Reads leads on Naz Law."
+        and outcome.message == "Reads leads on Acme Law."
         and outcome.detail == "1 Page"
     )
 
