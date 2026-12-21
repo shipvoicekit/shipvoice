@@ -33,3 +33,24 @@ def test_new_refuses_a_bad_id_and_an_existing_folder(tmp_path):
         new_package("provider", "Acme-Voice", tmp_path)
     new_package("provider", "acme", tmp_path)
     assert main(["new", "provider", "acme", "--root", str(tmp_path)]) == 1
+
+
+def test_new_integration_writes_a_repository_whose_ci_checks_it_fits_pro(tmp_path):
+    folder = new_package("integration", "acme", tmp_path)
+    assert folder == tmp_path / "shipvoice-integration-acme"
+    project = tomllib.loads((folder / "pyproject.toml").read_text())["project"]
+    assert project["license"] == "MIT"
+    assert project["entry-points"]["shipvoice.integrations"] == {
+        "integration.acme": "shipvoice_integrations.acme:plugin"
+    }
+    # Ranges, so it installs beside Pro's own pins.
+    assert not any("==" in d for d in project["dependencies"])
+    workflow = (folder / ".github/workflows/check.yml").read_text()
+    assert "shipvoice-sdk check shipvoice-integration-acme --pro latest" in workflow
+    assert "MIT License" in (folder / "LICENSE").read_text()
+    for path in (
+        folder / "shipvoice_integrations/acme/__init__.py",
+        folder / "tests/test_acme.py",
+    ):
+        compile(path.read_text(), str(path), "exec")
+    assert not (folder / "shipvoice_integrations/__init__.py").exists()
