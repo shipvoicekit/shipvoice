@@ -290,6 +290,8 @@ class IntegrationPlugin(Protocol):
     mail: Any
     # The object behind Alerts (where a team hears alerts), or None.
     alerts: Any
+    # The object behind Releases (releases posted by webhook), or None.
+    releases: Any
     # The MCP server a person signs in to with its own OAuth, or ''.
     mcp_server: str
     state_version: int
@@ -339,6 +341,8 @@ class Integration:
     mail: Any = None
     # Where a team hears its alerts (alerts.Alerts).
     alerts: Any = None
+    # Releases a client ships, posted by webhook (releases.Releases).
+    releases: Any = None
     # The MCP server a person signs in to with its own OAuth; the host runs
     # the sign-in and passes the token as values['access_token'].
     mcp_server: str = ""

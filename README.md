@@ -103,6 +103,7 @@ pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
 | [Slack](integrations/shipvoice-integration-slack/python) | Integration | A team hears its alerts in a Slack channel | `integration.slack` |
 | [Microsoft Teams](integrations/shipvoice-integration-teams/python) | Integration | A team hears its alerts in a Teams channel | `integration.teams` |
 | [Discord](integrations/shipvoice-integration-discord/python) | Integration | A team hears its alerts in a Discord channel | `integration.discord` |
+| [GitHub](integrations/shipvoice-integration-github/python) | Integration | A repository's published releases, posted by webhook | `integration.github` |
 | [Bigin](integrations/shipvoice-integration-bigin/python) | Integration | Bigin by Zoho, the CRM a client connects in the console | `integration.bigin` |
 
 Memory, knowledge and noise plugins are a package each, named `shipvoice-plugins-<id>` (an integration:

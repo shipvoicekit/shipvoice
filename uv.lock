@@ -16,6 +16,7 @@ members = [
     "shipvoice-integration-bigin",
     "shipvoice-integration-calcom",
     "shipvoice-integration-discord",
+    "shipvoice-integration-github",
     "shipvoice-integration-gmail",
     "shipvoice-integration-google-calendar",
     "shipvoice-integration-instantly",
@@ -3747,6 +3748,21 @@ requires-dist = [
 name = "shipvoice-integration-discord"
 version = "0.1.0"
 source = { editable = "integrations/shipvoice-integration-discord/python" }
+dependencies = [
+    { name = "httpx" },
+    { name = "shipvoice-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.28.1" },
+    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+]
+
+[[package]]
+name = "shipvoice-integration-github"
+version = "0.1.0"
+source = { editable = "integrations/shipvoice-integration-github/python" }
 dependencies = [
     { name = "httpx" },
     { name = "shipvoice-sdk" },

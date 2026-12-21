@@ -136,6 +136,7 @@ from shipvoice_sdk.integrations.outreach import (
     Variant,
     Window,
 )
+from shipvoice_sdk.integrations.releases import Delivery, Release, Releases
 from shipvoice_sdk.integrations.state import Entry, StaleWrite, State, update
 from shipvoice_sdk.integrations.team_calendars import (
     Attendee,
@@ -196,6 +197,7 @@ __all__ = [
     "CrmPipelines",
     "CrmRefused",
     "Deal",
+    "Delivery",
     "Destination",
     "DocFound",
     "DocPage",
@@ -243,6 +245,8 @@ __all__ = [
     "ProviderRefused",
     "Reach",
     "Reached",
+    "Release",
+    "Releases",
     "Route",
     "RouteRequest",
     "Sent",
