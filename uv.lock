@@ -14,6 +14,7 @@ resolution-markers = [
 members = [
     "shipvoice-integration-attio",
     "shipvoice-integration-bigin",
+    "shipvoice-integration-calcom",
     "shipvoice-integration-instantly",
     "shipvoice-integration-meta-leads",
     "shipvoice-integration-notion",
@@ -3638,6 +3639,21 @@ requires-dist = [
 name = "shipvoice-integration-bigin"
 version = "0.4.0"
 source = { editable = "integrations/shipvoice-integration-bigin/python" }
+dependencies = [
+    { name = "httpx" },
+    { name = "shipvoice-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.28.1" },
+    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+]
+
+[[package]]
+name = "shipvoice-integration-calcom"
+version = "0.1.0"
+source = { editable = "integrations/shipvoice-integration-calcom/python" }
 dependencies = [
     { name = "httpx" },
     { name = "shipvoice-sdk" },

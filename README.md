@@ -95,6 +95,7 @@ pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
 | [Treg](integrations/shipvoice-integration-treg/python) | Integration | Treg, the marketplace of paid data and tool APIs a client connects in the console | `integration.treg` |
 | [Meta Lead Ads](integrations/shipvoice-integration-meta-leads/python) | Integration | Each new lead from a client's Facebook and Instagram lead forms, read about once a minute | `integration.meta_leads` |
 | [Notion](integrations/shipvoice-integration-notion/python) | Integration | The pages and databases a client picks, read and written through Notion's own MCP server | `integration.notion` |
+| [Cal.com](integrations/shipvoice-integration-calcom/python) | Integration | An agent offers open times and books, moves and cancels the caller's booking in the client's own Cal.com | `integration.calcom` |
 | [Bigin](integrations/shipvoice-integration-bigin/python) | Integration | Bigin by Zoho, the CRM a client connects in the console | `integration.bigin` |
 
 Memory, knowledge and noise plugins are a package each, named `shipvoice-plugins-<id>` (an integration:

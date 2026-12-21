@@ -18,6 +18,14 @@ client, its own state store and the host actions it may take. Never the
 install's keys, another connection's values, or a database session.
 """
 
+from shipvoice_sdk.integrations.booking import (
+    CANCEL_FAILED,
+    MOVE_FAILED,
+    Attendance,
+    Booked,
+    Booking,
+    CalendarRefused,
+)
 from shipvoice_sdk.integrations.contract import (
     EVERY_CALL,
     GROUP,
@@ -112,12 +120,14 @@ from shipvoice_sdk.integrations.state import Entry, StaleWrite, State, update
 __all__ = [
     "CALL_ENDED",
     "CALL_NOTES",
+    "CANCEL_FAILED",
     "CARD_MOVED",
     "COMPANY",
     "CONTACT_CHANGED",
     "EVENTS",
     "EVERY_CALL",
     "GROUP",
+    "MOVE_FAILED",
     "PEOPLE",
     "PERSON",
     "PICKED",
@@ -126,6 +136,10 @@ __all__ = [
     "USES",
     "WORK_EMAIL",
     "X_PROFILE",
+    "Attendance",
+    "Booked",
+    "Booking",
+    "CalendarRefused",
     "CallEnded",
     "CallLog",
     "Campaign",

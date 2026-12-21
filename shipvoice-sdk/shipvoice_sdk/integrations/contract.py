@@ -280,6 +280,8 @@ class IntegrationPlugin(Protocol):
     lead_forms: Any
     # The object behind Docs (a workspace of pages), or None.
     docs: Any
+    # The object behind Booking (a calendar an agent books in), or None.
+    booking: Any
     # The MCP server a person signs in to with its own OAuth, or ''.
     mcp_server: str
     state_version: int
@@ -319,6 +321,8 @@ class Integration:
     lead_forms: Any = None
     # A workspace of pages (docs.Docs), or None.
     docs: Any = None
+    # A calendar an agent books a caller in (booking.Booking), or None.
+    booking: Any = None
     # The MCP server a person signs in to with its own OAuth; the host runs
     # the sign-in and passes the token as values['access_token'].
     mcp_server: str = ""
