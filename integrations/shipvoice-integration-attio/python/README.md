@@ -13,4 +13,31 @@ The client makes an access token in Attio, under Workspace settings, Developers,
 
 Changes made in Attio come back by webhook, which needs the install's public address.
 
+## In a LiveKit agent or a Pipecat bot
+
+```
+pip install "shipvoice-integration-attio[livekit]"   # or [pipecat]
+```
+
+```python
+from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
+from shipvoice.integrations.attio import plugin
+
+agent = Agent(instructions="...", tools=tools(plugin))
+```
+
+Set `SHIPVOICE_ATTIO_TOKEN`, and `SHIPVOICE_ATTIO_PIPELINE` to the id of a list on people with a status attribute: its entries are the deals.
+
+<details>
+<summary>The tools</summary>
+
+- `find_deal`: the caller's own entries, by the number they call from.
+- `create_deal`: a new entry at the list's first status.
+- `move_deal`: one of their entries to another status.
+- `update_contact`: the name and email they gave, on their person.
+
+On a LiveKit phone call the caller's number comes from the SIP participant. Elsewhere pass it: `tools(plugin, call=lambda ctx: Call(caller="+14165550142"))`.
+
+</details>
+
 MIT.

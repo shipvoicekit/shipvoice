@@ -21,7 +21,7 @@ ZONE = ZoneInfo("America/Toronto")
 REFRESH = "setmore-refresh"
 STAFF = "staff-1"
 FREE = "svc-free"
-PAID_PAGE = "https://nazlaw.setmore.com/paid"
+PAID_PAGE = "https://acme.setmore.com/paid"
 
 
 class Setmore:
@@ -59,7 +59,7 @@ class Setmore:
         if path == "/staff":
             return httpx.Response(
                 200,
-                json={"data": [{"id": STAFF, "first_name": "Naz", "last_name": "K"}]},
+                json={"data": [{"id": STAFF, "first_name": "Ada", "last_name": "K"}]},
             )
         if path == "/services" and method == "GET":
             return httpx.Response(
@@ -171,9 +171,9 @@ def test_the_plugin_loads_with_booking_and_team_calendar():
 
 def test_the_test_names_the_staff_and_services_when_a_key_is_missing():
     found = _run(Setmore(), lambda c: check_values(c, {"refresh_token": REFRESH}))
-    assert not found.ok and f"Naz K ({STAFF})" in found.message
+    assert not found.ok and f"Ada K ({STAFF})" in found.message
     named = _run(Setmore(), lambda c: check_values(c, VALUES))
-    assert named.ok and "Free consult" in named.message and "Naz K" in named.message
+    assert named.ok and "Free consult" in named.message and "Ada K" in named.message
 
 
 def test_a_wrong_refresh_token_is_refused_in_setmores_words():
@@ -259,4 +259,4 @@ def test_a_staff_members_bookings_show_on_their_team_calendar():
 
 def test_the_accounts_staff_are_listed_to_link_people_to():
     found = _run(Setmore(), lambda c: BOOKING.staff(c, REFRESH))
-    assert found == [{"id": STAFF, "name": "Naz K"}]
+    assert found == [{"id": STAFF, "name": "Ada K"}]
