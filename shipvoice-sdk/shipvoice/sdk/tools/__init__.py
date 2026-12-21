@@ -81,6 +81,7 @@ def agent_tools(
     client: httpx.AsyncClient | None = None,
 ) -> list[AgentTool]:
     """Every tool this integration gives an agent, by the roles it fills."""
+    from shipvoice.sdk.tools.alerts import alert_tools
     from shipvoice.sdk.tools.booking import booking_tools
     from shipvoice.sdk.tools.chats import chat_tools
     from shipvoice.sdk.tools.crm import crm_tools
@@ -94,6 +95,8 @@ def agent_tools(
         found.extend(crm_tools(plugin.crm, connection))
     if plugin.chats is not None:
         found.extend(chat_tools(plugin.chats, connection))
+    if plugin.alerts is not None:
+        found.extend(alert_tools(plugin.alerts, connection))
     return found
 
 

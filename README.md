@@ -20,6 +20,30 @@ knowledge store, a CRM, is a **plugin**: one Python package with one entry point
 a plugin by that entry point, `<slot>.<id>`, and never imports one an agent did not name. This
 repository holds every plugin ShipVoice ships, and the SDK to build your own.
 
+## In your own LiveKit agent or Pipecat bot
+
+An integration gives any agent its tools, with no ShipVoice: one line in the agent you already have.
+
+```sh
+pip install "shipvoice[calcom,livekit]"   # or [calcom,pipecat]
+```
+
+```python
+from shipvoice.integrations.calcom import plugin
+from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
+
+agent = Agent(instructions="...", tools=tools(plugin, zone="America/Toronto"))
+```
+
+The keys come from the environment, `SHIPVOICE_<ID>_<FIELD>`, or as a second argument. The tools say what they did in the words ShipVoice's own agents hear.
+
+| Integration | Tools |
+| --- | --- |
+| Cal.com, Setmore, Google Calendar | `list_people`, `find_free_slots`, `book_appointment`, `find_appointment`, `move_appointment`, `cancel_appointment` |
+| Bigin, Attio | `find_deal`, `create_deal`, `move_deal`, `update_contact`, and on Bigin `create_task` |
+| Photon | `send_message`, `get_recent_messages`, `check_message` |
+| Slack, Teams, Discord | `take_message` |
+
 ## What's inside
 
 | Folder | What it holds |
