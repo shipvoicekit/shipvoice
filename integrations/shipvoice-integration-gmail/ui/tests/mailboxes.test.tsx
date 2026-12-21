@@ -42,23 +42,23 @@ test("Gmail's page is one Mailboxes tab", () => {
   expect(gmail.tabs?.map((t) => t.label)).toEqual(["Mailboxes"]);
 });
 
-test("each person's mailboxes are listed from the project's own routes", async () => {
-  const host = shown({ "GET project:/gmail": [mine, theirs] });
+test("each person's mailboxes are listed from Pro's own routes", async () => {
+  const host = shown({ "GET console:/projects/proj_1/gmail": [mine, theirs] });
   expect(await screen.findByText("dana@agency.test")).toBeTruthy();
   expect(screen.getByText("You")).toBeTruthy();
   expect(screen.getByText("Private")).toBeTruthy();
   expect(screen.getByText(/Sam\. Not read yet/)).toBeTruthy();
   expect(host.calls[0]).toEqual({
     method: "GET",
-    path: "/gmail",
-    on: "project",
+    path: "/projects/proj_1/gmail",
+    on: "console",
   });
 });
 
 test("the owner keeps their mail private with one switch", async () => {
   const host = shown({
-    "GET project:/gmail": [mine],
-    "PUT project:/gmail/mb_1/private": null,
+    "GET console:/projects/proj_1/gmail": [mine],
+    "PUT console:/projects/proj_1/gmail/mb_1/private": null,
   });
   fireEvent.click(
     await screen.findByRole("switch", { name: "Keep my mail private" }),
@@ -66,9 +66,9 @@ test("the owner keeps their mail private with one switch", async () => {
   await waitFor(() =>
     expect(host.calls).toContainEqual({
       method: "PUT",
-      path: "/gmail/mb_1/private",
+      path: "/projects/proj_1/gmail/mb_1/private",
       body: { on: true },
-      on: "project",
+      on: "console",
     }),
   );
   expect(
@@ -79,7 +79,7 @@ test("the owner keeps their mail private with one switch", async () => {
 });
 
 test("no mailbox yet says how mail reaches contacts", async () => {
-  shown({ "GET project:/gmail": [] });
+  shown({ "GET console:/projects/proj_1/gmail": [] });
   expect(await screen.findByText("No mailbox is connected yet")).toBeTruthy();
 });
 
