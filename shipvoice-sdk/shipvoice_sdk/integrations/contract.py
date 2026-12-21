@@ -278,6 +278,10 @@ class IntegrationPlugin(Protocol):
     market: Any
     # The object behind LeadForms (pages, forms and their leads), or None.
     lead_forms: Any
+    # The object behind Docs (a workspace of pages), or None.
+    docs: Any
+    # The MCP server a person signs in to with its own OAuth, or ''.
+    mcp_server: str
     state_version: int
     upgrade: Upgrade | None
 
@@ -313,6 +317,11 @@ class Integration:
     market: Any = None
     # Lead forms in one account (forms.LeadForms), or None.
     lead_forms: Any = None
+    # A workspace of pages (docs.Docs), or None.
+    docs: Any = None
+    # The MCP server a person signs in to with its own OAuth; the host runs
+    # the sign-in and passes the token as values['access_token'].
+    mcp_server: str = ""
     state_version: int = 1
     upgrade: Upgrade | None = None
     slot: str = field(default=SLOT, init=False)

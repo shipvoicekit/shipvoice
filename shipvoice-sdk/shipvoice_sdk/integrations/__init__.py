@@ -54,6 +54,14 @@ from shipvoice_sdk.integrations.crm import (
     Session,
     Watch,
 )
+from shipvoice_sdk.integrations.docs import (
+    DocFound,
+    DocPage,
+    Docs,
+    DocsNoAccess,
+    DocsRefused,
+    DocsUnreachable,
+)
 from shipvoice_sdk.integrations.events import (
     CALL_ENDED,
     CARD_MOVED,
@@ -131,6 +139,12 @@ __all__ = [
     "CrmPipelines",
     "CrmRefused",
     "Deal",
+    "DocFound",
+    "DocPage",
+    "Docs",
+    "DocsNoAccess",
+    "DocsRefused",
+    "DocsUnreachable",
     "Email",
     "EmailLead",
     "EmailPage",

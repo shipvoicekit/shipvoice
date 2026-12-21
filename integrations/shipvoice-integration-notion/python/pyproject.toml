@@ -1,0 +1,26 @@
+[project]
+name = "shipvoice-integration-notion"
+version = "0.1.0"
+description = "Notion for ShipVoice: the pages and databases a client picks, read and written through Notion's own MCP server"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "shipvoice-sdk>=0.1.11,<0.2",
+    "httpx==0.28.1",
+    "mcp==1.30.0",
+]
+
+[project.entry-points."shipvoice.integrations"]
+"integration.notion" = "shipvoice_integrations.notion:plugin"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# No __init__.py in shipvoice_integrations/: every integration shares the one import path.
+packages = ["shipvoice_integrations"]
+
+[tool.uv.sources]
+shipvoice-sdk = { workspace = true }
