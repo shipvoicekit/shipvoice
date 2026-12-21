@@ -1,15 +1,21 @@
 [project]
 name = "shipvoice-integration-twilio"
-version = "0.2.0"
+version = "0.2.1"
 description = "Twilio for ShipVoice: a client's numbers, searched, bought and trusted on its own Twilio account"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.2.0,<0.3",
+    "shipvoice-sdk>=0.2.1,<0.3",
     "httpx==0.28.1",
     "phonenumbers==9.0.42",
 ]
+
+[project.optional-dependencies]
+# Its texting tools in a LiveKit Agents agent: shipvoice.sdk.livekit.tools(plugin).
+livekit = ["shipvoice-sdk[livekit]>=0.2.1,<0.3"]
+# Its texting tools in a Pipecat bot: shipvoice.sdk.pipecat.tools(plugin).
+pipecat = ["shipvoice-sdk[pipecat]>=0.2.1,<0.3"]
 
 [project.entry-points."shipvoice.integrations"]
 "integration.twilio" = "shipvoice.integrations.twilio:plugin"

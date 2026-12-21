@@ -85,6 +85,8 @@ def agent_tools(
     from shipvoice.sdk.tools.booking import booking_tools
     from shipvoice.sdk.tools.chats import chat_tools
     from shipvoice.sdk.tools.crm import crm_tools
+    from shipvoice.sdk.tools.mail import mail_tools
+    from shipvoice.sdk.tools.texts import text_tools
 
     connection = Connection(plugin, values, client)
     found: list[AgentTool] = []
@@ -97,6 +99,13 @@ def agent_tools(
         found.extend(chat_tools(plugin.chats, connection))
     if plugin.alerts is not None:
         found.extend(alert_tools(plugin.alerts, connection))
+    if plugin.mail is not None:
+        found.extend(mail_tools(plugin.mail, connection))
+    # A carrier that texts: its factory makes one for these tools.
+    if plugin.carrier is not None:
+        carrier = plugin.carrier()
+        if hasattr(carrier, "send_text") and hasattr(carrier, "message"):
+            found.extend(text_tools(carrier, connection))
     return found
 
 

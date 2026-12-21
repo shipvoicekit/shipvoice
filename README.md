@@ -43,6 +43,8 @@ The keys come from the environment, `SHIPVOICE_<ID>_<FIELD>`, or as a second arg
 | Bigin, Attio | `find_deal`, `create_deal`, `move_deal`, `update_contact`, and on Bigin `create_task` |
 | Photon | `send_message`, `get_recent_messages`, `check_message` |
 | Slack, Teams, Discord | `take_message` |
+| Twilio | `send_sms`, `get_message_status` |
+| Gmail | `send_email` |
 
 ## What's inside
 
