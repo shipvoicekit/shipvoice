@@ -9,7 +9,7 @@ it is the major. The SDK's own version is on the contract's line.
 
 __version__ = "0.2.0"
 
-CONTRACT_VERSION = "0.1"
+CONTRACT_VERSION = "0.2"
 
 
 def contract_line(version: str) -> str:

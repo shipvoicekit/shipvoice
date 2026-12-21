@@ -11,7 +11,7 @@
   <a href="https://pypi.org/project/shipvoice-sdk/"><img src="https://img.shields.io/pypi/v/shipvoice-sdk?style=flat-square&labelColor=0d1117&color=79c0ff&label=shipvoice-sdk" alt="shipvoice-sdk on PyPI"></a>
   <a href="https://www.npmjs.com/package/@shipvoice/sdk-ui"><img src="https://img.shields.io/npm/v/@shipvoice/sdk-ui?style=flat-square&labelColor=0d1117&color=d2a8ff&label=%40shipvoice%2Fsdk-ui" alt="@shipvoice/sdk-ui on npm"></a>
   <img src="https://img.shields.io/badge/python-3.11%2B-79c0ff?style=flat-square&labelColor=0d1117" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/contract-0.1-7ee787?style=flat-square&labelColor=0d1117" alt="Plugin contract 0.1">
+  <img src="https://img.shields.io/badge/contract-0.2-7ee787?style=flat-square&labelColor=0d1117" alt="Plugin contract 0.2">
   <img src="https://img.shields.io/badge/license-MIT-f2cc60?style=flat-square&labelColor=0d1117" alt="MIT license">
 </p>
 
@@ -146,7 +146,7 @@ Every plugin depends on `shipvoice-sdk` alone, on its contract line (for example
 
 ## The contract version
 
-The SDK carries `CONTRACT_VERSION`, now `0.1`. ShipVoice refuses at boot a plugin built on
+The SDK carries `CONTRACT_VERSION`, now `0.2`. ShipVoice refuses at boot a plugin built on
 another contract line, and says which release of the plugin it needs. See
 [shipvoice-sdk/README.md](shipvoice-sdk/README.md).
 
