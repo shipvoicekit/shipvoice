@@ -1,6 +1,6 @@
 {
   "name": "@shipvoice/sdk-ui",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Build a ShipVoice integration's console page: the contract, the host hooks and the console's own components.",
   "license": "MIT",
   "repository": {
