@@ -28,6 +28,7 @@ members = [
     "shipvoice-integration-teams",
     "shipvoice-integration-treg",
     "shipvoice-integration-twilio",
+    "shipvoice-integration-x",
     "shipvoice-plugins-graphiti",
     "shipvoice-plugins-mem0",
     "shipvoice-plugins-noise",
@@ -2573,6 +2574,15 @@ wheels = [
 ]
 
 [[package]]
+name = "oauthlib"
+version = "4.0.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/33/17/2bb072de0b990303c985f26869fd47bb179024a051f47e7f9d208eb92f8e/oauthlib-4.0.1.tar.gz", hash = "sha256:3d73febdb6faa00f277c81fb04be7b7586fb96fc3b7f0b9c772dada69a25ede7", size = 191219, upload-time = "2026-10-31T09:52:58.008Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/df/ef/3b8adde1b32a6f540758bff734d3442c621734c83708e5f02b0ba2f43b84/oauthlib-4.0.1-py3-none-any.whl", hash = "sha256:498a298876e996301950a5b053d12c31628bb7b895db03666430c69ce182eb61", size = 161934, upload-time = "2026-10-31T09:52:56.206Z" },
+]
+
+[[package]]
 name = "onnxruntime"
 version = "1.32.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3540,6 +3550,19 @@ wheels = [
 ]
 
 [[package]]
+name = "requests-oauthlib"
+version = "2.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "oauthlib" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/42/f2/05f29bc3913aea15eb670be136045bf5c5bbf4b99ecb839da9b422bb2c85/requests-oauthlib-2.0.0.tar.gz", hash = "sha256:b3dffaebd884d8cd778494369603a9e7b58d29111bf6b41bdc2dcd87203af4e9", size = 55650, upload-time = "2024-03-22T20:32:29.939Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3b/5d/63d4ae3b9daea098d5d6f5da83984853c1bbacd5dc826764b249fe119d24/requests_oauthlib-2.0.0-py2.py3-none-any.whl", hash = "sha256:7dd8a5c40426b779b0868c404bdef9768deccf22749cde15852df527e6269b36", size = 24179, upload-time = "2024-03-22T20:32:28.055Z" },
+]
+
+[[package]]
 name = "rich"
 version = "15.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3959,6 +3982,25 @@ requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "phonenumbers", specifier = "==9.0.42" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+]
+
+[[package]]
+name = "shipvoice-integration-x"
+version = "0.1.0"
+source = { editable = "integrations/shipvoice-integration-x/python" }
+dependencies = [
+    { name = "httpx" },
+    { name = "requests" },
+    { name = "shipvoice-sdk" },
+    { name = "xdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.28.1" },
+    { name = "requests", specifier = "==2.34.2" },
+    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
+    { name = "xdk", specifier = "==0.14.0" },
 ]
 
 [[package]]
@@ -4647,6 +4689,20 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/86/eb/20b6cdf273913d0ad05a6a14aed4b9a85591c18a987a3d47f20fa13dcc47/websockets-15.0.1-cp313-cp313-win32.whl", hash = "sha256:ba9e56e8ceeeedb2e080147ba85ffcd5cd0711b89576b83784d8605a7df455fa", size = 176393, upload-time = "2025-03-05T20:02:53.814Z" },
     { url = "https://files.pythonhosted.org/packages/1b/6c/c65773d6cab416a64d191d6ee8a8b1c68a09970ea6909d16965d26bfed1e/websockets-15.0.1-cp313-cp313-win_amd64.whl", hash = "sha256:e09473f095a819042ecb2ab9465aee615bd9c2028e4ef7d933600a8401c79561", size = 176837, upload-time = "2025-03-05T20:02:55.237Z" },
     { url = "https://files.pythonhosted.org/packages/fa/a8/5b41e0da817d64113292ab1f8247140aac61cbf6cfd085d6a0fa77f4984f/websockets-15.0.1-py3-none-any.whl", hash = "sha256:f7a866fbc1e97b5c617ee4116daaa09b722101d4a3c170c787450ba409f9736f", size = 169743, upload-time = "2025-03-05T20:03:39.41Z" },
+]
+
+[[package]]
+name = "xdk"
+version = "0.14.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "requests" },
+    { name = "requests-oauthlib" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7c/90/728458f99aa2bfb668c3f8d29ac05f984392798648957157e2b3072a9f4a/xdk-0.14.0.tar.gz", hash = "sha256:8f539e06602b2b30d8a1643421571c49314eaf239f1d69b4883b642376bb5dfc", size = 682254, upload-time = "2026-12-04T19:22:44.922Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c5/61/28ac059015fea10aa5b44c45f8967122e93faa9f104dea8e88e9ffe09bf9/xdk-0.14.0-py3-none-any.whl", hash = "sha256:2dc3042a4152e1d5599662a0d43bbb06d5a18b5ce0aaaf5061849276758e5458", size = 290955, upload-time = "2026-12-04T19:22:43.29Z" },
 ]
 
 [[package]]

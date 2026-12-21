@@ -67,5 +67,6 @@ def test_a_carrier_factory_and_more_than_one_account_ride_on_the_integration():
     assert owned[0].points == "sip"
 
 
-def test_an_integration_is_one_account_unless_it_says_more():
+def test_an_integration_is_one_account_unless_it_says_more_and_x_is_an_id():
     assert Integration(id="phones", name="Phones", test=_ok).multiple is False
+    assert Integration(id="x", name="X", test=_ok).id == "x"

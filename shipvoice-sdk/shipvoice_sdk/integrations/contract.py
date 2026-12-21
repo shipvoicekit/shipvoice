@@ -26,7 +26,7 @@ SLOT = "integration"
 # the integration is connected.
 PICKED, EVERY_CALL = "agent", "every_call"
 
-_ID = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
+_ID = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 
 
 @dataclass(frozen=True)
@@ -296,6 +296,8 @@ class IntegrationPlugin(Protocol):
     carrier: Any
     # Whether a client may connect more than one account of it.
     multiple: bool
+    # The object behind Social (an account on a social network), or None.
+    social: Any
     # The MCP server a person signs in to with its own OAuth, or ''.
     mcp_server: str
     state_version: int
@@ -351,6 +353,8 @@ class Integration:
     carrier: Any = None
     # A client may connect more than one account (two Twilio accounts).
     multiple: bool = False
+    # A client's account on a social network (social.Social), or None.
+    social: Any = None
     # The MCP server a person signs in to with its own OAuth; the host runs
     # the sign-in and passes the token as values['access_token'].
     mcp_server: str = ""
@@ -361,7 +365,7 @@ class Integration:
     def __post_init__(self) -> None:
         if not _ID.match(self.id):
             raise ValueError(
-                f"integration id {self.id!r} must be 2 to 40 lowercase letters,"
+                f"integration id {self.id!r} must be 1 to 40 lowercase letters,"
                 " digits or underscores, starting with a letter"
             )
         unknown = [e for e in self.events if e not in EVENTS]

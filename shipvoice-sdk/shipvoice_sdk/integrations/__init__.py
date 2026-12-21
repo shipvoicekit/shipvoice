@@ -148,6 +148,7 @@ from shipvoice_sdk.integrations.outreach import (
     Window,
 )
 from shipvoice_sdk.integrations.releases import Delivery, Release, Releases
+from shipvoice_sdk.integrations.social import Social, SocialAccount, SocialRefused
 from shipvoice_sdk.integrations.state import Entry, StaleWrite, State, update
 from shipvoice_sdk.integrations.team_calendars import (
     Attendee,
@@ -270,6 +271,9 @@ __all__ = [
     "Sent",
     "Session",
     "Signed",
+    "Social",
+    "SocialAccount",
+    "SocialRefused",
     "StaleWrite",
     "State",
     "Step",
