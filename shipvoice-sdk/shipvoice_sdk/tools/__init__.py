@@ -82,11 +82,15 @@ def agent_tools(
 ) -> list[AgentTool]:
     """Every tool this integration gives an agent, by the roles it fills."""
     from shipvoice_sdk.tools.booking import booking_tools
+    from shipvoice_sdk.tools.crm import crm_tools
 
     connection = Connection(plugin, values, client)
     found: list[AgentTool] = []
     if plugin.booking is not None:
         found.extend(booking_tools(plugin.booking, connection))
+    # Only a CRM whose deals sit in pipelines: the tools work on deals.
+    if plugin.crm is not None and hasattr(plugin.crm, "pipelines"):
+        found.extend(crm_tools(plugin.crm, connection))
     return found
 
 
