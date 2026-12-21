@@ -11,6 +11,14 @@ dependencies = [
     "pydantic>=2.13.4,<3",
 ]
 
+[project.optional-dependencies]
+# Ranges for the same reason: the standalone host mounts in the user's own
+# FastAPI app (shipvoice_sdk.integrations.serve).
+serve = [
+    "fastapi>=0.135.0,<1",
+    "httpx>=0.28.1,<1",
+]
+
 [project.scripts]
 shipvoice-sdk = "shipvoice_sdk.cli:main"
 
