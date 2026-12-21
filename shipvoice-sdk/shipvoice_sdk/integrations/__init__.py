@@ -26,6 +26,14 @@ from shipvoice_sdk.integrations.booking import (
     Booking,
     CalendarRefused,
 )
+from shipvoice_sdk.integrations.chats import (
+    ChatEvent,
+    ChatMessage,
+    Chats,
+    ChatsRefused,
+    ChatUser,
+    EventRefused,
+)
 from shipvoice_sdk.integrations.contract import (
     EVERY_CALL,
     GROUP,
@@ -145,6 +153,11 @@ __all__ = [
     "Campaign",
     "CardMoved",
     "CatalogUnreachable",
+    "ChatEvent",
+    "ChatMessage",
+    "ChatUser",
+    "Chats",
+    "ChatsRefused",
     "Click",
     "ContactChanged",
     "ContactSync",
@@ -163,6 +176,7 @@ __all__ = [
     "EmailLead",
     "EmailPage",
     "Entry",
+    "EventRefused",
     "Every",
     "Field",
     "FormLead",

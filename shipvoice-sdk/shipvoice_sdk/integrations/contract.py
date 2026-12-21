@@ -282,6 +282,8 @@ class IntegrationPlugin(Protocol):
     docs: Any
     # The object behind Booking (a calendar an agent books in), or None.
     booking: Any
+    # The object behind Chats (chat channels), or None.
+    chats: Any
     # The MCP server a person signs in to with its own OAuth, or ''.
     mcp_server: str
     state_version: int
@@ -323,6 +325,8 @@ class Integration:
     docs: Any = None
     # A calendar an agent books a caller in (booking.Booking), or None.
     booking: Any = None
+    # Chat channels in one account (chats.Chats), or None.
+    chats: Any = None
     # The MCP server a person signs in to with its own OAuth; the host runs
     # the sign-in and passes the token as values['access_token'].
     mcp_server: str = ""
