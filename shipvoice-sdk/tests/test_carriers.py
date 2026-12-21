@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import httpx
-from shipvoice_sdk.integrations import (
+from shipvoice.sdk.integrations import (
     Bought,
     Carrier,
     Integration,

@@ -1,25 +1,25 @@
 [project]
 name = "shipvoice-integration-instantly"
-version = "0.2.0"
+version = "0.3.0"
 description = "Instantly for ShipVoice: sending mailboxes, campaigns and their steps, and contacts added as leads"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.1.13,<0.2",
+    "shipvoice-sdk>=0.2.0,<0.3",
     "httpx==0.28.1",
 ]
 
 [project.entry-points."shipvoice.integrations"]
-"integration.instantly" = "shipvoice_integrations.instantly:plugin"
+"integration.instantly" = "shipvoice.integrations.instantly:plugin"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# No __init__.py in shipvoice_integrations/: every integration shares the one import path.
-packages = ["shipvoice_integrations"]
+# No __init__.py in shipvoice/ or shipvoice/integrations/: every ShipVoice package shares the one import path.
+packages = ["shipvoice"]
 
 [tool.uv.sources]
 shipvoice-sdk = { workspace = true }

@@ -10,15 +10,15 @@ from typing import Any
 
 import httpx
 import pytest
-from shipvoice_integrations.instantly import OUTREACH, plugin
-from shipvoice_integrations.instantly import test as check_key
-from shipvoice_integrations.instantly.outreach import (
+from shipvoice.integrations.instantly import OUTREACH, plugin
+from shipvoice.integrations.instantly import test as check_key
+from shipvoice.integrations.instantly.outreach import (
     campaign_of,
     mailbox_of,
     sequence_of,
     steps_of,
 )
-from shipvoice_sdk.integrations import (
+from shipvoice.sdk.integrations import (
     EmailLead,
     NewCampaign,
     Outreach,
@@ -29,8 +29,8 @@ from shipvoice_sdk.integrations import (
     Variant,
     Window,
 )
-from shipvoice_sdk.integrations.contract import RouteRequest
-from shipvoice_sdk.integrations.testing import context, load_integration
+from shipvoice.sdk.integrations.contract import RouteRequest
+from shipvoice.sdk.integrations.testing import context, load_integration
 
 KEY = {"api_key": "inst-" + "k" * 30}
 

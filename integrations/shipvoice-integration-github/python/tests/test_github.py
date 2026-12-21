@@ -7,9 +7,9 @@ import hashlib
 import hmac
 import json
 
-from shipvoice_integrations.github import RELEASES, plugin
-from shipvoice_sdk.integrations import Releases
-from shipvoice_sdk.integrations.testing import load_integration
+from shipvoice.integrations.github import RELEASES, plugin
+from shipvoice.sdk.integrations import Releases
+from shipvoice.sdk.integrations.testing import load_integration
 
 SECRET = "whsec-test"
 

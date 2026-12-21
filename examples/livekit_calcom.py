@@ -10,8 +10,8 @@ The only line that is not LiveKit's own is tools=tools(plugin, ...).
 """
 
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, inference
-from shipvoice_integrations.calcom import plugin
-from shipvoice_sdk.livekit import tools
+from shipvoice.integrations.calcom import plugin
+from shipvoice.sdk.livekit import tools
 
 server = AgentServer()
 

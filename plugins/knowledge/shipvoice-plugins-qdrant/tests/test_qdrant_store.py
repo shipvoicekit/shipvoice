@@ -5,10 +5,10 @@ stubbed."""
 import asyncio
 from typing import ClassVar
 
-import shipvoice_plugins.knowledge.qdrant as qs
-from shipvoice_plugins.knowledge.qdrant import QdrantStore
-from shipvoice_sdk.features.knowledge import Document
-from shipvoice_sdk.testing import settings
+import shipvoice.plugins.knowledge.qdrant as qs
+from shipvoice.plugins.knowledge.qdrant import QdrantStore
+from shipvoice.sdk.features.knowledge import Document
+from shipvoice.sdk.testing import settings
 
 
 def Settings(**values):

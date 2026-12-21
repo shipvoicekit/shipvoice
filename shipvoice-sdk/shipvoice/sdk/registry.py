@@ -1,0 +1,191 @@
+"""Find installed plugins through entry points, and load only the named ones.
+
+A plugin is one entry point in the 'shipvoice.plugins' group, named
+'<slot>.<id>'. Listing reads package metadata and imports nothing. ShipVoice
+Core finds plugins this way, and so do a plugin's own tests.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+from importlib.metadata import Distribution, EntryPoint, entry_points
+from typing import Any
+
+from shipvoice.sdk.contracts import SLOTS
+from shipvoice.sdk.version import CONTRACT_VERSION, __version__, contract_line
+
+GROUP = "shipvoice.plugins"
+SDK_PACKAGE = "shipvoice-sdk"
+
+Key = tuple[str, str]
+
+
+@dataclass(frozen=True)
+class Listing:
+    """One installed plugin, known from metadata alone."""
+
+    slot: str
+    id: str
+    target: str
+    package: str
+    version: str
+    entry_point: EntryPoint
+
+    @property
+    def key(self) -> Key:
+        return (self.slot, self.id)
+
+    @property
+    def name(self) -> str:
+        return f"{self.slot}.{self.id}"
+
+
+@dataclass(frozen=True)
+class Problem:
+    """One reason a plugin cannot run, in the shape every refusal uses."""
+
+    problem: str
+    cause: str
+    fix: str
+
+    def __str__(self) -> str:
+        return f"Problem: {self.problem}\n  Cause: {self.cause}\n  Fix: {self.fix}"
+
+
+def discover(eps: Iterable[EntryPoint] | None = None) -> list[Listing]:
+    """Every plugin installed in this environment. Imports nothing."""
+    found = entry_points(group=GROUP) if eps is None else eps
+    listings: list[Listing] = []
+    for ep in found:
+        slot, _, plugin_id = ep.name.partition(".")
+        dist = getattr(ep, "dist", None)
+        listings.append(
+            Listing(
+                slot=slot,
+                id=plugin_id,
+                target=ep.value,
+                package=dist.name if dist is not None else "unknown",
+                version=dist.version if dist is not None else "unknown",
+                entry_point=ep,
+            )
+        )
+    return sorted(listings, key=lambda item: (item.slot, item.id, item.package))
+
+
+def installed_ids(
+    slot: str, eps: Iterable[EntryPoint] | None = None
+) -> tuple[str, ...]:
+    """The ids of every installed plugin in one slot. Imports nothing."""
+    return tuple(item.id for item in discover(eps) if item.slot == slot)
+
+
+def listing_problems(listings: Iterable[Listing]) -> list[Problem]:
+    """A malformed name, or two packages claiming one key."""
+    problems: list[Problem] = []
+    owners: dict[Key, list[Listing]] = {}
+    for item in listings:
+        if item.slot not in SLOTS or not item.id:
+            problems.append(
+                Problem(
+                    problem=f"plugin {item.name!r} in {item.package} has no valid slot and id",
+                    cause=f"an entry point in {GROUP!r} is named '<slot>.<id>', with slot one of {', '.join(SLOTS)}",
+                    fix=f"rename the entry point in {item.package}'s pyproject.toml",
+                )
+            )
+            continue
+        owners.setdefault(item.key, []).append(item)
+    for key, items in owners.items():
+        if len(items) > 1:
+            packages = ", ".join(f"{i.package} ({i.target})" for i in items)
+            problems.append(
+                Problem(
+                    problem=f"two plugins claim {key[0]} {key[1]!r}",
+                    cause=f"installed by: {packages}",
+                    fix="uninstall one of them, or give one a different id",
+                )
+            )
+    return problems
+
+
+_REQUIREMENT = re.compile(r"^shipvoice-sdk\s*(?P<spec>[^;]*)(;.*)?$")
+_LOWER = re.compile(r"(?:==|>=)\s*([0-9][0-9A-Za-z.]*)")
+_UPPER = re.compile(r"<\s*[0-9]")
+
+
+def sdk_requirement(version: str = __version__) -> str:
+    """What a plugin built on SDK 'version' requires: that version up to the next contract line."""
+    line = contract_line(version)
+    if line.startswith("0."):
+        upper = f"0.{int(line.split('.')[1]) + 1}"
+    else:
+        upper = str(int(line) + 1)
+    return f"{SDK_PACKAGE}>={version},<{upper}"
+
+
+def _sdk_spec(dist: Distribution) -> str | None:
+    for requirement in dist.requires or []:
+        found = _REQUIREMENT.match(requirement.strip())
+        if found:
+            return found.group("spec").replace(" ", "")
+    return None
+
+
+def sdk_pin(dist: Distribution) -> str | None:
+    """The SDK version a plugin package was built on: the lowest it accepts, or None."""
+    spec = _sdk_spec(dist)
+    found = _LOWER.search(spec or "")
+    return found.group(1) if found else None
+
+
+def contract_problem(
+    package: str, pinned: str | None, host: str = CONTRACT_VERSION
+) -> Problem | None:
+    """Why a package built on 'pinned' cannot run on a host of contract 'host', or None."""
+    if pinned is None:
+        return Problem(
+            problem=f"{package} does not pin {SDK_PACKAGE}",
+            cause="a plugin names the contract it was built on with its SDK requirement",
+            fix=f"add '{sdk_requirement()}' to {package}'s dependencies",
+        )
+    if contract_line(pinned) != contract_line(host):
+        return Problem(
+            problem=f"{package} is built on contract {contract_line(pinned)}, this host runs contract {contract_line(host)}",
+            cause=f"{package} requires {SDK_PACKAGE} {pinned} or later",
+            fix=f"install a release of {package} built on {SDK_PACKAGE} {contract_line(host)}.x",
+        )
+    return None
+
+
+def bound_problem(package: str, dist: Distribution) -> Problem | None:
+    """Why a package's SDK requirement could take in another contract line, or None."""
+    spec = _sdk_spec(dist) or ""
+    if ">=" in spec and not _UPPER.search(spec):
+        return Problem(
+            problem=f"{package} requires {SDK_PACKAGE} with no upper bound",
+            cause="a later contract line could install beside it and break it",
+            fix=f"require '{sdk_requirement()}' instead",
+        )
+    return None
+
+
+class PluginRegistry:
+    """The installed plugins by (slot, id), and the loaded ones."""
+
+    def __init__(self, listings: Iterable[Listing]) -> None:
+        self.listings = list(listings)
+        self._by_key: dict[Key, Listing] = {}
+        for item in self.listings:
+            self._by_key.setdefault(item.key, item)
+        self.loaded: dict[Key, Any] = {}
+
+    def installed(self, key: Key) -> Listing | None:
+        return self._by_key.get(key)
+
+    def load(self, key: Key) -> Any:
+        """Import one plugin and return its object. Raises on a broken plugin."""
+        if key not in self.loaded:
+            listing = self._by_key[key]
+            self.loaded[key] = listing.entry_point.load()
+        return self.loaded[key]

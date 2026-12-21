@@ -2,7 +2,7 @@
 
 The contract a ShipVoice plugin fits, a fake host to test it on, and two commands. MIT.
 
-A plugin is one entry point in the `shipvoice.plugins` group, named `<slot>.<id>` (`provider.deepgram`, `memory.mem0`). It never inherits a class of ShipVoice's: it fits a Protocol in `shipvoice_sdk.contracts`, and a vendor behind a ShipVoice feature fits that feature's contract in `shipvoice_sdk.features`.
+A plugin is one entry point in the `shipvoice.plugins` group, named `<slot>.<id>` (`provider.deepgram`, `memory.mem0`). It never inherits a class of ShipVoice's: it fits a Protocol in `shipvoice.sdk.contracts`, and a vendor behind a ShipVoice feature fits that feature's contract in `shipvoice.sdk.features`.
 
 ```bash
 uv run shipvoice-sdk new provider acme     # a package that installs, loads and passes its test
@@ -21,7 +21,7 @@ uv run shipvoice-sdk check shipvoice-integration-acme --pro latest
 In a plugin's tests:
 
 ```python
-from shipvoice_sdk.testing import load, settings
+from shipvoice.sdk.testing import load, settings
 
 
 def test_it_builds():
@@ -30,7 +30,7 @@ def test_it_builds():
 
 ## Integrations
 
-An integration is a vendor a client connects in the console: a CRM, a calendar, a lead source. It runs in the Control Plane, never in a call, and is one entry point in the `shipvoice.integrations` group, named `integration.<id>`. Build it with `Integration(...)` from `shipvoice_sdk.integrations`:
+An integration is a vendor a client connects in the console: a CRM, a calendar, a lead source. It runs in the Control Plane, never in a call, and is one entry point in the `shipvoice.integrations` group, named `integration.<id>`. Build it with `Integration(...)` from `shipvoice.sdk.integrations`:
 
 - `fields` and `ways` are what the connect form asks for. `test(http, values)` returns an `Outcome`.
 - `events` lists what it wants to hear (`call.ended`, `contact.changed`, `card.moved`), and `on(event, payload, ctx)` handles each one.
@@ -43,7 +43,7 @@ An integration is a vendor a client connects in the console: a CRM, a calendar, 
 
 The `Context` holds one connection's values, an HTTP client, that connection's own `state`, and `host` actions such as adding leads to a campaign. It never holds the install's keys, another connection's values, or a database session. State is JSON per key with revisions. A plugin never ships a migration; it declares `state_version` and an `upgrade` instead.
 
-`shipvoice_sdk.integrations.testing` has `context()`, which builds a fake host and state for an integration's tests, and `load_integration()`.
+`shipvoice.sdk.integrations.testing` has `context()`, which builds a fake host and state for an integration's tests, and `load_integration()`.
 
 ## Run an integration without ShipVoice
 
@@ -52,8 +52,8 @@ Every integration also runs on its own, in any FastAPI app. Its console page's r
     pip install 'shipvoice-sdk[serve]' shipvoice-integration-instantly
 
     from fastapi import FastAPI
-    from shipvoice_sdk.integrations.serve import router
-    from shipvoice_integrations.instantly import plugin
+    from shipvoice.sdk.integrations.serve import router
+    from shipvoice.integrations.instantly import plugin
 
     app = FastAPI()
     app.include_router(router(plugin), prefix="/instantly")
@@ -62,4 +62,4 @@ Set SHIPVOICE_INSTANTLY_API_KEY, one variable per field. 'GET /instantly/' lists
 
 ## The contract version
 
-`shipvoice_sdk.CONTRACT_VERSION` is `0.1`. A plugin requires this SDK on its contract line, for example shipvoice-sdk>=0.1.0,<0.2, so an SDK patch reaches every plugin without a new release of each; everything else a plugin needs stays pinned exactly. ShipVoice refuses, at boot, a plugin built on another contract line, and says which release it needs. Before 1.0 a line is the minor (0.1, 0.2); from 1.0 it is the major.
+`shipvoice.sdk.CONTRACT_VERSION` is `0.1`. A plugin requires this SDK on its contract line, for example shipvoice-sdk>=0.1.0,<0.2, so an SDK patch reaches every plugin without a new release of each; everything else a plugin needs stays pinned exactly. ShipVoice refuses, at boot, a plugin built on another contract line, and says which release it needs. Before 1.0 a line is the minor (0.1, 0.2); from 1.0 it is the major.

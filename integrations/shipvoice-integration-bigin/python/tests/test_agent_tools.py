@@ -11,9 +11,9 @@ import httpx
 import pytest
 from livekit.agents.llm import RawFunctionTool
 from livekit.agents.llm.utils import prepare_function_arguments
-from shipvoice_integrations.bigin import crm, plugin
-from shipvoice_sdk.livekit import tools
-from shipvoice_sdk.tools import Call
+from shipvoice.integrations.bigin import crm, plugin
+from shipvoice.sdk.livekit import tools
+from shipvoice.sdk.tools import Call
 from tests.test_bigin import CALLER, GOOD, Bigin
 
 

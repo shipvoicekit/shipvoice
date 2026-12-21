@@ -112,8 +112,8 @@ Memory, knowledge and noise plugins are a package each, named `shipvoice-plugins
 `shipvoice-integration-<id>`). Every import reads the same as its folder:
 
 ```python
-from shipvoice_plugins.memory import mem0
-from shipvoice_plugins.providers import deepgram
+from shipvoice.plugins.memory import mem0
+from shipvoice.plugins.providers import deepgram
 ```
 
 ## Use a plugin

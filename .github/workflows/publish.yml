@@ -67,6 +67,7 @@ jobs:
           name="${TAG%-v*}"
           want="${TAG##*-v}"
           if [ "$name" = "shipvoice-sdk" ]; then dir="shipvoice-sdk"
+          elif [ "$name" = "shipvoice" ]; then dir="shipvoice"
           elif [ -d "integrations/$name/python" ]; then dir="integrations/$name/python"
           else dir="$(ls -d plugins/*/"$name")"; fi
           have="$(grep -m1 '^version = ' "$dir/pyproject.toml" | cut -d'"' -f2)"

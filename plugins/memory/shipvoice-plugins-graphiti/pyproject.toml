@@ -1,24 +1,24 @@
 [project]
 name = "shipvoice-plugins-graphiti"
-version = "0.1.1"
+version = "0.2.0"
 description = "Long-term caller memory in a Graphiti graph, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.1.0,<0.2",
+    "shipvoice-sdk>=0.2.0,<0.3",
     "graphiti-core==0.29.3",
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"memory.graphiti" = "shipvoice_plugins.memory.graphiti:plugin"
+"memory.graphiti" = "shipvoice.plugins.memory.graphiti:plugin"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# No __init__.py in shipvoice_plugins/: every package shares the one import path.
-packages = ["shipvoice_plugins"]
+# No __init__.py in shipvoice/ or shipvoice/plugins/: every ShipVoice package shares the one import path.
+packages = ["shipvoice"]
 
 [tool.uv.sources]
 shipvoice-sdk = { workspace = true }

@@ -24,8 +24,8 @@ pip install "shipvoice-integration-bigin[livekit]"   # or [pipecat]
 ```
 
 ```python
-from shipvoice_sdk.livekit import tools  # or shipvoice_sdk.pipecat
-from shipvoice_integrations.bigin import plugin
+from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
+from shipvoice.integrations.bigin import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

@@ -8,7 +8,7 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from shipvoice_sdk.integrations import (
+from shipvoice.sdk.integrations import (
     Attendance,
     Booked,
     Booking,

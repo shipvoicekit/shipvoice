@@ -6,8 +6,8 @@ import types
 from types import SimpleNamespace
 
 import pytest
-from shipvoice_plugins.enhancer.noise import ManagedEnhancer
-from shipvoice_sdk.testing import settings
+from shipvoice.plugins.enhancer.noise import ManagedEnhancer
+from shipvoice.sdk.testing import settings
 
 
 def Settings(**values):

@@ -1,25 +1,25 @@
 [project]
 name = "shipvoice-integration-setmore"
-version = "0.1.0"
+version = "0.2.0"
 description = "Setmore for ShipVoice: agents book, move and cancel the caller's appointment, and each staff member's calendar shows on the team's"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.1.11,<0.2",
+    "shipvoice-sdk>=0.2.0,<0.3",
     "httpx==0.28.1",
 ]
 
 [project.entry-points."shipvoice.integrations"]
-"integration.setmore" = "shipvoice_integrations.setmore:plugin"
+"integration.setmore" = "shipvoice.integrations.setmore:plugin"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# No __init__.py in shipvoice_integrations/: every integration shares the one import path.
-packages = ["shipvoice_integrations"]
+# No __init__.py in shipvoice/ or shipvoice/integrations/: every ShipVoice package shares the one import path.
+packages = ["shipvoice"]
 
 [tool.uv.sources]
 shipvoice-sdk = { workspace = true }

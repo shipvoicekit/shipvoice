@@ -11,10 +11,10 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
-from shipvoice_integrations.setmore import BOOKING, plugin, team_calendar
-from shipvoice_integrations.setmore import test as check_values
-from shipvoice_sdk.integrations import Booking, CalendarProvider
-from shipvoice_sdk.integrations.testing import load_integration
+from shipvoice.integrations.setmore import BOOKING, plugin, team_calendar
+from shipvoice.integrations.setmore import test as check_values
+from shipvoice.sdk.integrations import Booking, CalendarProvider
+from shipvoice.sdk.integrations.testing import load_integration
 
 ZONE = ZoneInfo("America/Toronto")
 
