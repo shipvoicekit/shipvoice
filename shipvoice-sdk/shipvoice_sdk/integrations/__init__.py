@@ -18,6 +18,12 @@ client, its own state store and the host actions it may take. Never the
 install's keys, another connection's values, or a database session.
 """
 
+from shipvoice_sdk.integrations.alerts import (
+    Alerts,
+    AlertsRefused,
+    Destination,
+    Reached,
+)
 from shipvoice_sdk.integrations.booking import (
     CANCEL_FAILED,
     MOVE_FAILED,
@@ -161,6 +167,8 @@ __all__ = [
     "USES",
     "WORK_EMAIL",
     "X_PROFILE",
+    "Alerts",
+    "AlertsRefused",
     "Attendance",
     "Attendee",
     "Batch",
@@ -188,6 +196,7 @@ __all__ = [
     "CrmPipelines",
     "CrmRefused",
     "Deal",
+    "Destination",
     "DocFound",
     "DocPage",
     "Docs",
@@ -233,6 +242,7 @@ __all__ = [
     "ProviderEvent",
     "ProviderRefused",
     "Reach",
+    "Reached",
     "Route",
     "RouteRequest",
     "Sent",

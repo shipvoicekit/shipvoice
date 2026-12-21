@@ -1,0 +1,28 @@
+[project]
+name = "shipvoice-integration-slack"
+version = "0.1.0"
+description = "Slack for ShipVoice: a team hears its alerts in a Slack channel, by bot token or incoming webhook"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "shipvoice-sdk>=0.1.11,<0.2",
+    "httpx==0.28.1",
+    "slack-sdk==3.46.0",
+    # slack_sdk's async clients run on aiohttp.
+    "aiohttp==3.14.5",
+]
+
+[project.entry-points."shipvoice.integrations"]
+"integration.slack" = "shipvoice_integrations.slack:plugin"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# No __init__.py in shipvoice_integrations/: every integration shares the one import path.
+packages = ["shipvoice_integrations"]
+
+[tool.uv.sources]
+shipvoice-sdk = { workspace = true }
