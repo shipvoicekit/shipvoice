@@ -21,6 +21,7 @@ export interface HostApi {
   get<T>(path: string): Promise<T>;
   post<T>(path: string, body?: unknown): Promise<T>;
   patch<T>(path: string, body?: unknown): Promise<T>;
+  put<T>(path: string, body?: unknown): Promise<T>;
   delete<T>(path: string): Promise<T>;
 }
 
@@ -35,6 +36,12 @@ export interface Host {
   connection: Connection | null;
   connections: readonly Connection[];
   api: HostApi;
+  /**
+   * The project's own routes on ShipVoice Pro, under '/api/v1/projects/<project>':
+   * for a page that shows what Pro keeps for the integration, such as Gmail's
+   * mailboxes. Absent on a console from before 0.1.2.
+   */
+  projectApi?: HostApi;
   toast: Toast;
 }
 
@@ -66,6 +73,15 @@ export function useConnections(): readonly Connection[] {
 /** Calls to this integration's own routes on the Control Plane. */
 export function useHostApi(): HostApi {
   return useHost("useHostApi").api;
+}
+
+/** The project's own routes on ShipVoice Pro; see Host.projectApi. */
+export function useProjectApi(): HostApi {
+  const api = useHost("useProjectApi").projectApi;
+  if (api === undefined) {
+    throw new Error("This console does not give pages its project's routes. Update ShipVoice Pro.");
+  }
+  return api;
 }
 
 export function useProject(): Project {
