@@ -13,6 +13,7 @@ variable names; and the package pins this SDK's contract.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from importlib.metadata import (
     EntryPoint,
     PackageNotFoundError,
@@ -50,7 +51,10 @@ def check_package(package: str) -> list[Problem]:
     declared = [ep for ep in dist.entry_points if ep.group == GROUP]
     integrations = [ep for ep in declared if _is_integration(ep)]
     eps = [ep for ep in declared if not _is_integration(ep)]
+    renamed = _renamed_group_problem(package, dist.entry_points)
     if not declared:
+        if renamed is not None:
+            return [renamed]
         return [
             Problem(
                 problem=f"{package} declares no plugin",
@@ -58,7 +62,8 @@ def check_package(package: str) -> list[Problem]:
                 fix=f'add [project.entry-points."{GROUP}"] to its pyproject.toml',
             )
         ]
-    problems = listing_problems(discover(eps))
+    problems = [] if renamed is None else [renamed]
+    problems.extend(listing_problems(discover(eps)))
     for ep in integrations:
         problems.extend(_integration_problems(dist.name, ep))
     pin = contract_problem(dist.name, sdk_pin(dist))
@@ -121,6 +126,29 @@ def _object_problems(
                 )
             )
     return problems
+
+
+# The group integrations used before SDK 0.3. Only named here to say it moved.
+_OLD_GROUP = "shipvoice.integrations"
+
+
+def _renamed_group_problem(package: str, eps: Iterable[EntryPoint]) -> Problem | None:
+    """A package still declaring the old integrations group, or None."""
+    old = sorted(ep.name for ep in eps if ep.group == _OLD_GROUP)
+    if not old:
+        return None
+    return Problem(
+        problem=f"{package} declares {', '.join(old)} in {_OLD_GROUP!r}, which ShipVoice no longer reads",
+        cause=(
+            f"SDK 0.3 renamed the group to {GROUP!r}; imports moved from"
+            " shipvoice.sdk.integrations to shipvoice.sdk.plugins and from"
+            " shipvoice.integrations.<id> to shipvoice.plugins.<id>"
+        ),
+        fix=(
+            f'rename [project.entry-points."{_OLD_GROUP}"] to'
+            f' [project.entry-points."{GROUP}"], keep the names, and update the imports'
+        ),
+    )
 
 
 def _is_integration(ep: EntryPoint) -> bool:
