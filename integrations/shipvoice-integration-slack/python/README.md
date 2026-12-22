@@ -4,15 +4,15 @@ Slack for ShipVoice Pro. A team hears its alerts in a Slack channel: the agency 
 
 The package uses Slack's own SDK (slack_sdk, MIT): auth.test checks a token, conversations.list lists its channels, chat.postMessage posts, and a webhook is checked without posting. ShipVoice keeps the connection sealed and decides what is posted and when.
 
-## In a LiveKit agent or a Pipecat bot
+## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-slack[livekit]"   # or [pipecat]
+pip install "shipvoice-integration-slack[livekit]"
 ```
 
 ```python
-from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
-from shipvoice.integrations.slack import plugin
+from shipvoice.sdk.livekit import tools
+from shipvoice.plugins.slack import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

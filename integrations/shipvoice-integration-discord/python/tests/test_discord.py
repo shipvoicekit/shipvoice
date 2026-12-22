@@ -9,10 +9,10 @@ from typing import Any
 
 import httpx
 import pytest
-from shipvoice.integrations.discord import ALERTS, plugin
-from shipvoice.integrations.discord import test as check_values
-from shipvoice.sdk.integrations import Alerts, AlertsRefused
-from shipvoice.sdk.integrations.testing import load_integration
+from shipvoice.plugins.discord import ALERTS, plugin
+from shipvoice.plugins.discord import test as check_values
+from shipvoice.sdk.plugins import Alerts, AlertsRefused
+from shipvoice.sdk.plugins.testing import load_integration
 
 HOOK = "https://discord.com/api/webhooks/1234567890/good-token-abcd"
 

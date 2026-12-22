@@ -14,9 +14,9 @@ from typing import Any
 
 import httpx
 import pytest
-from shipvoice.integrations.bigin import alerts, crm
-from shipvoice.sdk.integrations import CallLog, CrmRefused, HookRequest, RouteRequest
-from shipvoice.sdk.integrations.testing import context, load_integration
+from shipvoice.plugins.bigin import alerts, crm
+from shipvoice.sdk.plugins import CallLog, CrmRefused, HookRequest, RouteRequest
+from shipvoice.sdk.plugins.testing import context, load_integration
 
 # Bigin's API, as far as the integration uses it: httpx's MockTransport
 # answering as Zoho and Bigin do. The vendor is the only thing faked.

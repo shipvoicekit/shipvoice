@@ -6,15 +6,15 @@ The package reads and writes Setmore's v2 API over httpx. The client pastes the 
 
 Setmore has no webhooks, so bookings made on Setmore's own page are read by polling.
 
-## In a LiveKit agent or a Pipecat bot
+## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-setmore[livekit]"   # or [pipecat]
+pip install "shipvoice-integration-setmore[livekit]"
 ```
 
 ```python
-from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
-from shipvoice.integrations.setmore import plugin
+from shipvoice.sdk.livekit import tools
+from shipvoice.plugins.setmore import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin, zone="America/Toronto"))
 ```

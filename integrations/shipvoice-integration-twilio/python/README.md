@@ -4,15 +4,15 @@ Twilio for ShipVoice Pro: the carrier behind a client's numbers, on the client's
 
 It signs in with an API key (a Standard key does everything here) or the Auth token. ShipVoice keeps the sealed values, the LiveKit trunk the numbers ride on, and which agent answers each number.
 
-## In a LiveKit agent or a Pipecat bot
+## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-twilio[livekit]"   # or [pipecat]
+pip install "shipvoice-integration-twilio[livekit]"
 ```
 
 ```python
-from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
-from shipvoice.integrations.twilio import plugin
+from shipvoice.sdk.livekit import tools
+from shipvoice.plugins.twilio import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

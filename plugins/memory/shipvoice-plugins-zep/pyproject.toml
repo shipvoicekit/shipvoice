@@ -1,16 +1,16 @@
 [project]
 name = "shipvoice-plugins-zep"
-version = "0.2.0"
+version = "0.3.0"
 description = "Long-term caller memory in Zep, for ShipVoice"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.2.0,<0.3",
+    "shipvoice-sdk>=0.3.0,<0.4",
     "zep-cloud==3.28.0",
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"memory.zep" = "shipvoice.plugins.memory.zep:plugin"
+"memory.zep" = "shipvoice.plugins.zep:plugin"
 
 [build-system]
 requires = ["hatchling"]

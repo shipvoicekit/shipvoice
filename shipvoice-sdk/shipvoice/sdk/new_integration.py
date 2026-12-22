@@ -29,8 +29,8 @@ dependencies = [
     "httpx>=0.27,<1",
 ]
 
-[project.entry-points."shipvoice.integrations"]
-"integration.{plugin_id}" = "shipvoice.integrations.{plugin_id}:plugin"
+[project.entry-points."shipvoice.plugins"]
+"integration.{plugin_id}" = "shipvoice.plugins.{plugin_id}:plugin"
 
 [dependency-groups]
 dev = ["pytest>=8"]
@@ -40,7 +40,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# No __init__.py in shipvoice/ or shipvoice/integrations/: every ShipVoice package shares the one import path.
+# No __init__.py in shipvoice/ or shipvoice/plugins/: every ShipVoice package shares the one import path.
 packages = ["shipvoice"]
 '''
 
@@ -54,7 +54,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 import httpx
-from shipvoice.sdk.integrations import Field, Integration, Outcome
+from shipvoice.sdk.plugins import Field, Integration, Outcome
 
 
 async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
@@ -79,7 +79,7 @@ def _test(plugin_id: str) -> str:
     return f"""import asyncio
 
 import httpx
-from shipvoice.integrations.{plugin_id} import plugin
+from shipvoice.plugins.{plugin_id} import plugin
 
 
 def test_it_asks_for_a_key_before_it_is_connected():
@@ -141,7 +141,7 @@ def new_integration(plugin_id: str, root: Path) -> Path:
     """Write the repository under root/shipvoice-integration-<id>/ and return it."""
     package = f"shipvoice-integration-{plugin_id.replace('_', '-')}"
     folder = root / package
-    code_dir = folder / "shipvoice" / "integrations" / plugin_id
+    code_dir = folder / "shipvoice" / "plugins" / plugin_id
     code_dir.mkdir(parents=True)
     (folder / "tests").mkdir()
     (folder / ".github" / "workflows").mkdir(parents=True)

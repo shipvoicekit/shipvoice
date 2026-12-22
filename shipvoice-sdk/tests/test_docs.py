@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     DocFound,
     DocPage,
     Docs,

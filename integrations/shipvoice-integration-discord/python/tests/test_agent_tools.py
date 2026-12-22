@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 from livekit.agents.llm import RawFunctionTool
 from livekit.agents.llm.utils import prepare_function_arguments
-from shipvoice.integrations.discord import plugin
+from shipvoice.plugins.discord import plugin
 from shipvoice.sdk.livekit import tools
 from shipvoice.sdk.tools import Call
 from tests.test_discord import HOOK, Webhook

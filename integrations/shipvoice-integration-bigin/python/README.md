@@ -17,15 +17,15 @@ Bigin signs in with a Zoho Self Client, made in the [Zoho API Console](https://a
 
 New-lead alerts need the install's public address, so Bigin can reach it.
 
-## In a LiveKit agent or a Pipecat bot
+## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-bigin[livekit]"   # or [pipecat]
+pip install "shipvoice-integration-bigin[livekit]"
 ```
 
 ```python
-from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
-from shipvoice.integrations.bigin import plugin
+from shipvoice.sdk.livekit import tools
+from shipvoice.plugins.bigin import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

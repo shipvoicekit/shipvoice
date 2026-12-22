@@ -6,15 +6,15 @@ This package reaches Photon through Photon's own Python SDK (photonhq-api, Apach
 
 The client pastes the project ID (pho_prj_...) and a project API key (pho_sk_...) with project:read, project:write and platforms:read.
 
-## In a LiveKit agent or a Pipecat bot
+## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-photon[livekit]"   # or [pipecat]
+pip install "shipvoice-integration-photon[livekit]"
 ```
 
 ```python
-from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
-from shipvoice.integrations.photon import plugin
+from shipvoice.sdk.livekit import tools
+from shipvoice.plugins.photon import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

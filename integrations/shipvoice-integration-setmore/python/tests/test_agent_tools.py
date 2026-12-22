@@ -13,7 +13,7 @@ import httpx
 import pytest
 from livekit.agents.llm import RawFunctionTool
 from livekit.agents.llm.utils import prepare_function_arguments
-from shipvoice.integrations.setmore import BOOKING, plugin
+from shipvoice.plugins.setmore import BOOKING, plugin
 from shipvoice.sdk.livekit import tools
 from tests.test_setmore import VALUES, Setmore
 

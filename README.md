@@ -20,17 +20,17 @@ knowledge store, a CRM, is a **plugin**: one Python package with one entry point
 a plugin by that entry point, `<slot>.<id>`, and never imports one an agent did not name. This
 repository holds every plugin ShipVoice ships, and the SDK to build your own.
 
-## In your own LiveKit agent or Pipecat bot
+## In your own LiveKit agent
 
 An integration gives any agent its tools, with no ShipVoice: one line in the agent you already have.
 
 ```sh
-pip install "shipvoice[calcom,livekit]"   # or [calcom,pipecat]
+pip install "shipvoice[calcom,livekit]"
 ```
 
 ```python
-from shipvoice.integrations.calcom import plugin
-from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
+from shipvoice.plugins.calcom import plugin
+from shipvoice.sdk.livekit import tools
 
 agent = Agent(instructions="...", tools=tools(plugin, zone="America/Toronto"))
 ```
@@ -138,11 +138,11 @@ Two providers also fill the full duplex stage, 'duplex': OpenAI with GPT-Live, w
 | [Bigin](integrations/shipvoice-integration-bigin/python) | Integration | Bigin by Zoho, the CRM a client connects in the console | `integration.bigin` |
 
 Memory, knowledge and noise plugins are a package each, named `shipvoice-plugins-<id>` (an integration:
-`shipvoice-integration-<id>`). Every import reads the same as its folder:
+`shipvoice-integration-<id>`). Every plugin imports from `shipvoice.plugins`, and the speech and language models from `shipvoice.models`:
 
 ```python
-from shipvoice.plugins.memory import mem0
-from shipvoice.plugins.providers import deepgram
+from shipvoice.plugins import mem0
+from shipvoice.models import deepgram
 ```
 
 ## Use a plugin

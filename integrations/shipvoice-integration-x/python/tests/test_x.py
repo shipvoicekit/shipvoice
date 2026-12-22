@@ -10,9 +10,9 @@ from typing import Any
 import pytest
 import requests
 from requests.adapters import BaseAdapter
-from shipvoice.integrations.x import SOCIAL, XRefused, plugin, signature
-from shipvoice.sdk.integrations import Social, SocialAccount
-from shipvoice.sdk.integrations.testing import load_integration
+from shipvoice.plugins.x import SOCIAL, XRefused, plugin, signature
+from shipvoice.sdk.plugins import Social, SocialAccount
+from shipvoice.sdk.plugins.testing import load_integration
 
 TOKEN = "account-token"
 

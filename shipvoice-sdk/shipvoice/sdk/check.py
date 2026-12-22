@@ -1,11 +1,11 @@
 """'shipvoice-sdk check': is an installed package a plugin ShipVoice will load?
 
-For an integration, in 'shipvoice.integrations': the name is
-'integration.<id>', and the object loads, is built with Integration and calls
-itself by the same id.
+Every entry point the package declares in 'shipvoice.plugins' is checked.
 
-For each entry point the package declares in 'shipvoice.plugins': the name is
-'<slot>.<id>' with a known slot, the object loads, fits its slot's Protocol,
+For an integration, named 'integration.<id>': the object loads, is built with
+Integration and calls itself by the same id.
+
+For any other: the name is '<slot>.<id>' with a known slot, the object loads, fits its slot's Protocol,
 calls itself by the same slot and id, names its credentials as environment
 variable names; and the package pins this SDK's contract.
 """
@@ -13,19 +13,18 @@ variable names; and the package pins this SDK's contract.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from importlib.metadata import (
     EntryPoint,
     PackageNotFoundError,
     distribution,
-    entry_points,
 )
 
 from shipvoice.sdk.contracts import PROTOCOLS
-from shipvoice.sdk.integrations.contract import GROUP as INTEGRATIONS
-from shipvoice.sdk.integrations.contract import SLOT as INTEGRATION
-from shipvoice.sdk.integrations.contract import IntegrationPlugin
+from shipvoice.sdk.plugins.contract import IntegrationPlugin
 from shipvoice.sdk.registry import (
     GROUP,
+    INTEGRATION,
     Problem,
     bound_problem,
     contract_problem,
@@ -49,17 +48,22 @@ def check_package(package: str) -> list[Problem]:
                 fix=f"install it first, for example 'uv sync --package {package}'",
             )
         ]
-    eps = [ep for ep in dist.entry_points if ep.group == GROUP]
-    integrations = [ep for ep in dist.entry_points if ep.group == INTEGRATIONS]
-    if not eps and not integrations:
+    declared = [ep for ep in dist.entry_points if ep.group == GROUP]
+    integrations = [ep for ep in declared if _is_integration(ep)]
+    eps = [ep for ep in declared if not _is_integration(ep)]
+    renamed = _renamed_group_problem(package, dist.entry_points)
+    if not declared:
+        if renamed is not None:
+            return [renamed]
         return [
             Problem(
                 problem=f"{package} declares no plugin",
-                cause=f"a plugin is an entry point in the {GROUP!r} or {INTEGRATIONS!r} group",
+                cause=f"a plugin is an entry point in the {GROUP!r} group",
                 fix=f'add [project.entry-points."{GROUP}"] to its pyproject.toml',
             )
         ]
-    problems = listing_problems(discover(eps))
+    problems = [] if renamed is None else [renamed]
+    problems.extend(listing_problems(discover(eps)))
     for ep in integrations:
         problems.extend(_integration_problems(dist.name, ep))
     pin = contract_problem(dist.name, sdk_pin(dist))
@@ -124,13 +128,40 @@ def _object_problems(
     return problems
 
 
+# The group integrations used before SDK 0.3. Only named here to say it moved.
+_OLD_GROUP = "shipvoice.integrations"
+
+
+def _renamed_group_problem(package: str, eps: Iterable[EntryPoint]) -> Problem | None:
+    """A package still declaring the old integrations group, or None."""
+    old = sorted(ep.name for ep in eps if ep.group == _OLD_GROUP)
+    if not old:
+        return None
+    return Problem(
+        problem=f"{package} declares {', '.join(old)} in {_OLD_GROUP!r}, which ShipVoice no longer reads",
+        cause=(
+            f"SDK 0.3 renamed the group to {GROUP!r}; imports moved from"
+            " shipvoice.sdk.integrations to shipvoice.sdk.plugins and from"
+            " shipvoice.integrations.<id> to shipvoice.plugins.<id>"
+        ),
+        fix=(
+            f'rename [project.entry-points."{_OLD_GROUP}"] to'
+            f' [project.entry-points."{GROUP}"], keep the names, and update the imports'
+        ),
+    )
+
+
+def _is_integration(ep: EntryPoint) -> bool:
+    return ep.name.partition(".")[0] == INTEGRATION
+
+
 def _integration_problems(package: str, ep: EntryPoint) -> list[Problem]:
     slot, _, integration_id = ep.name.partition(".")
     if slot != INTEGRATION or not integration_id:
         return [
             Problem(
                 problem=f"integration {ep.name!r} in {package} has no valid name",
-                cause=f"an entry point in {INTEGRATIONS!r} is named 'integration.<id>'",
+                cause=f"an integration's entry point in {GROUP!r} is named 'integration.<id>'",
                 fix=f"rename the entry point in {package}'s pyproject.toml",
             )
         ]
@@ -148,7 +179,7 @@ def _integration_problems(package: str, ep: EntryPoint) -> list[Problem]:
         return [
             Problem(
                 problem=f"{ep.name} does not fit the integration Protocol",
-                cause=f"{ep.value} is not built with shipvoice.sdk.integrations.Integration",
+                cause=f"{ep.value} is not built with shipvoice.sdk.plugins.Integration",
                 fix="build it with Integration(id=..., name=..., test=...)",
             )
         ]
@@ -165,9 +196,4 @@ def _integration_problems(package: str, ep: EntryPoint) -> list[Problem]:
 
 def plugin_packages() -> list[str]:
     """Every installed package that declares a plugin or an integration."""
-    names = {item.package for item in discover()}
-    for ep in entry_points(group=INTEGRATIONS):
-        dist = getattr(ep, "dist", None)
-        if dist is not None:
-            names.add(dist.name)
-    return sorted(names)
+    return sorted({item.package for item in discover()})

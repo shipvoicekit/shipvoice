@@ -14,11 +14,11 @@ from email.utils import format_datetime
 from typing import Any
 
 import httpx
-from shipvoice.integrations.gmail import mail as mailbox
-from shipvoice.integrations.gmail import plugin
-from shipvoice.integrations.gmail import test as check_token
-from shipvoice.sdk.integrations import MailProvider, MailRefused
-from shipvoice.sdk.integrations.testing import load_integration
+from shipvoice.plugins.gmail import mail as mailbox
+from shipvoice.plugins.gmail import plugin
+from shipvoice.plugins.gmail import test as check_token
+from shipvoice.sdk.plugins import MailProvider, MailRefused
+from shipvoice.sdk.plugins.testing import load_integration
 
 TOKEN = "ya29.test"
 ADDRESS = "dana@agency.test"

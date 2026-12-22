@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 from shipvoice.sdk.check import check_package
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     CALL_ENDED,
     GROUP,
     Entry,
@@ -21,7 +21,7 @@ from shipvoice.sdk.integrations import (
     Tool,
     update,
 )
-from shipvoice.sdk.integrations.testing import MemoryState, context
+from shipvoice.sdk.plugins.testing import MemoryState, context
 
 
 async def _test(http, values):
@@ -183,7 +183,7 @@ def test_a_host_without_settings_says_to_update_and_lists_no_campaigns():
 
 
 INTEGRATION = """
-from shipvoice.sdk.integrations import Integration, Outcome
+from shipvoice.sdk.plugins import Integration, Outcome
 
 async def test(http, values):
     return Outcome(ok=True, message="ok")

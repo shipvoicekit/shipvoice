@@ -1,55 +1,41 @@
-"""Gmail's send_email tool in a plain Pipecat bot, with no ShipVoice: the
+"""Gmail's send_email tool in a plain LiveKit Agents agent, with no ShipVoice: the
 mailbox's access token from the environment, Gmail stood in for at the
 network."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
 import httpx
 import pytest
-from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
-from pipecat.processors.aggregators.llm_context import LLMContext
-from pipecat.services.llm_service import FunctionCallParams
-from shipvoice.integrations.gmail import plugin
-from shipvoice.sdk.pipecat import tools
+from livekit.agents.llm import RawFunctionTool
+from livekit.agents.llm.utils import prepare_function_arguments
+from shipvoice.plugins.gmail import plugin
+from shipvoice.sdk.livekit import tools
 from tests.test_gmail import ADDRESS, TOKEN, Box, Gmail
 
 
-def _say(tool: FunctionSchema, **arguments: Any) -> str:
-    said: list[Any] = []
-
-    async def answered(result: Any, *, properties: Any = None) -> None:
-        said.append(result)
-
-    async def go() -> None:
-        assert tool.handler is not None
-        await tool.handler(
-            FunctionCallParams(
-                function_name=tool.name,
-                tool_call_id="call-1",
-                arguments=arguments,
-                llm=None,  # type: ignore[arg-type]
-                pipeline_worker=None,  # type: ignore[arg-type]
-                context=LLMContext(),
-                result_callback=answered,
-            )
+def _say(tool: RawFunctionTool, **arguments: Any) -> str:
+    async def go() -> str:
+        args, kwargs = prepare_function_arguments(
+            fnc=tool, json_arguments=json.dumps(arguments)
         )
+        said: str = await tool(*args, **kwargs)
+        return said
 
-    asyncio.run(go())
-    (answer,) = said
-    return str(answer)
+    return asyncio.run(go())
 
 
-def _tool(box: Box, monkeypatch: pytest.MonkeyPatch) -> FunctionSchema:
+def _tool(box: Box, monkeypatch: pytest.MonkeyPatch) -> RawFunctionTool:
     monkeypatch.setenv("SHIPVOICE_GMAIL_ACCESS_TOKEN", TOKEN)
     client = httpx.AsyncClient(transport=httpx.MockTransport(Gmail(box)))
     (tool,) = tools(plugin, client=client)
     return tool
 
 
-def test_a_pipecat_bot_emails_the_caller_from_the_mailbox(monkeypatch):
+def test_a_livekit_agent_emails_the_caller_from_the_mailbox(monkeypatch):
     box = Box(ADDRESS)
     said = _say(
         _tool(box, monkeypatch),

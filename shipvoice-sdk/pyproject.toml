@@ -1,34 +1,28 @@
 [project]
 name = "shipvoice-sdk"
-version = "0.2.1"
+version = "0.3.0"
 description = "The contract a ShipVoice plugin fits, a fake host to test it on, and 'check' and 'new'"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    # A range, not a pin: the SDK installs beside a host on any pydantic 2
-    # from the one it was built on, and the host keeps its own pin.
+    # Ranges, not pins: the SDK installs beside a host on any pydantic 2 and
+    # httpx from the ones it was built on, and the host keeps its own pins.
+    # Every integration talks to its vendor over httpx.
     "pydantic>=2.13.4,<3",
+    "httpx>=0.28.1,<1",
 ]
 
 [project.optional-dependencies]
 # Ranges for the same reason: the standalone host mounts in the user's own
-# FastAPI app (shipvoice.sdk.integrations.serve).
+# FastAPI app (shipvoice.sdk.plugins.serve).
 serve = [
     "fastapi>=0.135.0,<1",
-    "httpx>=0.28.1,<1",
 ]
 
 # An integration's tools as LiveKit Agents function tools (shipvoice.sdk.livekit).
 livekit = [
     "livekit-agents>=1.9.1,<2",
-    "httpx>=0.28.1,<1",
-]
-
-# An integration's tools as Pipecat function schemas (shipvoice.sdk.pipecat).
-pipecat = [
-    "pipecat-ai>=1.19.0,<2",
-    "httpx>=0.28.1,<1",
 ]
 
 [project.scripts]

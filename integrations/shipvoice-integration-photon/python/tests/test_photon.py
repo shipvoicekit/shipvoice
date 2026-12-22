@@ -14,10 +14,10 @@ from typing import Any
 
 import httpx
 import pytest
-from shipvoice.integrations.photon import CHATS, plugin
-from shipvoice.integrations.photon import test as check_key
-from shipvoice.sdk.integrations import Chats, ChatsRefused, EventRefused
-from shipvoice.sdk.integrations.testing import load_integration
+from shipvoice.plugins.photon import CHATS, plugin
+from shipvoice.plugins.photon import test as check_key
+from shipvoice.sdk.plugins import Chats, ChatsRefused, EventRefused
+from shipvoice.sdk.plugins.testing import load_integration
 from standardwebhooks.webhooks import Webhook
 
 PROJECT = "pho_prj_00000000000000000000000001"

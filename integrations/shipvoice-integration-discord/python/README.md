@@ -4,15 +4,15 @@ Discord for ShipVoice Pro. A team hears its alerts in a Discord channel: the age
 
 The package reaches the webhook over httpx: a GET checks it without posting, a POST posts one message with mentions turned off. ShipVoice keeps the webhook sealed and decides what is posted and when.
 
-## In a LiveKit agent or a Pipecat bot
+## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-discord[livekit]"   # or [pipecat]
+pip install "shipvoice-integration-discord[livekit]"
 ```
 
 ```python
-from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
-from shipvoice.integrations.discord import plugin
+from shipvoice.sdk.livekit import tools
+from shipvoice.plugins.discord import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

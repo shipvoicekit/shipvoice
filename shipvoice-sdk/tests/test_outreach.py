@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any
 
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     Campaign,
     Click,
     Email,

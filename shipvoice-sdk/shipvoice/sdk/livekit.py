@@ -1,7 +1,7 @@
 """An integration's tools as LiveKit Agents function tools.
 
     from shipvoice.sdk.livekit import tools
-    from shipvoice.integrations.calcom import plugin
+    from shipvoice.plugins.calcom import plugin
 
     agent = Agent(instructions="You book appointments.", tools=tools(plugin))
 
@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from livekit.agents import RunContext
 from livekit.agents.llm import RawFunctionTool, function_tool
-from shipvoice.sdk.integrations.contract import IntegrationPlugin
+from shipvoice.sdk.plugins.contract import IntegrationPlugin
 from shipvoice.sdk.tools import AgentTool, Call, agent_tools
 
 

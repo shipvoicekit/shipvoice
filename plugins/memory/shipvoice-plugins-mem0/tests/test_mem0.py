@@ -28,7 +28,7 @@ def _fake_mem0_client(seen):
 
 
 def test_mem0_adapter_maps_add_and_search(monkeypatch):
-    import shipvoice.plugins.memory.mem0 as mm
+    import shipvoice.plugins.mem0 as mm
 
     seen = {}
     monkeypatch.setattr(

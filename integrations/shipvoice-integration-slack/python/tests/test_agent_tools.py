@@ -9,7 +9,7 @@ import json
 from typing import Any
 
 from livekit.agents.llm.utils import prepare_function_arguments
-from shipvoice.integrations.slack import plugin
+from shipvoice.plugins.slack import plugin
 from shipvoice.sdk.livekit import tools
 from tests.test_slack import GOOD_TOKEN, _alerts, slack  # noqa: F401
 

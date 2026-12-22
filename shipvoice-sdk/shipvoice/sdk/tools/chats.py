@@ -19,8 +19,8 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from shipvoice.sdk.integrations.chats import ChatMessage, ChatsRefused
-from shipvoice.sdk.integrations.crm import Session
+from shipvoice.sdk.plugins.chats import ChatMessage, ChatsRefused
+from shipvoice.sdk.plugins.crm import Session
 from shipvoice.sdk.tools import AgentTool, Call, Connection
 from shipvoice.sdk.tools.booking import _schema, _string, _text
 

@@ -11,7 +11,7 @@ TEAMS = "shipvoice-integration-teams"
 
 
 class _Point:
-    group, name = "shipvoice.integrations", "integration.teams"
+    group, name = "shipvoice.plugins", "integration.teams"
 
 
 class _Teams:
@@ -71,7 +71,7 @@ def test_a_requirement_pro_does_not_run_is_named_with_both_versions(tmp_path, ca
 
 def test_an_id_one_of_pros_own_plugins_uses_is_refused(tmp_path, monkeypatch):
     class Point:
-        group, name = "shipvoice.integrations", "integration.slack"
+        group, name = "shipvoice.plugins", "integration.slack"
 
     class Dist:
         name, requires, entry_points = "acme-slack", [], [Point()]

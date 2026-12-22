@@ -18,8 +18,7 @@ import urllib.request
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 
-from shipvoice.sdk.integrations.contract import GROUP as INTEGRATIONS
-from shipvoice.sdk.registry import Problem
+from shipvoice.sdk.registry import GROUP, INTEGRATION, Problem
 
 RAW = "https://raw.githubusercontent.com/shipvoicekit/shipvoice-plugins/main/pro"
 OFFICIAL = "shipvoice-integration-"
@@ -134,9 +133,9 @@ def fit_problems(package: str, constraints: str) -> list[Problem]:
         if name.startswith(OFFICIAL) and _name(dist.name) != name
     }
     for point in dist.entry_points:
-        if point.group != INTEGRATIONS:
+        slot, _, integration_id = point.name.partition(".")
+        if point.group != GROUP or slot != INTEGRATION:
             continue
-        integration_id = point.name.partition(".")[2]
         if integration_id in official:
             problems.append(
                 Problem(
