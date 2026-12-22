@@ -1442,7 +1442,7 @@ wheels = [
 
 [[package]]
 name = "livekit-agents"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiofiles" },
@@ -1480,9 +1480,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "watchfiles" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ec/f5/a51ecf12b7bad4110fd882cb0fd1d2102ae07b09f8af8d37e32cfa8974a2/livekit_agents-1.9.1.tar.gz", hash = "sha256:9649c1d4060ed1efb3b8370df293c2812388bf67f15487a23b3783961231f4f1", size = 2938794, upload-time = "2026-12-02T18:33:12.686Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/23/73/8112923f51342dfb24e44ac2ca15f2899e80a2424384e350a81d1d132a39/livekit_agents-1.9.6.tar.gz", hash = "sha256:e488bb8f43a92c271202c2ce12f505a8d45e00da70658ef78cfc776944218582", size = 3028766, upload-time = "2026-12-18T19:37:05.64Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/00/6b/93102f92ecead3e80102f928d9a37003759d52b58c1c3767f38b4b94a852/livekit_agents-1.9.1-py3-none-any.whl", hash = "sha256:0dd987d05f396b83e1afd298df114aecec7a8f11720d8954a7eb72df39617dcd", size = 3081487, upload-time = "2026-12-02T18:33:10.63Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/c5/e870a271c5a05d103bdac440ff60cb7fd61d21001376bd5d7aa47ef15150/livekit_agents-1.9.6-py3-none-any.whl", hash = "sha256:de4f4d02de26f77675f941e271605d1743de3b53971c027ed6dd658d6bef13ac", size = 3180483, upload-time = "2026-12-18T19:37:03.43Z" },
 ]
 
 [package.optional-dependencies]
@@ -1598,46 +1598,46 @@ wheels = [
 
 [[package]]
 name = "livekit-plugins-anthropic"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anthropic" },
     { name = "httpx2" },
     { name = "livekit-agents" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c0/8e/d2779e94af9750c7373b8760e0db76f10545bc456a0e24043831ca597c7b/livekit_plugins_anthropic-1.9.1.tar.gz", hash = "sha256:5953619f9c141ca5763fa0015ac8987e23029ec02812d2fd3cefcb87ac5ed0f6", size = 9956, upload-time = "2026-12-02T18:33:09.209Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bd/f8/40c8ed38c20c86f481a436fd02da8a053a05b5494e39570cd02d07fcb7a5/livekit_plugins_anthropic-1.9.6.tar.gz", hash = "sha256:fca3036dd8f0b73d254f935b6d6af1457b581afb49ac791ac340fb4a4ce802be", size = 11082, upload-time = "2026-12-18T19:37:05.065Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2b/6a/186368d43bf310728b22f73718f2e149906ec3a7bdf4a18d523a13aae2af/livekit_plugins_anthropic-1.9.1-py3-none-any.whl", hash = "sha256:2b8784f9b0fd0d3d3a593896e28ac11fb46298beb0bdcc3431d8f80bfc02b8e5", size = 11746, upload-time = "2026-12-02T18:33:08.084Z" },
+    { url = "https://files.pythonhosted.org/packages/36/e0/6543c1b4e0fdf7502e7b01fbacf278b0b67996c586d249b7f3184ba1eb3a/livekit_plugins_anthropic-1.9.6-py3-none-any.whl", hash = "sha256:17e80ee32da80f406c1ee5e79828b846fbadfd6a1868afafcde3512d92f3f56e", size = 12941, upload-time = "2026-12-18T19:37:04.046Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-assemblyai"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/02/2c/51d12c2b8e556ffc7c4f31f4baf6968fc91c1af79372f2a92e641e4de018/livekit_plugins_assemblyai-1.9.1.tar.gz", hash = "sha256:bf65a5212d10846b430f801c3897243626b2fff929ecf858ff6285400ad2b09b", size = 27978, upload-time = "2026-12-02T23:15:56.393Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/27/b5/787fad21e40c1fa3181bc8b6b6ea7a5dbb0392f4abc07df377109bd3b0b3/livekit_plugins_assemblyai-1.9.6.tar.gz", hash = "sha256:9c209d56668cb4985ec24b0b366d36addc9739832490b9a4779b14db006c6f09", size = 32887, upload-time = "2026-12-18T19:37:00.375Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cd/51/fa82f77ba918c492a643033b57fb0fcd29366f8ec8af484c5f394c4ee701/livekit_plugins_assemblyai-1.9.1-py3-none-any.whl", hash = "sha256:6190b2de10fc9312ee2058cc82ccd4ab8207b8c03ef8d27f5d1522b0c3d93cc3", size = 29021, upload-time = "2026-12-02T23:15:55.023Z" },
+    { url = "https://files.pythonhosted.org/packages/9e/29/daa6a0441b29a8c42c2b8c2123617bdf1ec13d466dda7517d1dcda86850c/livekit_plugins_assemblyai-1.9.6-py3-none-any.whl", hash = "sha256:1375919d20309eb6ef13b403482dc2cc22808b76fb56cc9d174b703c21e53fb6", size = 33953, upload-time = "2026-12-18T19:36:58.982Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-asyncai"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "livekit-agents" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/87/0b/fc7ed507662e0ca61959c7502df17ca4b7227f6ab439a6546eeb61053aef/livekit_plugins_asyncai-1.9.1.tar.gz", hash = "sha256:b74d5e24398edf9863ea21176f1f396a0df62c661f822ac21662ac02b4917f8f", size = 7092, upload-time = "2026-12-02T18:33:10.214Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/63/6345ef8b57d203f9a174ee3aad8c4997798c8a1703f5f93a4b53ef296453/livekit_plugins_asyncai-1.9.6.tar.gz", hash = "sha256:e7b6092a0ff21589eb777958750f73ec8f1d554e6766462724ce9f0f442898a6", size = 7121, upload-time = "2026-12-18T19:37:06.649Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/65/84/e73eecc2ed986d6dcb03b2aa7d7c8ade18af62592a6cc0716c1158ab8368/livekit_plugins_asyncai-1.9.1-py3-none-any.whl", hash = "sha256:d9bd97ec84099a6e77a13f0cfca28da47ab9d4b6b8ff72526bd9cd2910f0b9fe", size = 7948, upload-time = "2026-12-02T18:33:09.321Z" },
+    { url = "https://files.pythonhosted.org/packages/5e/48/9a5e06f15eeb1cdb4f2b1ed40979995ce087cdc637f1ce04095a8660c695/livekit_plugins_asyncai-1.9.6-py3-none-any.whl", hash = "sha256:8589bfa108a98dbfd422070ba66a66e3f2f2d21e67d1b9f607a19ecee05aca9a", size = 7981, upload-time = "2026-12-18T19:37:05.476Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-baseten"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1645,38 +1645,38 @@ dependencies = [
     { name = "livekit" },
     { name = "livekit-agents", extra = ["openai"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4b/96/88e989d074dc84655ccfa87e1050da08449f8376347a2f8103ed0d6db692/livekit_plugins_baseten-1.9.1.tar.gz", hash = "sha256:b53587f89ce5c33711eefe106e882e905ccaf8769e5b0316c528c4cf9cec60db", size = 36932, upload-time = "2026-12-02T18:33:30.8Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ca/c6/24329131559d4c1604eb9912e3d2dd2e52353c0650382ff7a70f963fee50/livekit_plugins_baseten-1.9.6.tar.gz", hash = "sha256:3625f9525d43f58f00717f0dc81238f73f30d3d885cfb2041057c460999a5deb", size = 37062, upload-time = "2026-12-18T19:37:22.976Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/82/38/fc0ec238db1be63a6804f66cbb893dd9b91a392f825049ca5558b029b228/livekit_plugins_baseten-1.9.1-py3-none-any.whl", hash = "sha256:a208cf306fba1a805c7cefa9adabca8ef2c4af575368bafeb715756ab7003bf1", size = 46382, upload-time = "2026-12-02T18:33:29.537Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/af/37d77589ef83a764c7f7c0d8e227dbb14386a733cc9d5f26e30ba5669bd1/livekit_plugins_baseten-1.9.6-py3-none-any.whl", hash = "sha256:a6efc32d8a09749a60e207e6b0aa803f264ea53736f69b356cda7b6d625f34cc", size = 46457, upload-time = "2026-12-18T19:37:21.661Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-cambai"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/93/30/e3c772194e2e370eeec187abcc974881be0dbc0e6733b572bd889ddd375c/livekit_plugins_cambai-1.9.1.tar.gz", hash = "sha256:dca268df709f9469bd6240dc63bde4617f1b544a706ab95c7d9dfa016e53b91a", size = 8616, upload-time = "2026-12-02T23:16:07.507Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/00/ba/6ad1a0c13b47624c296ea9d37d5e058b65644cd405837861d6f5345628cb/livekit_plugins_cambai-1.9.6.tar.gz", hash = "sha256:1ed3ba7f942707eef84e4a9311b39531dd8f2965a1bf4115f8ce19b6b44a1bcb", size = 8618, upload-time = "2026-12-18T19:37:36.325Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/32/77/3f1473a3d7ce14ecd00327a8ce451c8490fbcfd509aa44f78061e9c2a1cc/livekit_plugins_cambai-1.9.1-py3-none-any.whl", hash = "sha256:24959c4c64fd7f32fbd6b33ba47fa34f7efab33c2f7cf9b9d4d28e0bd7aa1ae4", size = 10284, upload-time = "2026-12-02T23:16:03.871Z" },
+    { url = "https://files.pythonhosted.org/packages/9e/fb/4ecb039aab2eeff984a678ebb61da3dab9eafc9ffdf7b3b2f526834906a5/livekit_plugins_cambai-1.9.6-py3-none-any.whl", hash = "sha256:a4052e0e1e7f5dfc0cebcf34e8860e7d402572ad8a8cb07b4813ae788c40cf0d", size = 10291, upload-time = "2026-12-18T19:37:35.255Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-cartesia"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fd/3f/fc21657abc492bc1ddb9b18c65c0177c8947ca2ecb2cb1f3e1e99166bcd3/livekit_plugins_cartesia-1.9.1.tar.gz", hash = "sha256:ec976aa1f70a6fe34ce3114243126401200b445b42e698326498a38daffbbd7d", size = 20214, upload-time = "2026-12-02T18:33:39.288Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2b/99/23024ef623e5198dbc227e1ab0c34d789c9f78bbd23fb30f53e60158a200/livekit_plugins_cartesia-1.9.6.tar.gz", hash = "sha256:6d4e531f195b786c0e8f4cc3891b066eb1eb594eb227776ee0eee02e0efba6a2", size = 19716, upload-time = "2026-12-18T19:37:35.437Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/60/5c/58eb6a356e300f7a01f6a1a948f2b0e53af25525c608cdd0bcc7fa802e96/livekit_plugins_cartesia-1.9.1-py3-none-any.whl", hash = "sha256:8dc6152a649340ba0685bec4b2a04cd40a80edb2b316844e3303adb47f410dd6", size = 27889, upload-time = "2026-12-02T18:33:38.245Z" },
+    { url = "https://files.pythonhosted.org/packages/93/be/1df675485b4796affd9c1f93018bbf61a5584835c241859076f401c69a73/livekit_plugins_cartesia-1.9.6-py3-none-any.whl", hash = "sha256:b6815d8a23e95db36dcf149134ef04e5ebbf18c085fed67a6a91de61acf3ee4d", size = 27251, upload-time = "2026-12-18T19:37:34.19Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-cerebras"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
@@ -1685,79 +1685,79 @@ dependencies = [
     { name = "msgpack-types" },
     { name = "openai" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/cb/d2/f2529f03ac169be6a36e7c5c384e628bb9532f76d7d963048e382069a6fb/livekit_plugins_cerebras-1.9.1.tar.gz", hash = "sha256:1817ce914d748f5653485cbbc75e97a143b74ff9fb4b4e131fa5df29ca0edef9", size = 5560, upload-time = "2026-12-02T23:15:58.204Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/87/e9/4d4e78c0cb602005eaf7294170ae8ade91ea526133315d6ab248d841aa94/livekit_plugins_cerebras-1.9.6.tar.gz", hash = "sha256:2e22aa8e02f896d249bc364adcc2b871cd7bba2b872ba6c42f4de0d2cb5bc4d1", size = 5558, upload-time = "2026-12-18T19:37:39.494Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/65/3d/fb3fbfc94e8297f505b2f35d661dff0b66ddbeeb293db503483e9610eee7/livekit_plugins_cerebras-1.9.1-py3-none-any.whl", hash = "sha256:3d586fe8d0bf619823d4c343fcc0639526ff3ae36c08fac3235b58831f835da7", size = 6172, upload-time = "2026-12-02T23:15:57.15Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/a1/1bc8c3bdd78ae49f55be91b1dc32c5f396ebe4530efdc7520fa4e930e0c8/livekit_plugins_cerebras-1.9.6-py3-none-any.whl", hash = "sha256:5c18398c3dd662c07e44c69819757a70e3d2f68fdb1e1a4e933298d3e5945817", size = 6172, upload-time = "2026-12-18T19:37:38.622Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-deepgram"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents", extra = ["codecs"] },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/eb/fe/d2a367336892eb46459858a1cf3e49e06431c26d117f7425d04981ddffd6/livekit_plugins_deepgram-1.9.1.tar.gz", hash = "sha256:14ea987afc3cbb2a97193463e7718218de61b5df58e1b07e2ab44ee9361b7179", size = 28871, upload-time = "2026-12-02T23:15:59.012Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3f/5f/46a6d134bf54c8f1200c3d803ab3ff38717f869437e04abdc598af0b7089/livekit_plugins_deepgram-1.9.6.tar.gz", hash = "sha256:e0e9c3eff96094a74c26c7166e4a39e0df26e8fc7a23b20452ee8ffa5f5b4f0f", size = 27711, upload-time = "2026-12-18T19:37:48.291Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cb/ef/6acf18126c00f9214644d370c60eedecf41df70c2e67557d40573989b51c/livekit_plugins_deepgram-1.9.1-py3-none-any.whl", hash = "sha256:b622c3424450ed28153b455d6638911d340415059a88aa88a4c580abbb7317d3", size = 35730, upload-time = "2026-12-02T23:15:57.851Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/07/316ac4b1f561ee8cb3abfd88e5449a6c00dbc3c6a27849562c5dfd66fa27/livekit_plugins_deepgram-1.9.6-py3-none-any.whl", hash = "sha256:d04a358ce3907bbb405fb1d3c3a11d519faa35a87b8c3ea465eeac2f3948891c", size = 34730, upload-time = "2026-12-18T19:37:47.262Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-elevenlabs"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents", extra = ["codecs"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/06/2f/1abc69cf2222b6abe4c9ef4bff4d61e36c03540a8da4e0f42783000eb6dd/livekit_plugins_elevenlabs-1.9.1.tar.gz", hash = "sha256:60f9480237d275a54d1797ef765f0323bee5b9af6d8661ae8b1b9da6765003e9", size = 31522, upload-time = "2026-12-02T23:16:19.13Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bb/0e/16916e4825981fc169be889e23af1ee5c7676d4c0bfe707348004594bda5/livekit_plugins_elevenlabs-1.9.6.tar.gz", hash = "sha256:465134c0a52fe4d600302a242fdaaf51b98c8e4f28bb890849ec70294317d7f4", size = 33850, upload-time = "2026-12-18T19:37:54.304Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5d/1e/6c05111e4f98d5096caaa7993cb55ede444efbad583eba405703f2a27bec/livekit_plugins_elevenlabs-1.9.1-py3-none-any.whl", hash = "sha256:1da7e0f1c85a3bb5bf4ee5516cc3bf55853594d4babd7360485497c383b46b44", size = 34412, upload-time = "2026-12-02T23:16:17.753Z" },
+    { url = "https://files.pythonhosted.org/packages/29/57/55565cce5865657f5f03b39eb77407ccd9bc841653348ec8be7cf76d8b4f/livekit_plugins_elevenlabs-1.9.6-py3-none-any.whl", hash = "sha256:ce1d427192af7f509d0627d01efd4ca75b6fe4f659b4c783a4003fe90c71b573", size = 36735, upload-time = "2026-12-18T19:37:53.204Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-fishaudio"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "livekit-agents", extra = ["codecs"] },
+    { name = "livekit-agents", extra = ["codecs", "openai"] },
     { name = "msgpack" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c7/f6/e9b3997490053dd18adb6a0a9cfecf67bc95fd8f7c2b7e999fc3b44ae49e/livekit_plugins_fishaudio-1.9.1.tar.gz", hash = "sha256:4057ea640cbb39da9d20795440a65b577fd6b94eac699904fa2760cf2b126da9", size = 18219, upload-time = "2026-12-02T18:34:01.869Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/50/07/ef1c9c7d3bca274e23ce0dc6c1c0e6665220551d7d2a660b3c62300b2b61/livekit_plugins_fishaudio-1.9.6.tar.gz", hash = "sha256:100d6506e19c1aade67c0775f391f6f431473279fa08e012760e4160a0010f51", size = 36992, upload-time = "2026-12-18T19:38:01.39Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/26/ee/e4dc00f86d9f85671280d6819233d3fa35a46bdca71b1588b96965f1ac3b/livekit_plugins_fishaudio-1.9.1-py3-none-any.whl", hash = "sha256:7a174c3733dbdedb362f10eb70f00f6138583886886b6c2708a4b0b278226e4f", size = 19163, upload-time = "2026-12-02T18:34:00.933Z" },
+    { url = "https://files.pythonhosted.org/packages/17/2d/105cc574c136ea431a8e2c3a184379e6fbff1244b7ab9ea5f20ced014d7e/livekit_plugins_fishaudio-1.9.6-py3-none-any.whl", hash = "sha256:d764ce68ec81eb0bdf78fb64d0c6998a9df270f62a555e276f74b60474e4d534", size = 40140, upload-time = "2026-12-18T19:38:00.413Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-gladia"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "livekit-agents", extra = ["codecs"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e3/2f/0290c60db7e026ec19707590f207091bdb7162a9d9e1e27b405f1ef764b4/livekit_plugins_gladia-1.9.1.tar.gz", hash = "sha256:d57fbeaf996e31e78b8b5b955928fd92b517836211ef3804dcfdf8d84a7de0ef", size = 14035, upload-time = "2026-12-02T18:34:04.197Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/90/75/b98be82d6bb30be08ab111ea1413e07b5b04a6f82e1d4bc219b15d65f680/livekit_plugins_gladia-1.9.6.tar.gz", hash = "sha256:57f9997bd2ccae56368ae0ee50581f2c1d3e1462e4772df849b1d59a5ee805bb", size = 13828, upload-time = "2026-12-18T19:38:05.486Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/36/f3/7aebe2a9b53c5ebf46bf569810b6c5e6c19a9ea3506e1430661727fdc65d/livekit_plugins_gladia-1.9.1-py3-none-any.whl", hash = "sha256:78f7269284a6ce55446773739e7f3fa13bacfac0289e7954b959b71e017f8422", size = 14678, upload-time = "2026-12-02T18:34:03.065Z" },
+    { url = "https://files.pythonhosted.org/packages/df/23/0c0f401a58a631b0b214e32a5c75e8a25f3ffe8d9aea74d5b908a9b979c5/livekit_plugins_gladia-1.9.6-py3-none-any.whl", hash = "sha256:6e3683a0fa1e577333ea7d4f52a6086e56c562000cdf2713453009a8561bcead", size = 14464, upload-time = "2026-12-18T19:38:04.431Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-gnani"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents", extra = ["codecs"] },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3b/5b/2ab932d4f2a1ffa234a6adaff49c3c902d839d97eac86ed8c09148126380/livekit_plugins_gnani-1.9.1.tar.gz", hash = "sha256:e5b9f9734cbd9cdb55f2504ea77bd57dd6577b9b2540d86cc3d51cbb2ed93099", size = 30221, upload-time = "2026-12-02T18:34:06.83Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ff/8c/984d4e4a54f1b2305eb91490e1ec9aef483e8a3e3c0709aab20a9af22261/livekit_plugins_gnani-1.9.6.tar.gz", hash = "sha256:f25211f1fd3cb9fc6eb6aaa5e9a0ab60673b757303df3f79256fff71805ca611", size = 30503, upload-time = "2026-12-18T19:38:13.508Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7d/93/3365746072d58f3a8d2ee4d5247ece8149330a3acf098effea489dd21404/livekit_plugins_gnani-1.9.1-py3-none-any.whl", hash = "sha256:b1924d0feda9c315c1ed640917b85bb7a392a646e01b54e84254e2ebf0a470e7", size = 32745, upload-time = "2026-12-02T18:34:05.753Z" },
+    { url = "https://files.pythonhosted.org/packages/12/59/a9d02b7528e2281c45042f2116f1aaf3ecaa0ebc6efa66aae4626ba8eb7a/livekit_plugins_gnani-1.9.6-py3-none-any.whl", hash = "sha256:a0d3b26160377b71172419174804f7dc41d9a1413fe9a26b9e28205598d7e9e1", size = 32994, upload-time = "2026-12-18T19:38:12.462Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-google"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "google-auth" },
@@ -1768,14 +1768,14 @@ dependencies = [
     { name = "livekit-agents" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/12/47/4263216bab406d90d8ac6f1caf21972e97991d9d12709651801d72bfed38/livekit_plugins_google-1.9.1.tar.gz", hash = "sha256:f068a9a5fb81288439866c19b642e007c7d69b732f2d23618fc916b73652278e", size = 76758, upload-time = "2026-12-02T23:16:15.781Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/47/e6/17b03a28d00e5294e72cadcf151b0efcb3b94dfd8dbdd61c7cdec92b6b66/livekit_plugins_google-1.9.6.tar.gz", hash = "sha256:59919e89baa19dffd5b25a84649b1f23399c398d17620cfb6191bb36260892fd", size = 114584, upload-time = "2026-12-18T19:38:11.934Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ce/e4/4def791d5b252c4b456ad80b8715f760d3a2299772f8899bb9fae9e2139b/livekit_plugins_google-1.9.1-py3-none-any.whl", hash = "sha256:9dc9dbc756554d579ffeddde2a781543ff3d18467b30147881312305c38f214a", size = 87089, upload-time = "2026-12-02T23:16:14.514Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/87/0ab15104c0a3fb434ddcd84ec4bdb4656f75650acea0e4fc4e0dd844677b/livekit_plugins_google-1.9.6-py3-none-any.whl", hash = "sha256:012def1769d6376929480c0e79457ad10cc9a2402ceff081da7ec852520ac1b5", size = 126450, upload-time = "2026-12-18T19:38:10.824Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-groq"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1783,70 +1783,70 @@ dependencies = [
     { name = "livekit" },
     { name = "livekit-agents", extra = ["codecs", "openai"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3b/3f/f901a02022a93eab43b71f196f2db9497a73aa9df7bf060ce2116114b585/livekit_plugins_groq-1.9.1.tar.gz", hash = "sha256:a4a219138394bc64ade083f39a937dda334a98d42d0a1855990eb2deaa85b531", size = 6179, upload-time = "2026-12-02T23:16:18.788Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/69/db/998fb66810204f89c1f3fd06b316a1246e59ba70b30b657a509c5db6e4da/livekit_plugins_groq-1.9.6.tar.gz", hash = "sha256:287cdab091c96e1c912dad5900e703ac3d0d8d7ff5cc9fe75e9411fb359a308d", size = 6181, upload-time = "2026-12-18T19:38:11.844Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7f/8d/b3882e0f1edff8bda318603f08ded3e3a6e85486dad169d58dcd9fd851a3/livekit_plugins_groq-1.9.1-py3-none-any.whl", hash = "sha256:c745e76b9e5c406ffe739739a85a1eef4c516712c4c545e6e72c228e439690cc", size = 7331, upload-time = "2026-12-02T23:16:17.522Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/b2/16f0693dfbd549fbd70507391e4dcb26597d917d1a5d5d3ee1cba2e4514f/livekit_plugins_groq-1.9.6-py3-none-any.whl", hash = "sha256:21f257c053d0f8167d90e364a708b621416c547fc9fe859b1799d12c4628bcce", size = 7336, upload-time = "2026-12-18T19:38:10.856Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-inworld"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7d/92/179ade1b903cf4a42b5fbf068d5a6258cb6a17936175c1e063665942992e/livekit_plugins_inworld-1.9.1.tar.gz", hash = "sha256:b00ce0449c6ed76bf10090cef19576541596f61ccf0dcc8d83d0027090748e52", size = 20350, upload-time = "2026-12-02T23:16:27.986Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6e/e3/e6a5d20d074ac0242d1b61d47c75916dcd2de0fb23aab55a4468ef095d7b/livekit_plugins_inworld-1.9.6.tar.gz", hash = "sha256:8ffd17ce391af864843fb65ff86ce85397bc236d7d23900bed159cb5974445c0", size = 20337, upload-time = "2026-12-18T19:38:38.306Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6e/17/2200560aafb8fcc0e19a893c7581a569aa34fffcc9a6d314aca822fd53ab/livekit_plugins_inworld-1.9.1-py3-none-any.whl", hash = "sha256:0b67ffbcb8cc1d2076a1e2ccc5e9d45036b182c5dedd2741d9b86a1246f941f4", size = 22322, upload-time = "2026-12-02T23:16:26.874Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/6a/f0769e98e472237b34358e7ad55707eeeb6b451a5c32d71c15b16a1f6ceb/livekit_plugins_inworld-1.9.6-py3-none-any.whl", hash = "sha256:8653d7c66ddb03ddab2ce904443eb859bc47f53076387219b30e3cdce5e26e55", size = 22289, upload-time = "2026-12-18T19:38:37.114Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-lmnt"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f2/82/b300eecf9d8ce3b7fd3bf5bec225c8be1e23dd6a550a7545a74b398d0bc5/livekit_plugins_lmnt-1.9.1.tar.gz", hash = "sha256:a805fa6452cf325f8be4cd9074283afb07fdd47ab1a12b8630dfe502e3850216", size = 5982, upload-time = "2026-12-02T18:34:50.47Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/73/bb/13334cbb03d8753da3d5bbe6e6a2039ceecb7dc12743131840563e2489eb/livekit_plugins_lmnt-1.9.6.tar.gz", hash = "sha256:bf39be4772619be60c7d5a0aff87fcd022635ced955c3312453c00e3fc4dfc36", size = 5985, upload-time = "2026-12-18T19:38:42.8Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/61/e1/8bc3bb4da75f81a95148cd4cb78bbaa8869bf77a1fcc1f443efb55aab532/livekit_plugins_lmnt-1.9.1-py3-none-any.whl", hash = "sha256:15c203f97d25be87f5af32502b8a8d46380e3c85f7da1879c873508f98498c0d", size = 6431, upload-time = "2026-12-02T18:34:49.282Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/e4/75300664ee8cc7664e4b47be4e3c42e92a8013d6232039171c00d12fb4ed/livekit_plugins_lmnt-1.9.6-py3-none-any.whl", hash = "sha256:8536ae1050c9412d2937e4a7aa01bff7e5a364c278e45b643f12f8da144ddade", size = 6430, upload-time = "2026-12-18T19:38:41.686Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-minimax-ai"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents", extra = ["codecs"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a0/76/d912c6780f0e93d680facd7722f23404d3dbe96639484acf8d5ea326e2a4/livekit_plugins_minimax_ai-1.9.1.tar.gz", hash = "sha256:7a475d514e0a803f48662aa63598a56ce7e0fb6fbdcd158d05c30ee800e7b543", size = 10800, upload-time = "2026-12-02T23:16:42.849Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e3/bc/dfb4773d2b0a81146b8d36e67fe54e61611e2985d713767c2f0cc5bda1bf/livekit_plugins_minimax_ai-1.9.6.tar.gz", hash = "sha256:8da4a97ab20bd7b478ad2fa885679fad8724730b51ae752ad5b0826b2c7dcf2b", size = 10349, upload-time = "2026-12-18T19:38:55.089Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e3/14/5a812e6d05de7e10e9c7a561d7682597b5e3ea1a186e6f33cedcd56efe04/livekit_plugins_minimax_ai-1.9.1-py3-none-any.whl", hash = "sha256:488a9e2f865f8507f0f5dca3e7b406f10807a72b8b16919c918022f7faf4823c", size = 10702, upload-time = "2026-12-02T23:16:41.768Z" },
+    { url = "https://files.pythonhosted.org/packages/02/ee/37b60424669434382306dbbb454a391fda34c4102322a814e9afef23d5fe/livekit_plugins_minimax_ai-1.9.6-py3-none-any.whl", hash = "sha256:75df38f74142ff0901111cd3ada42dbe56538b9598af6e4aa0587eadf5b66b9a", size = 10538, upload-time = "2026-12-18T19:38:54.182Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-mistralai"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents" },
     { name = "mistralai", extra = ["realtime"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c4/e4/277310120d2bf96e11f13d628ab31481a890421882f8b8df068d88e9f4cc/livekit_plugins_mistralai-1.9.1.tar.gz", hash = "sha256:0807c14a6db45aaac0494d6faad0070610a6757eaf15901fc4e8f3e04d12c4e0", size = 23360, upload-time = "2026-12-02T18:34:56.381Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cd/46/a4388ecba12d6047b45796a2140bf84ef933975435edf2e153219e5f050d/livekit_plugins_mistralai-1.9.6.tar.gz", hash = "sha256:d27cc1c6a573a04ade9906bb13b47e435aaf1eb89dd7ad58cfdb3460b7d76466", size = 23482, upload-time = "2026-12-18T19:39:01.042Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5d/17/1fd1ed9ff2aaea28e996139c68eaa2e5b0e6d3aa502b5e1aad18b102dfec/livekit_plugins_mistralai-1.9.1-py3-none-any.whl", hash = "sha256:c4613933ad6b6aa9176d162211ea680ae4460e85dba9b52cc260207e0d3aec12", size = 25759, upload-time = "2026-12-02T18:34:55.343Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/2a/3d4fabd13c1036c3365fce4f9336dc06b17565155ca73684e3de5da2ac8d/livekit_plugins_mistralai-1.9.6-py3-none-any.whl", hash = "sha256:759c42dad99fc1e6e811e0eb0810b98a65ef9b15f4f192fd0485d27db166d581", size = 25862, upload-time = "2026-12-18T19:39:00.057Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-murf"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5b/ea/c04da374a62c055db4b8b4ada73d3c98433fe19c22ace74b7b3b52e42f4d/livekit_plugins_murf-1.9.1.tar.gz", hash = "sha256:781fc9e6a21c8fd7f92d12b3628efd2c66d86cd837d59298830b00c5a9e32870", size = 7960, upload-time = "2026-12-02T18:34:58.378Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cd/c0/f8cd7cbfbd9463e480acd406a5d9ca60c8ffff8533cdea8bba23164891d0/livekit_plugins_murf-1.9.6.tar.gz", hash = "sha256:18c29b420a9dee4a0f16912dcd6242d9ce84da679f1e2c6a4d077c5c5d85b351", size = 7975, upload-time = "2026-12-18T19:38:54.399Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d8/ec/c04d33237746beac9eadff39630f587f3be2a92eed294a0ede9782380b8b/livekit_plugins_murf-1.9.1-py3-none-any.whl", hash = "sha256:5f9d7c0a12db42236b4f14dcf1566be13f044843ff664faac36c5107666d31e2", size = 8550, upload-time = "2026-12-02T18:34:57.433Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/f3/ad14a721cdf6deb9b0b9a0b3b5de35cf50ae8e07b8871089980be6940634/livekit_plugins_murf-1.9.6-py3-none-any.whl", hash = "sha256:05b9285ea761e864ac66846308e427ada03a2e2a11daef7e5e06508a86aaa084", size = 8572, upload-time = "2026-12-18T19:38:53.465Z" },
 ]
 
 [[package]]
@@ -1866,34 +1866,34 @@ wheels = [
 
 [[package]]
 name = "livekit-plugins-openai"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
     { name = "livekit-agents", extra = ["codecs", "images"] },
     { name = "openai" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/82/ac/32e01820918864cab2417515d27b3ad1b2d760cfecf2870eb0a3abe73958/livekit_plugins_openai-1.9.1.tar.gz", hash = "sha256:3f5338c9a374e703271f6141c4084488675662985c7c22b83c2138e0e0257c93", size = 41594, upload-time = "2026-12-02T23:16:44.625Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2c/f4/91f3d4fdc7263d85308ef956b92f302f94d1f2f70c4276b1635d3079f13e/livekit_plugins_openai-1.9.6.tar.gz", hash = "sha256:666cc119209bb6bf7d83562e2a41816c0b649079c5a4d63a3b6cf05c11881310", size = 42738, upload-time = "2026-12-18T19:39:14.729Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/96/f0/990fb492f81418f4ced2323735155f69bd523fb5e42aa3b5224dc8947db4/livekit_plugins_openai-1.9.1-py3-none-any.whl", hash = "sha256:5e97028b5924cf93fb36c4dca1a9374072a8129739b159d97b8bad153dac4bca", size = 49160, upload-time = "2026-12-02T23:16:43.549Z" },
+    { url = "https://files.pythonhosted.org/packages/52/dd/6a261cdfdafdd44d8c7129898b883e65e92726cde0e7ba57fca287114022/livekit_plugins_openai-1.9.6-py3-none-any.whl", hash = "sha256:389e8d68327de3447463defa5345f18563682e862dd3206a751e07e88264f6f4", size = 50450, upload-time = "2026-12-18T19:39:13.627Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-perplexity"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
     { name = "livekit-agents", extra = ["openai"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8a/df/72cd509ec3ae509453ec8c19b2e6c2beca47107e907836932a24df109441/livekit_plugins_perplexity-1.9.1.tar.gz", hash = "sha256:661fda1294036c7c5c262505417b0ee6bc21178482a86e258419b81dc84802a8", size = 7592, upload-time = "2026-12-02T18:35:30.233Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8e/54/819a0739364d3993bb3186498596b30961f6bb6a51ad3c8272de2e7ba812/livekit_plugins_perplexity-1.9.6.tar.gz", hash = "sha256:ed6ba253f0144c2b5f8d268e05338fe96ed5328e15d47650ca1705a28a7d06c7", size = 7649, upload-time = "2026-12-18T19:39:18.607Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a0/26/e6c9df731bef6788766e610805fe77d5f9bc8bb94c03878bf4d2bd1fd9a3/livekit_plugins_perplexity-1.9.1-py3-none-any.whl", hash = "sha256:f3be78a3b18d77dd464664542599528ae1f7e98fa5e09db83aba356e9eccaf10", size = 10484, upload-time = "2026-12-02T18:35:28.953Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/c1/b11406a70bc31af2bf8aa3547d4534f00682da7c74588f37ec3241149b91/livekit_plugins_perplexity-1.9.6-py3-none-any.whl", hash = "sha256:f6fcb13f4c1cc526ff732a000d3aa4ddc93b6e5578969b6dc52d211665884a3a", size = 10549, upload-time = "2026-12-18T19:39:17.501Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-phonic"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1901,53 +1901,53 @@ dependencies = [
     { name = "phonic" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/67/55/aa791b53de02b2b55e7e2de81e48608eae910bafaf1221df7c61887660c4/livekit_plugins_phonic-1.9.1.tar.gz", hash = "sha256:51f659bc2028336f1972d2c23863947eba39e7c37e9e85e38a3f466ce201c88d", size = 23112, upload-time = "2026-12-02T23:16:48.34Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a7/11/8c561b84afbe30926f00058cb4c82d55039d22c8c059d70c2619cd208a6a/livekit_plugins_phonic-1.9.6.tar.gz", hash = "sha256:8c905966e35514fafb64f8a039c219951ca0ffd22df7c82c820652e45f0eb776", size = 23107, upload-time = "2026-12-18T19:39:19.881Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/57/6d/ad067db2234dc67331d135113b362f672e3000650368e8b70ce6ced2bab9/livekit_plugins_phonic-1.9.1-py3-none-any.whl", hash = "sha256:543b9ced22a9c48bcf807c3818241200dc1338cdecd162d87e74bcb2eda2a31a", size = 23385, upload-time = "2026-12-02T23:16:46.989Z" },
+    { url = "https://files.pythonhosted.org/packages/87/e8/f9256841104d48e24725f9df56f384528e990dee1620ba46da166276bca8/livekit_plugins_phonic-1.9.6-py3-none-any.whl", hash = "sha256:f55965eb094cffe74f7ecd7725573a20e17b88a790f4e7a4f838512a76ebabaf", size = 23389, upload-time = "2026-12-18T19:39:18.625Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-resemble"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b0/e8/3f5356698aadf0b4f037da4498f7e894d35e740b25f269ef78c3123f88cb/livekit_plugins_resemble-1.9.1.tar.gz", hash = "sha256:d8cedd84b86914abf4f9e73945bf78b4e48db81a6d41fcdef326aa1a4485d93f", size = 8016, upload-time = "2026-12-02T18:35:24.066Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6e/73/6b42c66d6261b6c579dbc2fa0f606b1aab78046ab0c166a6e535ceef3120/livekit_plugins_resemble-1.9.6.tar.gz", hash = "sha256:a5c774350e64bf8d83970155cfb5374d07c9b14347253dff99ac9b6a21688d25", size = 8028, upload-time = "2026-12-18T19:39:24.231Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/93/cf/6e54ca9c5ba0036ac842b88a10872c4f4bafd884a47d99ffb72fd17d249c/livekit_plugins_resemble-1.9.1-py3-none-any.whl", hash = "sha256:aee9ad9014c5237c02f72f5fb94b2bfd7547f57ac15ab771952fa584e120af55", size = 8886, upload-time = "2026-12-02T18:35:23.017Z" },
+    { url = "https://files.pythonhosted.org/packages/02/6b/49cb1f57564f58893e55d741eacbbda769fdb66a09a08a64d17ea65f0a62/livekit_plugins_resemble-1.9.6-py3-none-any.whl", hash = "sha256:84e6a6373692c6d6eca20e8e9eb0fe1cbc80355a675a0b9dd451f95e5ede206c", size = 8898, upload-time = "2026-12-18T19:39:23.346Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-respeecher"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "livekit-agents" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/36/9f/b4c6fc7b64f61b909c52b213e75d87514c10b9f1cc06d5bccfdfe827a19b/livekit_plugins_respeecher-1.9.1.tar.gz", hash = "sha256:e32fc04b52e53cbc06e1210bbe08e6fa8a2acb24f4d52df6822a96353fc5e234", size = 7954, upload-time = "2026-12-02T18:35:26.183Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8c/96/eded0ecce7149437377ec49c13f719992986ac5fe09f49935c2c29e9ea99/livekit_plugins_respeecher-1.9.6.tar.gz", hash = "sha256:9e72bdd5d20b227a8973cc32a02a115d109fa43256354183c2dae9abbfd7f980", size = 7965, upload-time = "2026-12-18T19:39:35.058Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e8/36/72ad2238dfe3cef64a0af278a84ae3fa156e16a14379db13160caf76da94/livekit_plugins_respeecher-1.9.1-py3-none-any.whl", hash = "sha256:358b0ace9f08aa0d34986f7031b5568ca0f2d39bb31578e2d5e065c016347dea", size = 8917, upload-time = "2026-12-02T18:35:25.177Z" },
+    { url = "https://files.pythonhosted.org/packages/14/ca/3d32e9e39086e40f8042936b9157ec96d6758a3d7a0219828a50dda23c6f/livekit_plugins_respeecher-1.9.6-py3-none-any.whl", hash = "sha256:fe5073a81ad155ed5efee97c0bbf100cad4d3f2fb7173fd98cafa7094deba79c", size = 8931, upload-time = "2026-12-18T19:39:34.14Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-rime"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents", extra = ["codecs"] },
     { name = "protobuf" },
     { name = "rime-api" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/09/c4/5ce29b368b069ccae63e575acd29e34fa56ef429ebd49a686f915593ea7e/livekit_plugins_rime-1.9.1.tar.gz", hash = "sha256:9a861757cd916225566d732cf041c9c7ce761e8120b20867c8af36d699f4fd16", size = 69868, upload-time = "2026-12-02T23:16:56.379Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b3/9c/22498bf231d6e2b8c90b2c5a13ed66110f19e2e0f50bc8260d068df58ebb/livekit_plugins_rime-1.9.6.tar.gz", hash = "sha256:8a0493339e86116a8534141b769942e0e7e9a8fc280e92e3a93d980b86fcdeaa", size = 72631, upload-time = "2026-12-18T19:39:38.071Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a7/5f/37e69a0d4424bb49edfcdb5fb68bc7df6f22c2c779f283319c027d41726e/livekit_plugins_rime-1.9.1-py3-none-any.whl", hash = "sha256:7ecec466bb2cc5b8c38a328bb36c3cc7e3df98c6dee012d1b831811248a905cf", size = 69985, upload-time = "2026-12-02T23:16:55.1Z" },
+    { url = "https://files.pythonhosted.org/packages/ba/69/d2daba2bf857ac8ca8b5f3cd63bc3470386b0e562918887114fdc13bc862/livekit_plugins_rime-1.9.6-py3-none-any.whl", hash = "sha256:bac1b19430900443ede2ea290ef395b0e15145c23102b49d6e9ee325ce91bc23", size = 72256, upload-time = "2026-12-18T19:39:37.008Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-sarvam"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
@@ -1955,14 +1955,14 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c3/3f/ec3654591abfdfe395af45fd81a00c232a0d2d58540504062ad07d29a5da/livekit_plugins_sarvam-1.9.1.tar.gz", hash = "sha256:18b481ff69afd4d7344dba57bef32fafe8c1b0e8d34a22ee96c2fda0ef1b4f06", size = 59323, upload-time = "2026-12-02T23:16:58.608Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d4/e1/49596e3bdf2c212853331c30443f6b77c0a7ecf108df4a5cc1284b349a93/livekit_plugins_sarvam-1.9.6.tar.gz", hash = "sha256:d5d413cf12445f5029451da648d1002522334704ec890e864e42c5e43e5c7eb5", size = 59082, upload-time = "2026-12-18T19:39:47.861Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/aa/1c/0f5e3e656f50020e76a789ec4d5df7c2ac94e2259c6d628875e0d93a1797/livekit_plugins_sarvam-1.9.1-py3-none-any.whl", hash = "sha256:c6155983f4a1422595c03b561e6cfd33697e4c5a14064da0cc71e806019eea27", size = 64065, upload-time = "2026-12-02T23:16:57.53Z" },
+    { url = "https://files.pythonhosted.org/packages/40/f2/81d5a766aa675174445759efd6175c4c203547faa00d4a4b61e642c9e819/livekit_plugins_sarvam-1.9.6-py3-none-any.whl", hash = "sha256:38f28d616cf2ddb0c3de033c1bd29750c0739fb53439c044a4bcf3d1ab22790f", size = 63830, upload-time = "2026-12-18T19:39:46.793Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-silero"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents" },
@@ -1970,88 +1970,88 @@ dependencies = [
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "onnxruntime" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/71/f9/6b53823bc015637e1aae7f967ed20f8c2f7bcfc4930cc12ee05321d3eac6/livekit_plugins_silero-1.9.1.tar.gz", hash = "sha256:bd0d9d9103c946daab1b2697ec0c1eacced87c8e3d319d5fdcb1c9f06c6e824e", size = 1955787, upload-time = "2026-12-02T18:35:51.17Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c1/fb/7184c3c3216e1eca485aba22f666b25854af8b631c18301728635e902767/livekit_plugins_silero-1.9.6.tar.gz", hash = "sha256:796a227fc45ecff7740390669bc8ab8de65f822013a3126fbdfe4561cf3c9881", size = 1955775, upload-time = "2026-12-18T19:39:44.844Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bd/f2/8ad49f6eb7a77faa2b50251106ef8ba67941b731b8f07dc0361217b4fb3e/livekit_plugins_silero-1.9.1-py3-none-any.whl", hash = "sha256:7df3412640d0415b92f73cbc279a13654dc39084e2a940cdf425245fc17882cf", size = 3903421, upload-time = "2026-12-02T18:35:49.374Z" },
+    { url = "https://files.pythonhosted.org/packages/c7/81/396de624a2c08b5d9b248b83f573ac8bad44d0049f39ea392050aab3f4c4/livekit_plugins_silero-1.9.6-py3-none-any.whl", hash = "sha256:420c61b2fca3052fc53bc7f93badee9e3266ad21d4b8e8a767916b8515bafbdf", size = 3903420, upload-time = "2026-12-18T19:39:43.024Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-simplismart"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents", extra = ["codecs"] },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4b/60/317588302d934152949fa38ac92cec7f9b7172ea23b256d9e6cb24bf3b77/livekit_plugins_simplismart-1.9.1.tar.gz", hash = "sha256:6792f877d2078eb14ed574867747f1cb0a1d86809f7d401424e99727eeb2d58f", size = 11019, upload-time = "2026-12-02T23:16:58.836Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ce/2b/971755ca89fc9f0708aa0f45795ff20a3ec8392687c473953d22aac28fa7/livekit_plugins_simplismart-1.9.6.tar.gz", hash = "sha256:a509ece1565f562cbf6626741b81b4ef6b88d1fa0cc3eddaf79b76a56e659c69", size = 10363, upload-time = "2026-12-18T19:39:52.07Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/06/20/3478a714593098574430f243422debb25dd8f9439c91882314128c75bb79/livekit_plugins_simplismart-1.9.1-py3-none-any.whl", hash = "sha256:5c8d1182c42b0b90219aa5aa91f22beeb376f773b5c22e6dfbf6dd31b89e0020", size = 12881, upload-time = "2026-12-02T23:16:57.887Z" },
+    { url = "https://files.pythonhosted.org/packages/66/10/bb8c59847caf6d773fb79eb0f4925fb0eaf534b5596f40d03d09abe3fa62/livekit_plugins_simplismart-1.9.6-py3-none-any.whl", hash = "sha256:bdd92d4eab5675f030ff21da912c40e4689d707bde925379f3acbcabfa0cba2a", size = 12156, upload-time = "2026-12-18T19:39:50.973Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-smallestai"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents", extra = ["codecs"] },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f2/25/25bc83472b31d294d945189e7263d4a677bda98499a5649187db8a6a6917/livekit_plugins_smallestai-1.9.1.tar.gz", hash = "sha256:4af5502df14d880049784fe9f97791965309a05bbf2150eef57bb1bff355bf0a", size = 20691, upload-time = "2026-12-02T18:35:52.776Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c3/bd/532cc19881d478e8b71ffcef75eb0667235af034caa01ad0200019445f98/livekit_plugins_smallestai-1.9.6.tar.gz", hash = "sha256:c2a32a9fb1502011af68039be9b5ef183d50755392ef7974da4c4cb82448dd67", size = 20841, upload-time = "2026-12-18T19:39:59.654Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9a/4b/369f28ee8c9169e1a66efa02c1833c320f0d6f298d91314f8bb65ffc19d6/livekit_plugins_smallestai-1.9.1-py3-none-any.whl", hash = "sha256:2b49378e4cdf85967fa7fbd4b5ca6d398b6fe3e0394825719d17ecf8d0716052", size = 22412, upload-time = "2026-12-02T18:35:51.463Z" },
+    { url = "https://files.pythonhosted.org/packages/cf/99/6888d43384fda09b9564e57b1e286d7ba1479725d8701c7fb113396b95eb/livekit_plugins_smallestai-1.9.6-py3-none-any.whl", hash = "sha256:8678143c76b29c80872f86bf8ab94a32c9fa0c2a99a9d0dad3f57003fc363ba4", size = 22597, upload-time = "2026-12-18T19:39:58.646Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-soniox"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/84/8a/194b8d92451c7daad39d04a2e294120da12a4b06010b43167092f7a7ea6a/livekit_plugins_soniox-1.9.1.tar.gz", hash = "sha256:39cded2249b7395f769395dc59705577a7e94414533858744112e612409af36c", size = 21894, upload-time = "2026-12-02T23:17:00.319Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/26/549cf7e1c7c75b863615af911b0a6625d6ef395d7dc07f0bdfcd3a47b483/livekit_plugins_soniox-1.9.6.tar.gz", hash = "sha256:d37143b51cb4eb7f8d9569c35c8a4d6b2ca4a7da04245403ee812654ec213191", size = 30284, upload-time = "2026-12-18T19:40:06.072Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c9/e7/ab959ffe01d0efe68f405ff4fc428c571acab82f4cd84a8b688791debbb6/livekit_plugins_soniox-1.9.1-py3-none-any.whl", hash = "sha256:b6729575808783c22dc822a251ac834468cb17db9b2ab6c58edb7b949b20dcc7", size = 22740, upload-time = "2026-12-02T23:16:59.288Z" },
+    { url = "https://files.pythonhosted.org/packages/04/86/85a51125ffed381d7ba4661769c02888e5fe1fae88e1737604c3f3b67382/livekit_plugins_soniox-1.9.6-py3-none-any.whl", hash = "sha256:f44d1607a49cc0f7c0070d744d22f6240dd9f68d89c6ef6d478d6eb293d41c84", size = 31255, upload-time = "2026-12-18T19:40:05.05Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-speechify"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
     { name = "livekit-agents", extra = ["codecs"] },
     { name = "speechify-api" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b0/48/7b1b19dbc3c5f7909175bd3ea6e010f4abad263ec3c21541c5c7efdb4aa6/livekit_plugins_speechify-1.9.1.tar.gz", hash = "sha256:a70b36269f6a104c216588c11f0f673344ba766abe77c17a89d3557d554d8dc1", size = 9422, upload-time = "2026-12-02T18:35:53.95Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/43/d7/477fea8d586f52092c8f819845dd3b8eb930c84c833f59e3e91d2eb61445/livekit_plugins_speechify-1.9.6.tar.gz", hash = "sha256:84ec87cfb9b0243ffa0bb86a8cf20a49a0c25eeb0f53a9f87cc490a89c35dc91", size = 9404, upload-time = "2026-12-18T19:40:13.81Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b9/1e/a9247ba985162351489ec43f76996852ea6149e4964d557edede3b878a79/livekit_plugins_speechify-1.9.1-py3-none-any.whl", hash = "sha256:ece57a797c41bda7ebb74c44c11a32e44627db3ae2b21d3e1b5be09083fda054", size = 10865, upload-time = "2026-12-02T18:35:52.767Z" },
+    { url = "https://files.pythonhosted.org/packages/3b/4f/7eea5b5d105cb9ffeb3bf000eaa3c193189037e3a98c9313041e90a895cf/livekit_plugins_speechify-1.9.6-py3-none-any.whl", hash = "sha256:5d1117b34c3cb591d8355f0f2bff38ac3642b3ae89bbfbf316bac54291a666c5", size = 10851, upload-time = "2026-12-18T19:40:12.762Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-ultravox"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livekit-agents", extra = ["codecs"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d8/c0/08ee4e255def84517a9711e19c70187f5e5841888a7fff48c9619edf732b/livekit_plugins_ultravox-1.9.1.tar.gz", hash = "sha256:b558f039cbf9c4fca9c399210fa4aac4a03440ff9d6c5a278ea43a35949a36b9", size = 19917, upload-time = "2026-12-02T23:17:15.128Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1a/26/2713a54df2cc822c9c182a5dbed9edfb9338c328a5767db6d179e0b4ca7c/livekit_plugins_ultravox-1.9.6.tar.gz", hash = "sha256:00c2c2993be8a97d855c4b68269044cb7de7d56a6e931ac35d7ee92335ad4830", size = 20054, upload-time = "2026-12-18T19:40:38.148Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/29/61/70d9aee4a91a2906b63d3cddf1c07a9394d7020a9e00f664b2caabf199a5/livekit_plugins_ultravox-1.9.1-py3-none-any.whl", hash = "sha256:4a81ce80f3fb99df5be104b16119f81d841f31c7b1fb9193c3721baa419ce481", size = 21662, upload-time = "2026-12-02T23:17:14.141Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/75/6e7cb604f53bea2f820803fbbc439008dc27c57e4c823b60c699993f35b6/livekit_plugins_ultravox-1.9.6-py3-none-any.whl", hash = "sha256:055a957ecf9fa077f037105a16d8eb9d2051661d6cd93a5effcd252f92fe9b24", size = 21714, upload-time = "2026-12-18T19:40:37.064Z" },
 ]
 
 [[package]]
 name = "livekit-plugins-xai"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
     { name = "livekit-agents", extra = ["openai"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/00/24/43ac4c189c2e48493957fcc9180a4bc39735fb5ace32b4ee6271eaace60f/livekit_plugins_xai-1.9.1.tar.gz", hash = "sha256:5c6a8638ce9ce8722d56825f74a0aba187cf5358ce7fb2bfe45065c9d7de256b", size = 18407, upload-time = "2026-12-02T18:36:36.328Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/af/ce/f3e0e83158281766c7d0ee069833ffdb91a1db526f3223124dec23503b0b/livekit_plugins_xai-1.9.6.tar.gz", hash = "sha256:25a899e22929d56bfbefd3ecbd04d9ec2c68b7f482107ad140c4fe984622a95b", size = 18729, upload-time = "2026-12-18T19:40:44.381Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ed/e5/71dbed699ee28b30c5b03552a2ea55d644c629c6fc91b7e9a29423aac471/livekit_plugins_xai-1.9.1-py3-none-any.whl", hash = "sha256:c716e9ad6dd1edbf735fdc1adcaaee42b8ba51a7301de173b4cca6f577ee5122", size = 22776, upload-time = "2026-12-02T18:36:35.239Z" },
+    { url = "https://files.pythonhosted.org/packages/45/c9/fecd69d0a8815c6fea17a52ecf0c0bdf1383a0c427b35454554b48f971cd/livekit_plugins_xai-1.9.6-py3-none-any.whl", hash = "sha256:756970a53ebfebc11da519c89007338ed137c55ff913f463dd1f6506a9213197", size = 23139, upload-time = "2026-12-18T19:40:43.426Z" },
 ]
 
 [[package]]
@@ -4525,7 +4525,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-providers"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "plugins/providers/shipvoice-plugins-providers" }
 dependencies = [
     { name = "shipvoice-sdk" },
@@ -4678,75 +4678,75 @@ xai = [
 
 [package.metadata]
 requires-dist = [
-    { name = "livekit-plugins-anthropic", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-anthropic", marker = "extra == 'anthropic'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-assemblyai", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-assemblyai", marker = "extra == 'assemblyai'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-asyncai", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-asyncai", marker = "extra == 'asyncai'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-baseten", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-baseten", marker = "extra == 'baseten'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-cambai", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-cambai", marker = "extra == 'cambai'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-cartesia", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-cartesia", marker = "extra == 'cartesia'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-cerebras", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-cerebras", marker = "extra == 'cerebras'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-deepgram", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-deepgram", marker = "extra == 'deepgram'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-elevenlabs", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-elevenlabs", marker = "extra == 'elevenlabs'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-fishaudio", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-fishaudio", marker = "extra == 'fishaudio'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-gladia", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-gladia", marker = "extra == 'gladia'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-gnani", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-gnani", marker = "extra == 'gnani'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-google", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-google", marker = "extra == 'google'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-google", marker = "extra == 'google-cloud'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-groq", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-groq", marker = "extra == 'groq'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-inworld", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-inworld", marker = "extra == 'inworld'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-lmnt", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-lmnt", marker = "extra == 'lmnt'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-minimax-ai", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-minimax-ai", marker = "extra == 'minimax'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-mistralai", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-mistralai", marker = "extra == 'mistralai'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-murf", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-murf", marker = "extra == 'murf'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-openai", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-openai", marker = "extra == 'openai'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-openai", marker = "extra == 'telnyx'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-openai", marker = "extra == 'together'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-perplexity", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-perplexity", marker = "extra == 'perplexity'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-phonic", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-phonic", marker = "extra == 'phonic'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-resemble", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-resemble", marker = "extra == 'resemble'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-respeecher", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-respeecher", marker = "extra == 'respeecher'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-rime", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-rime", marker = "extra == 'rime'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-sarvam", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-sarvam", marker = "extra == 'sarvam'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-silero", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-silero", marker = "extra == 'silero'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-simplismart", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-simplismart", marker = "extra == 'simplismart'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-smallestai", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-smallestai", marker = "extra == 'smallestai'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-soniox", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-soniox", marker = "extra == 'soniox'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-speechify", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-speechify", marker = "extra == 'speechify'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-ultravox", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-ultravox", marker = "extra == 'ultravox'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-xai", marker = "extra == 'all'", specifier = "==1.9.1" },
-    { name = "livekit-plugins-xai", marker = "extra == 'xai'", specifier = "==1.9.1" },
+    { name = "livekit-plugins-anthropic", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-anthropic", marker = "extra == 'anthropic'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-assemblyai", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-assemblyai", marker = "extra == 'assemblyai'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-asyncai", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-asyncai", marker = "extra == 'asyncai'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-baseten", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-baseten", marker = "extra == 'baseten'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-cambai", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-cambai", marker = "extra == 'cambai'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-cartesia", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-cartesia", marker = "extra == 'cartesia'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-cerebras", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-cerebras", marker = "extra == 'cerebras'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-deepgram", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-deepgram", marker = "extra == 'deepgram'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-elevenlabs", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-elevenlabs", marker = "extra == 'elevenlabs'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-fishaudio", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-fishaudio", marker = "extra == 'fishaudio'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-gladia", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-gladia", marker = "extra == 'gladia'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-gnani", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-gnani", marker = "extra == 'gnani'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-google", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-google", marker = "extra == 'google'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-google", marker = "extra == 'google-cloud'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-groq", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-groq", marker = "extra == 'groq'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-inworld", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-inworld", marker = "extra == 'inworld'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-lmnt", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-lmnt", marker = "extra == 'lmnt'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-minimax-ai", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-minimax-ai", marker = "extra == 'minimax'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-mistralai", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-mistralai", marker = "extra == 'mistralai'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-murf", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-murf", marker = "extra == 'murf'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-openai", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-openai", marker = "extra == 'openai'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-openai", marker = "extra == 'telnyx'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-openai", marker = "extra == 'together'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-perplexity", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-perplexity", marker = "extra == 'perplexity'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-phonic", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-phonic", marker = "extra == 'phonic'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-resemble", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-resemble", marker = "extra == 'resemble'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-respeecher", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-respeecher", marker = "extra == 'respeecher'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-rime", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-rime", marker = "extra == 'rime'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-sarvam", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-sarvam", marker = "extra == 'sarvam'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-silero", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-silero", marker = "extra == 'silero'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-simplismart", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-simplismart", marker = "extra == 'simplismart'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-smallestai", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-smallestai", marker = "extra == 'smallestai'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-soniox", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-soniox", marker = "extra == 'soniox'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-speechify", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-speechify", marker = "extra == 'speechify'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-ultravox", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-ultravox", marker = "extra == 'ultravox'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-xai", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-xai", marker = "extra == 'xai'", specifier = "==1.9.6" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
 ]
 provides-extras = ["anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "all"]
