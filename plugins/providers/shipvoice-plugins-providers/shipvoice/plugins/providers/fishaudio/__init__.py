@@ -9,7 +9,7 @@ plugin = DirectProvider(
     id="fishaudio",
     package="livekit-plugins-fishaudio",
     module="fishaudio",
-    stages=("tts",),
+    stages=("stt", "tts", "realtime"),
     credentials=("FISH_API_KEY",),
     speech=(("voice", "voice_id"), ("speed", "speed"), ("volume", "volume")),
 )

@@ -79,7 +79,7 @@ pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
 | Cerebras |  | ✓ |  |  | `provider.cerebras` |
 | Deepgram | ✓ |  | ✓ |  | `provider.deepgram` |
 | ElevenLabs | ✓ |  | ✓ |  | `provider.elevenlabs` |
-| Fish Audio |  |  | ✓ |  | `provider.fishaudio` |
+| Fish Audio | ✓ |  | ✓ | ✓ | `provider.fishaudio` |
 | Gladia | ✓ |  |  |  | `provider.gladia` |
 | Gnani |  |  | ✓ |  | `provider.gnani` |
 | Google Cloud | ✓ |  | ✓ |  | `provider.google-cloud` |
@@ -87,6 +87,7 @@ pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
 | Groq | ✓ | ✓ | ✓ |  | `provider.groq` |
 | Inworld | ✓ |  | ✓ |  | `provider.inworld` |
 | LMNT |  |  | ✓ |  | `provider.lmnt` |
+| Meta | ✓ |  |  | ✓ | `provider.meta` |
 | MiniMax |  |  | ✓ |  | `provider.minimax` |
 | Mistral AI | ✓ | ✓ | ✓ |  | `provider.mistralai` |
 | Murf |  |  | ✓ |  | `provider.murf` |

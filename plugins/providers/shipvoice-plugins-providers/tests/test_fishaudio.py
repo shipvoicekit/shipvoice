@@ -19,3 +19,10 @@ def test_it_registers_as_provider_fishaudio():
 def test_it_loads_livekits_own_plugin():
     plugin = PluginRegistry(discover()).load(("provider", "fishaudio"))
     plugin.load()
+
+
+def test_its_speech_to_speech_model_is_a_livekit_realtime_model():
+    from livekit.agents import llm
+
+    plugin = PluginRegistry(discover()).load(("provider", "fishaudio"))
+    assert issubclass(plugin.target("realtime"), llm.RealtimeModel)

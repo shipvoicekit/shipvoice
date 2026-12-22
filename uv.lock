@@ -1813,6 +1813,18 @@ wheels = [
 ]
 
 [[package]]
+name = "livekit-plugins-meta"
+version = "1.9.6"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livekit-agents" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/50/7b/712de3ff6adbedf6a13ec5a71b63fc9b77d70ebc1d0e6726b67920344a05/livekit_plugins_meta-1.9.6.tar.gz", hash = "sha256:0b34ed2d058af5c1bb480a8a190334fa07dcbb777d3ac625b2c8e2eb178dfc08", size = 14820, upload-time = "2026-12-18T19:38:51.271Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e4/a7/dc0b3fb8dcd0cbc2d97fe1caa12442d8e3ae4f18b994f1bbb7685de99736/livekit_plugins_meta-1.9.6-py3-none-any.whl", hash = "sha256:17e79996c12db8fc45395f0b29ea04246ca1d24149a310d17769073a9e67dc57", size = 17940, upload-time = "2026-12-18T19:38:50.223Z" },
+]
+
+[[package]]
 name = "livekit-plugins-minimax-ai"
 version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
@@ -4525,7 +4537,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-providers"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "plugins/providers/shipvoice-plugins-providers" }
 dependencies = [
     { name = "shipvoice-sdk" },
@@ -4549,6 +4561,7 @@ all = [
     { name = "livekit-plugins-groq" },
     { name = "livekit-plugins-inworld" },
     { name = "livekit-plugins-lmnt" },
+    { name = "livekit-plugins-meta" },
     { name = "livekit-plugins-minimax-ai" },
     { name = "livekit-plugins-mistralai" },
     { name = "livekit-plugins-murf" },
@@ -4617,6 +4630,9 @@ inworld = [
 ]
 lmnt = [
     { name = "livekit-plugins-lmnt" },
+]
+meta = [
+    { name = "livekit-plugins-meta" },
 ]
 minimax = [
     { name = "livekit-plugins-minimax-ai" },
@@ -4711,6 +4727,8 @@ requires-dist = [
     { name = "livekit-plugins-inworld", marker = "extra == 'inworld'", specifier = "==1.9.6" },
     { name = "livekit-plugins-lmnt", marker = "extra == 'all'", specifier = "==1.9.6" },
     { name = "livekit-plugins-lmnt", marker = "extra == 'lmnt'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-meta", marker = "extra == 'all'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-meta", marker = "extra == 'meta'", specifier = "==1.9.6" },
     { name = "livekit-plugins-minimax-ai", marker = "extra == 'all'", specifier = "==1.9.6" },
     { name = "livekit-plugins-minimax-ai", marker = "extra == 'minimax'", specifier = "==1.9.6" },
     { name = "livekit-plugins-mistralai", marker = "extra == 'all'", specifier = "==1.9.6" },
@@ -4749,7 +4767,7 @@ requires-dist = [
     { name = "livekit-plugins-xai", marker = "extra == 'xai'", specifier = "==1.9.6" },
     { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
 ]
-provides-extras = ["anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "all"]
+provides-extras = ["anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "all"]
 
 [[package]]
 name = "shipvoice-plugins-qdrant"
