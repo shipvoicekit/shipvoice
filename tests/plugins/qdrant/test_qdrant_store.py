@@ -1,14 +1,18 @@
-"""QdrantStore creates its collection at the fixed vector size, upserts
-embedded documents and returns scored chunks. The client and the embedder are
-stubbed."""
+"""QdrantStore on its real clients (qdrant-client and openai), against Qdrant's
+REST API and OpenAI's embeddings API served on localhost."""
 
 import asyncio
-from typing import ClassVar
+import threading
+import uuid
 
-import shipvoice.plugins.qdrant as qs
+import pytest
+
 from shipvoice.plugins.qdrant import QdrantStore
 from shipvoice.sdk.features.knowledge import Document
 from shipvoice.sdk.testing import settings
+from tests.plugins.service import Service, openai_embeddings
+
+VECTOR = [0.1, 0.2, 0.3, 0.4]
 
 
 def Settings(**values):
@@ -27,92 +31,94 @@ def Settings(**values):
     )
 
 
-def _settings():
-    return Settings(
-        knowledge_provider="qdrant",
-        qdrant_url="http://localhost:6333",
-        embedding_dim=4,
-        openai_api_key="sk-test",
+def ok(result):
+    return 200, {"result": result, "status": "ok", "time": 0.0}
+
+
+def uuid_ids(call):
+    """Qdrant's own rule: a point id is a UUID or a whole number."""
+    points = call.body.get("points", []) if call.body else []
+    for point in (p["id"] if isinstance(p, dict) else p for p in points):
+        if isinstance(point, str):
+            try:
+                uuid.UUID(point)
+            except ValueError:
+                return 400, {"status": {"error": f"Unable to parse UUID: {point}"}}
+    return ok({"operation_id": 1, "status": "completed"})
+
+
+@pytest.fixture
+def store(service: Service, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("OPENAI_BASE_URL", f"{service.url}/v1")
+    service.on("GET", "/", {"title": "qdrant", "version": "1.19.0"})
+    service.on("POST", "/v1/embeddings", openai_embeddings(VECTOR))
+    yield QdrantStore(
+        Settings(qdrant_url=service.url, openai_api_key="sk-test", embedding_dim=4)
     )
+    # qdrant-client checks the server's version on a thread of its own; let it
+    # finish before the fake server stops.
+    for thread in threading.enumerate():
+        if "_check_compatibility" in thread.name:
+            thread.join(timeout=5)
 
 
 def test_qdrant_fails_fast_without_embedding_key():
-    import pytest
-
-    # A blank key fails at construction, not at the first embed.
     with pytest.raises(ValueError, match="OPENAI_API_KEY"):
-        QdrantStore(
-            Settings(
-                knowledge_provider="qdrant",
-                qdrant_url="http://localhost:6333",
-                openai_api_key="",
-            )
-        )
+        QdrantStore(Settings(qdrant_url="http://localhost:6333", openai_api_key=""))
 
 
-def _patch_embedder(monkeypatch):
-    async def fake_embed(self, texts):
-        return [[0.1, 0.2, 0.3, 0.4] for _ in texts]
+def test_index_makes_the_collection_and_stores_any_document_id(store, service: Service):
+    service.on("GET", "/collections/faq/exists", *ok({"exists": False})[1:])
+    service.on("PUT", "/collections/faq", *ok(True)[1:])
+    service.on("PUT", "/collections/faq/points", uuid_ids)
 
-    monkeypatch.setattr(QdrantStore, "_embed", fake_embed)
+    docs = [Document(id="d1", text="hours 9 to 5", metadata={"src": "faq"})]
+    assert asyncio.run(store.index("faq", docs)) == 1
 
-
-def test_index_creates_collection_with_fixed_dim_and_upserts(monkeypatch):
-    _patch_embedder(monkeypatch)
-    seen = {"created": None, "upserts": []}
-
-    class FakeClient:
-        def __init__(self, *a, **k):
-            seen["init"] = k
-
-        async def collection_exists(self, collection):
-            return False
-
-        async def create_collection(self, collection_name, vectors_config):
-            seen["created"] = (collection_name, vectors_config)
-
-        async def upsert(self, collection_name, points):
-            seen["upserts"].append((collection_name, points))
-
-    monkeypatch.setattr(qs, "_client_factory", lambda s: FakeClient())
-    store = QdrantStore(_settings())
-    n = asyncio.run(store.index("faq", [Document(id="d1", text="hours 9 to 5")]))
-
-    assert n == 1
-    assert seen["created"][0] == "faq"
-    assert seen["created"][1]["size"] == 4  # fixed embedding_dim, not guessed
-    assert seen["upserts"][0][0] == "faq"
+    (made,) = service.made("PUT", "/collections/faq")
+    assert made.body == {"vectors": {"size": 4, "distance": "Cosine"}}
+    (embed,) = service.made("POST", "/v1/embeddings")
+    assert embed.body["input"] == ["hours 9 to 5"]
+    assert embed.headers["authorization"] == "Bearer sk-test"
+    (upsert,) = service.made("PUT", "/collections/faq/points")
+    (point,) = upsert.body["points"]
+    assert uuid.UUID(point["id"])
+    assert point["vector"] == pytest.approx(VECTOR)
+    assert point["payload"] == {
+        "id": "d1",
+        "text": "hours 9 to 5",
+        "metadata": {"src": "faq"},
+    }
 
 
-def test_query_embeds_text_and_returns_scored_chunks(monkeypatch):
-    _patch_embedder(monkeypatch)
+def test_query_returns_the_documents_own_id(store, service: Service):
+    def points(call):
+        assert call.body["query"] == {"nearest": pytest.approx(VECTOR)}
+        assert call.body["limit"] == 3
+        hit = {
+            "id": str(uuid.uuid4()),
+            "version": 1,
+            "score": 0.87,
+            "payload": {"id": "d1", "text": "hours 9 to 5", "metadata": {"src": "faq"}},
+        }
+        return ok({"points": [hit]})
 
-    class Hit:
-        def __init__(self):
-            self.id = "d1"
-            self.score = 0.87
-            self.payload = {"text": "hours 9 to 5", "metadata": {"src": "faq"}}
+    service.on("POST", "/collections/faq/points/query", points)
 
-    class FakeClient:
-        def __init__(self, *a, **k):
-            pass
+    (chunk,) = asyncio.run(store.query("faq", "what are the hours", top_k=3))
 
-        async def query_points(self, collection_name, query, limit, with_payload):
-            assert collection_name == "faq"
-            assert len(query) == 4  # the embedded query vector
-            assert limit == 3
+    assert (chunk.id, chunk.text, chunk.score) == ("d1", "hours 9 to 5", 0.87)
+    assert chunk.metadata == {"src": "faq"}
 
-            class R:
-                points: ClassVar[list] = [Hit()]
 
-            return R()
+def test_delete_removes_the_points_index_made(store, service: Service):
+    service.on("GET", "/collections/faq/exists", *ok({"exists": True})[1:])
+    service.on("PUT", "/collections/faq/points", uuid_ids)
+    service.on("POST", "/collections/faq/points/delete", uuid_ids)
 
-    monkeypatch.setattr(qs, "_client_factory", lambda s: FakeClient())
-    store = QdrantStore(_settings())
-    chunks = asyncio.run(store.query("faq", "what are the hours", top_k=3))
+    asyncio.run(store.index("faq", [Document(id="d1", text="hours 9 to 5")]))
+    asyncio.run(store.delete("faq", ["d1"]))
 
-    assert len(chunks) == 1
-    assert chunks[0].id == "d1"
-    assert chunks[0].score == 0.87
-    assert chunks[0].text == "hours 9 to 5"
-    assert chunks[0].metadata == {"src": "faq"}
+    (upsert,) = service.made("PUT", "/collections/faq/points")
+    (delete,) = service.made("POST", "/collections/faq/points/delete")
+    assert delete.body == {"points": [upsert.body["points"][0]["id"]]}

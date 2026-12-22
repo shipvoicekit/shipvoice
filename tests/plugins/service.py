@@ -93,3 +93,32 @@ def start(service: Service) -> ThreadingHTTPServer:
     service.url = f"http://127.0.0.1:{server.server_address[1]}"
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
+
+
+def openai_embeddings(vector: list[float]) -> Answer:
+    """OpenAI's POST /v1/embeddings: `vector` for every input, in the format asked."""
+    import base64
+    import struct
+
+    def answer(call: Call) -> tuple[Any, ...]:
+        if set(call.body) - {"model", "input", "encoding_format"}:
+            return 400, {"error": {"message": f"unexpected fields: {call.body}"}}
+        inputs = call.body["input"]
+        if call.body.get("encoding_format") == "base64":
+            packed = struct.pack(f"<{len(vector)}f", *vector)
+            item: Any = base64.b64encode(packed).decode()
+        else:
+            item = vector
+        data = [
+            {"object": "embedding", "index": i, "embedding": item}
+            for i in range(len(inputs))
+        ]
+        usage = {"prompt_tokens": len(inputs), "total_tokens": len(inputs)}
+        return 200, {
+            "object": "list",
+            "model": call.body["model"],
+            "data": data,
+            "usage": usage,
+        }
+
+    return answer
