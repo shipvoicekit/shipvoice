@@ -107,6 +107,8 @@ pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
 | Ultravox |  |  |  | ✓ | `provider.ultravox` |
 | xAI |  | ✓ |  | ✓ | `provider.xai` |
 
+Two providers also fill the full duplex stage, 'duplex': OpenAI with GPT-Live, which hands its work to the agent to run on the agent's own LLM, and Google Gemini with Gemini Live Duplex, which calls tools itself.
+
 ### Memory, knowledge, noise and integrations
 
 | Plugin | Slot | What it does | Entry point |

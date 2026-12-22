@@ -19,3 +19,29 @@ def test_it_registers_as_provider_():
 def test_it_loads_livekits_own_plugin():
     plugin = PluginRegistry(discover()).load(("provider", "openai"))
     plugin.load()
+
+
+def test_its_full_duplex_model_hands_its_work_to_the_agent():
+    from livekit.agents import llm
+
+    plugin = PluginRegistry(discover()).load(("provider", "openai"))
+    assert "duplex" in plugin.stages
+    assert issubclass(plugin.target("duplex"), llm.DuplexModel)
+    assert plugin.delegates("duplex", "gpt-live-1")
+    assert not plugin.delegates("realtime", "gpt-realtime-2.1")
+    built = plugin.build("duplex", "gpt-live-1", api_key="k")
+    assert built._opts.delegation == "client"
+
+
+def test_an_answer_goes_back_on_the_delegation_it_answers():
+    from types import SimpleNamespace
+
+    said = []
+    session = SimpleNamespace(
+        append_commentary=lambda text, delegation_id=None: said.append(
+            (text, delegation_id)
+        )
+    )
+    plugin = PluginRegistry(discover()).load(("provider", "openai"))
+    plugin.answer_delegation(session, "d1", "It is covered.")
+    assert said == [("It is covered.", "d1")]

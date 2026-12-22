@@ -19,3 +19,12 @@ def test_it_registers_as_provider_google():
 def test_it_loads_livekits_own_plugin():
     plugin = PluginRegistry(discover()).load(("provider", "google"))
     plugin.load()
+
+
+def test_its_full_duplex_model_takes_tools_itself():
+    from livekit.agents import llm
+
+    plugin = PluginRegistry(discover()).load(("provider", "google"))
+    assert "duplex" in plugin.stages
+    assert issubclass(plugin.target("duplex"), llm.DuplexModel)
+    assert not hasattr(plugin, "delegates")
