@@ -51,7 +51,7 @@ def check_package(package: str) -> list[Problem]:
             Problem(
                 problem=f"{package} is not installed",
                 cause="check reads the package from this environment",
-                fix=f"install it first, for example 'uv sync --package {package}'",
+                fix=f"install it first, for example 'uv pip install {package}'",
             )
         ]
     declared = [ep for ep in dist.entry_points if ep.group == GROUP]

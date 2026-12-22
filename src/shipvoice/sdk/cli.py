@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
             print(error, file=sys.stderr)
             return 1
         print(
-            f"Wrote {folder}. Next: 'uv sync --all-packages', then 'uv run pytest {folder}/tests'."
+            f"Wrote {folder}. Next: 'uv pip install -e {folder}', then 'uv run pytest {folder}/tests'."
         )
         return 0
 

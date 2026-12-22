@@ -122,7 +122,7 @@ def fit_problems(package: str, constraints: str) -> list[Problem]:
             Problem(
                 problem=f"{package} is not installed",
                 cause="check reads the package from this environment",
-                fix=f"install it first, for example 'uv sync --package {package}'",
+                fix=f"install it first, for example 'uv pip install {package}'",
             )
         ]
     pinned = pins(constraints)
