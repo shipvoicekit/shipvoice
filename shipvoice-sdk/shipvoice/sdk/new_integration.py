@@ -30,7 +30,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.integrations"]
-"integration.{plugin_id}" = "shipvoice.integrations.{plugin_id}:plugin"
+"integration.{plugin_id}" = "shipvoice.plugins.{plugin_id}:plugin"
 
 [dependency-groups]
 dev = ["pytest>=8"]
@@ -79,7 +79,7 @@ def _test(plugin_id: str) -> str:
     return f"""import asyncio
 
 import httpx
-from shipvoice.integrations.{plugin_id} import plugin
+from shipvoice.plugins.{plugin_id} import plugin
 
 
 def test_it_asks_for_a_key_before_it_is_connected():
@@ -141,7 +141,7 @@ def new_integration(plugin_id: str, root: Path) -> Path:
     """Write the repository under root/shipvoice-integration-<id>/ and return it."""
     package = f"shipvoice-integration-{plugin_id.replace('_', '-')}"
     folder = root / package
-    code_dir = folder / "shipvoice" / "integrations" / plugin_id
+    code_dir = folder / "shipvoice" / "plugins" / plugin_id
     code_dir.mkdir(parents=True)
     (folder / "tests").mkdir()
     (folder / ".github" / "workflows").mkdir(parents=True)

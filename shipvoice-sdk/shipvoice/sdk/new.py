@@ -1,9 +1,10 @@
 """'shipvoice-sdk new <slot> <id>': a plugin package that installs, loads and passes its test.
 
 The package lands in 'plugins/<kind>/shipvoice-plugins-<id>/', the layout every
-ShipVoice plugin uses, with its code under 'shipvoice/plugins/<kind>/<id>/' (no
-'__init__.py' in 'shipvoice/plugins/' or '<kind>/', so all plugins share one
-import path: 'from shipvoice.plugins.memory import mem0').
+ShipVoice plugin uses. Its code goes under 'shipvoice/plugins/<id>/', or
+'shipvoice/models/<id>/' for a provider, with no '__init__.py' in 'shipvoice/',
+'shipvoice/plugins/' or 'shipvoice/models/', so every package shares one import
+path: 'from shipvoice.plugins import mem0', 'from shipvoice.models import openai'.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from shipvoice.sdk.registry import sdk_requirement
 
-# The slots 'new' writes, and the folder each lives in.
+# The slots 'new' writes, and the repository folder each lives in.
 KINDS = {
     "provider": "providers",
     "memory": "memory",
@@ -22,6 +23,12 @@ KINDS = {
 }
 
 _ID = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+def module(slot: str, plugin_id: str) -> str:
+    """The import path of a new plugin: models for a provider, plugins otherwise."""
+    space = "models" if slot == "provider" else "plugins"
+    return f"shipvoice.{space}.{plugin_id}"
 
 
 class NewError(ValueError):
@@ -40,14 +47,14 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"{slot}.{plugin_id}" = "shipvoice.plugins.{KINDS[slot]}.{plugin_id}:plugin"
+"{slot}.{plugin_id}" = "{module(slot, plugin_id)}:plugin"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# No __init__.py in shipvoice/, shipvoice/plugins/ or its kind folder: every ShipVoice package shares the one import path.
+# No __init__.py in shipvoice/, shipvoice/plugins/ or shipvoice/models/: every ShipVoice package shares the one import path.
 packages = ["shipvoice"]
 '''
 
@@ -243,7 +250,7 @@ def new_package(slot: str, plugin_id: str, root: Path) -> Path:
     # A provider wraps its vendor's LiveKit plugin: add 'livekit-plugins-<vendor>'
     # pinned exactly once you know its name. Tools are LiveKit function tools.
     extra = '\n    "livekit-agents==1.9.1",' if slot in ("provider", "tool") else ""
-    code_dir = folder / "shipvoice" / "plugins" / KINDS[slot] / plugin_id
+    code_dir = folder.joinpath(*module(slot, plugin_id).split("."))
     code_dir.mkdir(parents=True)
     (folder / "tests").mkdir()
     (folder / "pyproject.toml").write_text(_pyproject(slot, plugin_id, what, extra))
