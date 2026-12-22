@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"knowledge.qdrant" = "shipvoice.plugins.knowledge.qdrant:plugin"
+"knowledge.qdrant" = "shipvoice.plugins.qdrant:plugin"
 
 [build-system]
 requires = ["hatchling"]

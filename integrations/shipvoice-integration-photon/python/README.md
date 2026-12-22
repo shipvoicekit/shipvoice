@@ -14,7 +14,7 @@ pip install "shipvoice-integration-photon[livekit]"
 
 ```python
 from shipvoice.sdk.livekit import tools
-from shipvoice.integrations.photon import plugin
+from shipvoice.plugins.photon import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

@@ -10,9 +10,9 @@ from typing import Any
 
 import httpx
 import pytest
-from shipvoice.integrations.instantly import OUTREACH, plugin
-from shipvoice.integrations.instantly import test as check_key
-from shipvoice.integrations.instantly.outreach import (
+from shipvoice.plugins.instantly import OUTREACH, plugin
+from shipvoice.plugins.instantly import test as check_key
+from shipvoice.plugins.instantly.outreach import (
     campaign_of,
     mailbox_of,
     sequence_of,

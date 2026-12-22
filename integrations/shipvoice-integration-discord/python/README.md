@@ -12,7 +12,7 @@ pip install "shipvoice-integration-discord[livekit]"
 
 ```python
 from shipvoice.sdk.livekit import tools
-from shipvoice.integrations.discord import plugin
+from shipvoice.plugins.discord import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

@@ -2,7 +2,7 @@
 
     from fastapi import FastAPI
     from shipvoice.sdk.integrations.serve import router
-    from shipvoice.integrations.instantly import plugin
+    from shipvoice.plugins.instantly import plugin
 
     app = FastAPI()
     app.include_router(router(plugin), prefix="/instantly")

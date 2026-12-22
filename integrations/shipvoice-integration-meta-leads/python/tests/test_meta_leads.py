@@ -11,8 +11,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from shipvoice.integrations.meta_leads import LEAD_FORMS, plugin
-from shipvoice.integrations.meta_leads import test as check_token
+from shipvoice.plugins.meta_leads import LEAD_FORMS, plugin
+from shipvoice.plugins.meta_leads import test as check_token
 from shipvoice.sdk.integrations import FormsRefused, LeadForms
 from shipvoice.sdk.integrations.testing import load_integration
 

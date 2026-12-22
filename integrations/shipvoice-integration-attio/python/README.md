@@ -21,7 +21,7 @@ pip install "shipvoice-integration-attio[livekit]"
 
 ```python
 from shipvoice.sdk.livekit import tools
-from shipvoice.integrations.attio import plugin
+from shipvoice.plugins.attio import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

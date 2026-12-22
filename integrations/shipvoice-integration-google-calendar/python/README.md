@@ -12,7 +12,7 @@ pip install "shipvoice-integration-google-calendar[livekit]"
 
 ```python
 from shipvoice.sdk.livekit import tools
-from shipvoice.integrations.google_calendar import plugin
+from shipvoice.plugins.google_calendar import plugin
 
 agent = Agent(
     instructions="...",

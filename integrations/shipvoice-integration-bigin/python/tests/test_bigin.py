@@ -14,7 +14,7 @@ from typing import Any
 
 import httpx
 import pytest
-from shipvoice.integrations.bigin import alerts, crm
+from shipvoice.plugins.bigin import alerts, crm
 from shipvoice.sdk.integrations import CallLog, CrmRefused, HookRequest, RouteRequest
 from shipvoice.sdk.integrations.testing import context, load_integration
 

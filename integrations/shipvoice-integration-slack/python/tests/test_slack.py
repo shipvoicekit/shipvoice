@@ -12,8 +12,8 @@ from urllib.parse import parse_qs
 
 import httpx
 import pytest
-from shipvoice.integrations.slack import ALERTS, SlackAlerts, plugin
-from shipvoice.integrations.slack import test as check_values
+from shipvoice.plugins.slack import ALERTS, SlackAlerts, plugin
+from shipvoice.plugins.slack import test as check_values
 from shipvoice.sdk.integrations import Alerts, AlertsRefused
 from shipvoice.sdk.integrations.testing import load_integration
 from slack_sdk.web.async_client import AsyncWebClient
@@ -180,7 +180,7 @@ def test_a_post_reaches_its_channel_and_a_failure_is_said_not_raised(slack):
 
 
 def test_the_test_names_the_workspace(slack, monkeypatch):
-    import shipvoice.integrations.slack as module
+    import shipvoice.plugins.slack as module
 
     monkeypatch.setattr(module, "ALERTS", _alerts(slack))
     found = _run(lambda c: check_values(c, {"bot_token": GOOD_TOKEN}))

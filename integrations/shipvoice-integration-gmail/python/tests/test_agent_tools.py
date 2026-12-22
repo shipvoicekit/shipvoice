@@ -12,7 +12,7 @@ import httpx
 import pytest
 from livekit.agents.llm import RawFunctionTool
 from livekit.agents.llm.utils import prepare_function_arguments
-from shipvoice.integrations.gmail import plugin
+from shipvoice.plugins.gmail import plugin
 from shipvoice.sdk.livekit import tools
 from tests.test_gmail import ADDRESS, TOKEN, Box, Gmail
 

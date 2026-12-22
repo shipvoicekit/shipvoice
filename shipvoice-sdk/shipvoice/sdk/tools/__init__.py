@@ -8,7 +8,7 @@ sentences. 'shipvoice.sdk.livekit' turns these into LiveKit Agents
 function tools:
 
     from shipvoice.sdk.livekit import tools
-    from shipvoice.integrations.calcom import plugin
+    from shipvoice.plugins.calcom import plugin
 
     agent = Agent(instructions="...", tools=tools(plugin))
 

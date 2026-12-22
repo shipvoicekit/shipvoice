@@ -9,11 +9,11 @@ from typing import Any
 
 import httpx
 import pytest
-from shipvoice.integrations.treg import MARKET, plugin
-from shipvoice.integrations.treg import test as check_token
-from shipvoice.integrations.treg.catalog import tool_of
-from shipvoice.integrations.treg.market import read
-from shipvoice.integrations.treg.relay import balance_of
+from shipvoice.plugins.treg import MARKET, plugin
+from shipvoice.plugins.treg import test as check_token
+from shipvoice.plugins.treg.catalog import tool_of
+from shipvoice.plugins.treg.market import read
+from shipvoice.plugins.treg.relay import balance_of
 from shipvoice.sdk.integrations import (
     COMPANY,
     PERSON,

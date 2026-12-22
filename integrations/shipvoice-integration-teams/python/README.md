@@ -12,7 +12,7 @@ pip install "shipvoice-integration-teams[livekit]"
 
 ```python
 from shipvoice.sdk.livekit import tools
-from shipvoice.integrations.teams import plugin
+from shipvoice.plugins.teams import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

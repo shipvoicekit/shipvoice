@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from livekit.agents.llm import RawFunctionTool
 from livekit.agents.llm.utils import prepare_function_arguments
-from shipvoice.integrations.attio import crm, plugin
+from shipvoice.plugins.attio import crm, plugin
 from shipvoice.sdk.livekit import tools
 from shipvoice.sdk.tools import Call
 from tests.test_attio import LIST, FakeAttio, client

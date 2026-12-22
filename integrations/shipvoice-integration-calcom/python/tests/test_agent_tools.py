@@ -12,7 +12,7 @@ import httpx
 import pytest
 from livekit.agents.llm import RawFunctionTool
 from livekit.agents.llm.utils import prepare_function_arguments
-from shipvoice.integrations.calcom import plugin
+from shipvoice.plugins.calcom import plugin
 from shipvoice.sdk.livekit import tools
 from tests.test_calcom import EVENT, KEY, CalCom
 

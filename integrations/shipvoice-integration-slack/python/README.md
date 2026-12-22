@@ -12,7 +12,7 @@ pip install "shipvoice-integration-slack[livekit]"
 
 ```python
 from shipvoice.sdk.livekit import tools
-from shipvoice.integrations.slack import plugin
+from shipvoice.plugins.slack import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

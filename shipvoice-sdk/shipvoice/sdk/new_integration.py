@@ -40,7 +40,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# No __init__.py in shipvoice/ or shipvoice/integrations/: every ShipVoice package shares the one import path.
+# No __init__.py in shipvoice/ or shipvoice/plugins/: every ShipVoice package shares the one import path.
 packages = ["shipvoice"]
 '''
 

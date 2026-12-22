@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"memory.graphiti" = "shipvoice.plugins.memory.graphiti:plugin"
+"memory.graphiti" = "shipvoice.plugins.graphiti:plugin"
 
 [build-system]
 requires = ["hatchling"]

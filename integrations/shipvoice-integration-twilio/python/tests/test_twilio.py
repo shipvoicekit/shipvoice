@@ -9,8 +9,8 @@ from typing import Any
 
 import httpx
 import pytest
-from shipvoice.integrations.twilio import Twilio, plugin, twilio_login
-from shipvoice.integrations.twilio import test as check_values
+from shipvoice.plugins.twilio import Twilio, plugin, twilio_login
+from shipvoice.plugins.twilio import test as check_values
 from shipvoice.sdk.integrations import Carrier, CarrierRefused, Offer
 from shipvoice.sdk.integrations.testing import load_integration
 

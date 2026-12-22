@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 def test_zep_blank_url_falls_back_to_hosted_default(monkeypatch):
     # A blank URL falls back to the hosted default. Only the key is required.
-    import shipvoice.plugins.memory.zep as zm
+    import shipvoice.plugins.zep as zm
 
     s = SimpleNamespace(key="", url="")
     s.key = "key"
@@ -16,7 +16,7 @@ def test_zep_blank_url_falls_back_to_hosted_default(monkeypatch):
 
 
 def test_zep_adapter_maps_add_and_search(monkeypatch):
-    import shipvoice.plugins.memory.zep as zm
+    import shipvoice.plugins.zep as zm
 
     seen = {}
 

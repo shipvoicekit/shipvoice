@@ -10,7 +10,7 @@ pip install "shipvoice-integration-calcom[livekit]"
 
 ```python
 from shipvoice.sdk.livekit import tools
-from shipvoice.integrations.calcom import plugin
+from shipvoice.plugins.calcom import plugin
 
 agent = Agent(instructions="You book appointments.", tools=tools(plugin))
 ```

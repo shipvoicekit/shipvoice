@@ -12,7 +12,7 @@ pip install "shipvoice-integration-twilio[livekit]"
 
 ```python
 from shipvoice.sdk.livekit import tools
-from shipvoice.integrations.twilio import plugin
+from shipvoice.plugins.twilio import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

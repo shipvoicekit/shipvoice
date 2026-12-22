@@ -13,7 +13,7 @@ from typing import Any
 import httpx
 from livekit.agents.llm import RawFunctionTool
 from livekit.agents.llm.utils import prepare_function_arguments
-from shipvoice.integrations.google_calendar import plugin
+from shipvoice.plugins.google_calendar import plugin
 from shipvoice.sdk.livekit import tools
 from tests.test_google_calendar import ACCESS, Google
 

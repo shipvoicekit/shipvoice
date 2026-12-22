@@ -12,14 +12,14 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.integrations"]
-"integration.treg" = "shipvoice.integrations.treg:plugin"
+"integration.treg" = "shipvoice.plugins.treg:plugin"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# No __init__.py in shipvoice/ or shipvoice/integrations/: every ShipVoice package shares the one import path.
+# No __init__.py in shipvoice/ or shipvoice/plugins/: every ShipVoice package shares the one import path.
 packages = ["shipvoice"]
 
 [tool.uv.sources]

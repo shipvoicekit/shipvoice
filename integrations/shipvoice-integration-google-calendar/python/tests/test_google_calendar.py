@@ -11,8 +11,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
-from shipvoice.integrations.google_calendar import BOOKING, plugin, team_calendar
-from shipvoice.integrations.google_calendar import test as check_token
+from shipvoice.plugins.google_calendar import BOOKING, plugin, team_calendar
+from shipvoice.plugins.google_calendar import test as check_token
 from shipvoice.sdk.integrations import Booking, CalendarProvider, Draft
 from shipvoice.sdk.integrations.testing import load_integration
 

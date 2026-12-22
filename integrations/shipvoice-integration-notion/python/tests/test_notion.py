@@ -15,9 +15,9 @@ from typing import Any
 
 import httpx
 from mcp.server.fastmcp import FastMCP
-from shipvoice.integrations.notion import DOCS, plugin
-from shipvoice.integrations.notion import test as check_sign_in
-from shipvoice.integrations.notion.workspace import page_id, read_fetch, read_search
+from shipvoice.plugins.notion import DOCS, plugin
+from shipvoice.plugins.notion import test as check_sign_in
+from shipvoice.plugins.notion.workspace import page_id, read_fetch, read_search
 from shipvoice.sdk.integrations import Docs, DocsNoAccess, DocsRefused, Session
 from shipvoice.sdk.integrations.testing import load_integration
 

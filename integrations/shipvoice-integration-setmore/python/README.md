@@ -14,7 +14,7 @@ pip install "shipvoice-integration-setmore[livekit]"
 
 ```python
 from shipvoice.sdk.livekit import tools
-from shipvoice.integrations.setmore import plugin
+from shipvoice.plugins.setmore import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin, zone="America/Toronto"))
 ```

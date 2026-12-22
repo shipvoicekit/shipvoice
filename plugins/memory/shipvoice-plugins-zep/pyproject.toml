@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"memory.zep" = "shipvoice.plugins.memory.zep:plugin"
+"memory.zep" = "shipvoice.plugins.zep:plugin"
 
 [build-system]
 requires = ["hatchling"]

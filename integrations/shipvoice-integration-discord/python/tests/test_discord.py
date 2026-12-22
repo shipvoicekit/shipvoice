@@ -9,8 +9,8 @@ from typing import Any
 
 import httpx
 import pytest
-from shipvoice.integrations.discord import ALERTS, plugin
-from shipvoice.integrations.discord import test as check_values
+from shipvoice.plugins.discord import ALERTS, plugin
+from shipvoice.plugins.discord import test as check_values
 from shipvoice.sdk.integrations import Alerts, AlertsRefused
 from shipvoice.sdk.integrations.testing import load_integration
 

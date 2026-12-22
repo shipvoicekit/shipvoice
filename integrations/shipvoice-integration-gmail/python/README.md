@@ -12,7 +12,7 @@ pip install "shipvoice-integration-gmail[livekit]"
 
 ```python
 from shipvoice.sdk.livekit import tools
-from shipvoice.integrations.gmail import plugin
+from shipvoice.plugins.gmail import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))
 ```

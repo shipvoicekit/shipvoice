@@ -10,8 +10,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
-from shipvoice.integrations.calcom import BOOKING, plugin
-from shipvoice.integrations.calcom import test as check_key
+from shipvoice.plugins.calcom import BOOKING, plugin
+from shipvoice.plugins.calcom import test as check_key
 from shipvoice.sdk.integrations import Booking, CalendarRefused
 from shipvoice.sdk.integrations.testing import load_integration
 

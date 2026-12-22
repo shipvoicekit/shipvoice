@@ -12,7 +12,7 @@ dependencies = [
 ]
 
 [project.entry-points."shipvoice.plugins"]
-"knowledge.pgvector" = "shipvoice.plugins.knowledge.pgvector:plugin"
+"knowledge.pgvector" = "shipvoice.plugins.pgvector:plugin"
 
 [build-system]
 requires = ["hatchling"]

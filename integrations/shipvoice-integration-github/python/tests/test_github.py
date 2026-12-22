@@ -7,7 +7,7 @@ import hashlib
 import hmac
 import json
 
-from shipvoice.integrations.github import RELEASES, plugin
+from shipvoice.plugins.github import RELEASES, plugin
 from shipvoice.sdk.integrations import Releases
 from shipvoice.sdk.integrations.testing import load_integration
 

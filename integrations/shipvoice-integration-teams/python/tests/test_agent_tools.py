@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 from livekit.agents.llm import RawFunctionTool
 from livekit.agents.llm.utils import prepare_function_arguments
-from shipvoice.integrations.teams import plugin
+from shipvoice.plugins.teams import plugin
 from shipvoice.sdk.livekit import tools
 from tests.test_teams import HOOK, Workflow
 
