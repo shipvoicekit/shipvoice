@@ -23,7 +23,8 @@ class Call:
     headers: dict[str, str]
 
 
-Answer = Callable[[Call], tuple[int, Any]]
+# (status, JSON body) or (status, JSON body, extra response headers)
+Answer = Callable[[Call], tuple[Any, ...]]
 
 
 @dataclass
@@ -72,13 +73,15 @@ def start(service: Service) -> ThreadingHTTPServer:
             )
             service.calls.append(call)
             answer = service.routes.get((self.command, parts.path))
-            status, payload = (
+            status, payload, *extra = (
                 answer(call)
                 if answer
                 else (404, {"message": f"no such route: {self.command} {parts.path}"})
             )
             data = json.dumps(payload).encode()
             self.send_response(status)
+            for name, value in (extra[0] if extra else {}).items():
+                self.send_header(name, value)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()

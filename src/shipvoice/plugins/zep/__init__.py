@@ -1,5 +1,13 @@
-"""The Zep adapter for LongTermMemory."""
+"""The Zep adapter for LongTermMemory, on each caller's own Zep graph.
 
+A caller is a Zep user, made on their first memory. add stores the text as an
+episode on that user's graph and returns the episode's id. Zep turns episodes
+into facts in the background, so search and get_all return facts, each with its
+own id. delete takes either id, and only after finding it in the caller's own
+graph: an id from another caller's graph is refused and nothing is deleted.
+"""
+
+from collections.abc import AsyncIterator
 from typing import Any
 
 from shipvoice.sdk.extras import require
@@ -7,7 +15,7 @@ from shipvoice.sdk.feature import Feature
 from shipvoice.sdk.features.memory import LongTermMemory, MemoryRecord
 from shipvoice.sdk.secrets import reveal
 
-_DEFAULT_ZEP_URL = "https://api.getzep.com"
+_PAGE = 100
 
 
 class ZepMemory(LongTermMemory):
@@ -19,11 +27,14 @@ class ZepMemory(LongTermMemory):
                 "This client's Zep memory has no key. Set it in the console, Memory."
             )
         self._settings = settings
-        # A blank URL falls back to the hosted default.
-        self._base_url = settings.url or _DEFAULT_ZEP_URL
+        # A blank address is Zep's own cloud; a set one is a self-hosted Zep,
+        # whose API lives under /api/v2 as the cloud's does.
+        url = (settings.url or "").rstrip("/")
+        self._base_url = f"{url}/api/v2" if url else None
         self._client_obj = None
+        self._users: set[str] = set()
 
-    def _make_client(self):  # pragma: no cover - exercised via a stub in tests
+    def _make_client(self):
         require("zep", "Zep", "zep_cloud")
         from zep_cloud.client import AsyncZep
 
@@ -35,34 +46,72 @@ class ZepMemory(LongTermMemory):
             self._client_obj = self._make_client()
         return self._client_obj
 
+    async def _user(self, user_id: str) -> None:
+        """Make the caller a Zep user the first time they keep a memory."""
+        if user_id in self._users:
+            return
+        from zep_cloud.errors import NotFoundError
+
+        try:
+            await self._client.user.get(user_id)
+        except NotFoundError:
+            await self._client.user.add(user_id=user_id)
+        self._users.add(user_id)
+
     async def add(
         self, user_id: str, text: str, metadata: dict[str, Any] | None = None
     ) -> str:
-        res = await self._client.memory.add(
-            user_id, messages=[{"role": "user", "content": text}]
+        await self._user(user_id)
+        extra = {"metadata": metadata} if metadata else {}
+        episode = await self._client.graph.add(
+            user_id=user_id, type="text", data=text, **extra
         )
-        return str(getattr(res, "uuid", ""))
+        return str(episode.uuid_)
 
     async def search(
         self, user_id: str, query: str, limit: int = 5
     ) -> list[MemoryRecord]:
-        hits = await self._client.memory.search(user_id, query, limit=limit)
-        return [self._to_record(h) for h in hits]
+        found = await self._client.graph.search(
+            user_id=user_id, query=query, limit=limit, scope="edges"
+        )
+        return [self._to_record(e) for e in found.edges or []]
 
     async def get_all(self, user_id: str, limit: int = 50) -> list[MemoryRecord]:
-        hits = await self._client.memory.search(user_id, "", limit=limit)
-        return [self._to_record(h) for h in hits]
+        edges = await self._client.graph.edge.get_by_user_id(user_id, limit=limit)
+        return [self._to_record(e) for e in edges]
 
     async def delete(self, user_id: str, memory_id: str) -> None:
-        await self._client.memory.delete(memory_id)
+        graph = self._client.graph
+        async for edge in _every(graph.edge.with_raw_response.get_by_user_id, user_id):
+            if edge.uuid_ == memory_id:
+                await graph.edge.delete(memory_id)
+                return
+        async for episode in _every(
+            graph.episode.with_raw_response.list_by_user_id, user_id
+        ):
+            if episode.uuid_ == memory_id:
+                await graph.episode.delete(memory_id)
+                return
+        raise ValueError(f"Zep memory {memory_id} is not in this caller's graph.")
 
     @staticmethod
-    def _to_record(hit: Any) -> MemoryRecord:
-        return MemoryRecord(
-            id=str(getattr(hit, "uuid", "")),
-            text=getattr(hit, "content", ""),
-            score=getattr(hit, "score", None),
+    def _to_record(edge: Any) -> MemoryRecord:
+        return MemoryRecord(id=str(edge.uuid_), text=edge.fact, score=edge.score)
+
+
+async def _every(listing: Any, user_id: str) -> AsyncIterator[Any]:
+    """Every item of a paged per-user listing, following Zep's next-page cursor."""
+    cursor: str | None = None
+    while True:
+        page = await listing(
+            user_id, limit=_PAGE, **({"cursor": cursor} if cursor else {})
         )
+        for item in page.data:
+            yield item
+        headers = {k.lower(): v for k, v in page.headers.items()}
+        cursor = headers.get("zep-next-cursor")
+        if not cursor or not page.data:
+            return
 
 
 plugin = Feature("memory", "zep", ZepMemory, credentials=())
