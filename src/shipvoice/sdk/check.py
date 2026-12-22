@@ -20,17 +20,23 @@ from importlib.metadata import (
     distribution,
 )
 
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.utils import canonicalize_name
+
 from shipvoice.sdk.contracts import PROTOCOLS
 from shipvoice.sdk.plugins.contract import IntegrationPlugin
 from shipvoice.sdk.registry import (
     GROUP,
     INTEGRATION,
+    OLD_SDK_PACKAGE,
+    SDK_PACKAGE,
     Problem,
     bound_problem,
     contract_problem,
     discover,
     listing_problems,
     sdk_pin,
+    sdk_requirement,
 )
 
 _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -65,16 +71,29 @@ def check_package(package: str) -> list[Problem]:
     problems = [] if renamed is None else [renamed]
     problems.extend(listing_problems(discover(eps)))
     for ep in integrations:
+        if ep.name in {i.name for i in discover([ep]) if not i.ready}:
+            continue
         problems.extend(_integration_problems(dist.name, ep))
+    if any(_requires_old_sdk(line) for line in dist.requires or []):
+        problems.append(
+            Problem(
+                problem=f"{dist.name} requires {OLD_SDK_PACKAGE}, which ShipVoice no longer ships",
+                cause=f"from 0.3 the SDK is part of the one package, {SDK_PACKAGE!r}",
+                fix=f"require '{sdk_requirement()}' instead of {OLD_SDK_PACKAGE}",
+            )
+        )
     pin = contract_problem(dist.name, sdk_pin(dist))
     if pin is not None:
         problems.append(pin)
     bound = bound_problem(dist.name, dist)
     if bound is not None:
         problems.append(bound)
+    # A plugin of ours whose extra is not installed here cannot load here; it is
+    # checked where its extra is.
+    unready = {item.name for item in discover(declared) if not item.ready}
     for ep in eps:
         slot, _, plugin_id = ep.name.partition(".")
-        if slot not in PROTOCOLS or not plugin_id:
+        if slot not in PROTOCOLS or not plugin_id or ep.name in unready:
             continue
         problems.extend(
             _object_problems(dist.name, ep.name, ep.value, slot, plugin_id, ep)
@@ -149,6 +168,14 @@ def _renamed_group_problem(package: str, eps: Iterable[EntryPoint]) -> Problem |
             f' [project.entry-points."{GROUP}"], keep the names, and update the imports'
         ),
     )
+
+
+def _requires_old_sdk(line: str) -> bool:
+    try:
+        name = Requirement(line).name
+    except InvalidRequirement:
+        return False
+    return canonicalize_name(name) == OLD_SDK_PACKAGE
 
 
 def _is_integration(ep: EntryPoint) -> bool:

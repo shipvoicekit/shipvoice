@@ -18,7 +18,7 @@ import urllib.request
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 
-from shipvoice.sdk.registry import GROUP, INTEGRATION, Problem
+from shipvoice.sdk.registry import GROUP, INTEGRATION, SDK_PACKAGE, Problem
 
 RAW = "https://raw.githubusercontent.com/shipvoicekit/shipvoice/main/pro"
 OFFICIAL = "shipvoice-integration-"
@@ -100,6 +100,19 @@ def load(pro: str) -> str:
         return str(answer.read().decode("utf-8"))
 
 
+def _shipped_ids() -> set[str]:
+    """Every integration id the 'shipvoice' package itself ships."""
+    try:
+        ours = distribution(SDK_PACKAGE)
+    except PackageNotFoundError:
+        return set()
+    return {
+        point.name.partition(".")[2]
+        for point in ours.entry_points
+        if point.group == GROUP and point.name.partition(".")[0] == INTEGRATION
+    }
+
+
 def fit_problems(package: str, constraints: str) -> list[Problem]:
     """Every way the installed package would not fit Pro. Empty when it fits."""
     try:
@@ -127,11 +140,15 @@ def fit_problems(package: str, constraints: str) -> list[Problem]:
                     fix=f"widen the requirement so {name} {pinned[name]} meets it",
                 )
             )
+    # Pro's own integrations: in today's lists each is its own package; from 0.3
+    # every id the 'shipvoice' package ships is taken as well.
     official = {
         name.removeprefix(OFFICIAL).replace("-", "_")
         for name in pinned
         if name.startswith(OFFICIAL) and _name(dist.name) != name
     }
+    if _name(dist.name) != SDK_PACKAGE:
+        official |= _shipped_ids()
     for point in dist.entry_points:
         slot, _, integration_id = point.name.partition(".")
         if point.group != GROUP or slot != INTEGRATION:

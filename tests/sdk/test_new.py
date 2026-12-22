@@ -18,7 +18,7 @@ def test_new_writes_a_package_that_pins_this_sdk_and_compiles(tmp_path, slot):
     assert project["name"] == "shipvoice-plugins-acme"
     major, minor, _ = __version__.split(".")
     below = f"{major}.{int(minor) + 1}"
-    assert f"shipvoice-sdk>={__version__},<{below}" in project["dependencies"]
+    assert f"shipvoice>={__version__},<{below}" in project["dependencies"]
     assert project["entry-points"]["shipvoice.plugins"] == {
         f"{slot}.acme": f"{module(slot, 'acme')}:plugin"
     }

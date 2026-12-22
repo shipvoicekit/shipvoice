@@ -5,6 +5,12 @@ A plugin is one entry point in the 'shipvoice.plugins' group, named
 in the Control Plane, never in a call, so it fills no voice slot. Listing
 reads package metadata and imports nothing. ShipVoice Core finds plugins this
 way, and so do a plugin's own tests.
+
+The 'shipvoice' package carries every one of its plugins' entry points, but a
+plugin's third-party packages come with its extra. A listing from 'shipvoice'
+reads that extra's requirements from the package's own metadata and says
+which are missing; only a plugin whose extra is installed counts as installed.
+A plugin from any other package counts as installed.
 """
 
 from __future__ import annotations
@@ -12,16 +18,26 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from importlib.metadata import Distribution, EntryPoint, entry_points
+from importlib.metadata import (
+    Distribution,
+    EntryPoint,
+    PackageNotFoundError,
+    entry_points,
+    version,
+)
 from typing import Any
 
+from packaging.requirements import InvalidRequirement, Requirement
+
 from shipvoice.sdk.contracts import SLOTS
+from shipvoice.sdk.errors import ConfigurationError
 from shipvoice.sdk.version import CONTRACT_VERSION, __version__, contract_line
 
 GROUP = "shipvoice.plugins"
 # The name an integration's entry point starts with. Not a voice slot.
 INTEGRATION = "integration"
-SDK_PACKAGE = "shipvoice-sdk"
+# The one package the SDK, our plugins and our models ship in.
+SDK_PACKAGE = "shipvoice"
 
 Key = tuple[str, str]
 
@@ -36,6 +52,10 @@ class Listing:
     package: str
     version: str
     entry_point: EntryPoint
+    # The extra that installs this plugin's own packages, or None.
+    extra: str | None = None
+    # That extra's requirements this environment does not meet.
+    missing: tuple[str, ...] = ()
 
     @property
     def key(self) -> Key:
@@ -44,6 +64,49 @@ class Listing:
     @property
     def name(self) -> str:
         return f"{self.slot}.{self.id}"
+
+    @property
+    def ready(self) -> bool:
+        """Its extra's packages are installed, so it can load."""
+        return not self.missing
+
+    @property
+    def install(self) -> str:
+        """The command that installs what it is missing."""
+        return f'pip install "{self.package}[{self.extra}]"'
+
+
+def extra_name(plugin_id: str) -> str:
+    """A plugin's extra: its id, with '-' for '_' as package metadata writes it."""
+    return plugin_id.replace("_", "-")
+
+
+def _unmet(dist: Distribution, extra: str) -> tuple[str, ...] | None:
+    """The requirements of 'extra' this environment does not meet, or None without it."""
+    if extra not in (dist.metadata.get_all("Provides-Extra") or []):
+        return None
+    missing: list[str] = []
+    for line in dist.requires or []:
+        try:
+            requirement = Requirement(line)
+        except InvalidRequirement:
+            continue
+        marker = requirement.marker
+        # Only what this extra adds: a base requirement holds without it too.
+        if marker is None or not marker.evaluate({"extra": extra}):
+            continue
+        if marker.evaluate({"extra": ""}):
+            continue
+        try:
+            found = version(requirement.name)
+        except PackageNotFoundError:
+            missing.append(str(requirement).split(";")[0].strip())
+            continue
+        if requirement.specifier and not requirement.specifier.contains(
+            found, prereleases=True
+        ):
+            missing.append(f"{str(requirement).split(';')[0].strip()} (found {found})")
+    return tuple(missing)
 
 
 @dataclass(frozen=True)
@@ -65,6 +128,12 @@ def discover(eps: Iterable[EntryPoint] | None = None) -> list[Listing]:
     for ep in found:
         slot, _, plugin_id = ep.name.partition(".")
         dist = getattr(ep, "dist", None)
+        extra: str | None = None
+        missing: tuple[str, ...] = ()
+        if dist is not None and dist.name == SDK_PACKAGE and plugin_id:
+            unmet = _unmet(dist, extra_name(plugin_id))
+            if unmet is not None:
+                extra, missing = extra_name(plugin_id), unmet
         listings.append(
             Listing(
                 slot=slot,
@@ -73,6 +142,8 @@ def discover(eps: Iterable[EntryPoint] | None = None) -> list[Listing]:
                 package=dist.name if dist is not None else "unknown",
                 version=dist.version if dist is not None else "unknown",
                 entry_point=ep,
+                extra=extra,
+                missing=missing,
             )
         )
     return sorted(listings, key=lambda item: (item.slot, item.id, item.package))
@@ -81,8 +152,8 @@ def discover(eps: Iterable[EntryPoint] | None = None) -> list[Listing]:
 def installed_ids(
     slot: str, eps: Iterable[EntryPoint] | None = None
 ) -> tuple[str, ...]:
-    """The ids of every installed plugin in one slot. Imports nothing."""
-    return tuple(item.id for item in discover(eps) if item.slot == slot)
+    """The ids of every installed plugin in one slot: a plugin of ours only with its extra. Imports nothing."""
+    return tuple(item.id for item in discover(eps) if item.slot == slot and item.ready)
 
 
 def listing_problems(listings: Iterable[Listing]) -> list[Problem]:
@@ -113,7 +184,12 @@ def listing_problems(listings: Iterable[Listing]) -> list[Problem]:
     return problems
 
 
-_REQUIREMENT = re.compile(r"^shipvoice-sdk\s*(?P<spec>[^;]*)(;.*)?$")
+# 'shipvoice', with or without extras, and not 'shipvoice-sdk' or another name it starts.
+_REQUIREMENT = re.compile(
+    r"^shipvoice(?![-_.A-Za-z0-9])(\[[^\]]*\])?\s*(?P<spec>[^;]*)(;.*)?$"
+)
+# The SDK's own package before 0.3, when it shipped on its own.
+OLD_SDK_PACKAGE = "shipvoice-sdk"
 _LOWER = re.compile(r"(?:==|>=)\s*([0-9][0-9A-Za-z.]*)")
 _UPPER = re.compile(r"<\s*[0-9]")
 
@@ -188,8 +264,15 @@ class PluginRegistry:
         return self._by_key.get(key)
 
     def load(self, key: Key) -> Any:
-        """Import one plugin and return its object. Raises on a broken plugin."""
+        """Import one plugin and return its object. Raises on a broken plugin,
+        and with the command to run on one whose extra is not installed."""
         if key not in self.loaded:
             listing = self._by_key[key]
+            if not listing.ready:
+                raise ConfigurationError(
+                    problem=f"{listing.name} is not installed: its extra is missing",
+                    cause=f"{listing.package}[{listing.extra}] needs {', '.join(listing.missing)}",
+                    fix=listing.install,
+                )
             self.loaded[key] = listing.entry_point.load()
         return self.loaded[key]

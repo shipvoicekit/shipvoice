@@ -53,7 +53,7 @@ def test_a_package_on_another_contract_line_is_one_problem(make_package):
         "acme-major",
         {"provider.acme": "plugin"},
         PROVIDER,
-        requires=("shipvoice-sdk>=0.4.0,<0.5",),
+        requires=("shipvoice>=0.4.0,<0.5",),
     )
     problems = check_package(name)
     assert len(problems) == 1
@@ -66,7 +66,7 @@ def test_a_package_pinned_exactly_on_this_line_still_passes(make_package):
         "acme-exact",
         {"provider.acme": "plugin"},
         PROVIDER,
-        requires=("shipvoice-sdk==0.3.0",),
+        requires=("shipvoice==0.3.0",),
     )
     assert check_package(name) == []
 
@@ -76,7 +76,7 @@ def test_a_package_with_no_upper_bound_is_one_problem(make_package):
         "acme-open",
         {"provider.acme": "plugin"},
         PROVIDER,
-        requires=("shipvoice-sdk>=0.3.0",),
+        requires=("shipvoice>=0.3.0",),
     )
     problems = check_package(name)
     assert len(problems) == 1
@@ -89,7 +89,7 @@ def test_a_package_that_pins_no_sdk_is_one_problem(make_package):
     )
     problems = check_package(name)
     assert len(problems) == 1
-    assert "does not pin shipvoice-sdk" in problems[0].problem
+    assert "does not pin shipvoice" in problems[0].problem
 
 
 def test_a_plugin_that_does_not_import_is_reported_not_raised(make_package):
@@ -123,7 +123,7 @@ def test_the_old_integrations_group_says_where_it_moved(make_package):
         "acme-old",
         {"integration.acme": "plugin"},
         INTEGRATION,
-        requires=("shipvoice-sdk>=0.3.0,<0.4",),
+        requires=("shipvoice>=0.3.0,<0.4",),
         group="shipvoice.integrations",
     )
     (problem,) = check_package(name)
@@ -141,7 +141,7 @@ def test_a_package_in_both_groups_is_still_told_about_the_old_one(
         "acme-both",
         {"integration.acme": "plugin"},
         INTEGRATION,
-        requires=("shipvoice-sdk>=0.3.0,<0.4",),
+        requires=("shipvoice>=0.3.0,<0.4",),
     )
     points = tmp_path / "acme_both-0.1.0.dist-info" / "entry_points.txt"
     points.write_text(
@@ -150,3 +150,19 @@ def test_a_package_in_both_groups_is_still_told_about_the_old_one(
     )
     (problem,) = check_package(name)
     assert "'shipvoice.integrations'" in problem.problem
+
+
+def test_a_package_on_the_old_shipvoice_sdk_is_told_to_require_shipvoice(
+    make_package,
+):
+    name = make_package(
+        "acme-oldsdk",
+        {"provider.acme": "plugin"},
+        PROVIDER,
+        requires=("shipvoice-sdk>=0.2.0,<0.3",),
+    )
+    problems = [str(p) for p in check_package(name)]
+    assert any(
+        "requires shipvoice-sdk, which ShipVoice no longer ships" in p for p in problems
+    )
+    assert any("shipvoice>=0.3.0,<0.4" in p for p in problems)

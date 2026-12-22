@@ -3738,6 +3738,7 @@ version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
+    { name = "packaging" },
     { name = "pydantic" },
 ]
 
@@ -4062,6 +4063,7 @@ requires-dist = [
     { name = "mem0ai", marker = "extra == 'mem0'", specifier = "==2.0.18" },
     { name = "openai", marker = "extra == 'pgvector'", specifier = "==3.57.0" },
     { name = "openai", marker = "extra == 'qdrant'", specifier = "==3.57.0" },
+    { name = "packaging", specifier = ">=24,<27" },
     { name = "pgvector", marker = "extra == 'pgvector'", specifier = "==0.5.0" },
     { name = "phonenumbers", marker = "extra == 'twilio'", specifier = "==9.0.42" },
     { name = "photonhq-api", marker = "extra == 'photon'", specifier = "==0.10.0" },

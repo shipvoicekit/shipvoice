@@ -3,9 +3,12 @@ fits the versions ShipVoice Pro runs and keeps clear of Pro's own ids."""
 
 from __future__ import annotations
 
+from importlib.metadata import distribution
+
 import pytest
 
 from shipvoice.sdk.cli import main
+from shipvoice.sdk.pro import _shipped_ids as SHIPPED_IDS
 from shipvoice.sdk.pro import fit_problems, pins, satisfied
 
 TEAMS = "shipvoice-integration-teams"
@@ -31,6 +34,8 @@ class _Teams:
 def _installed(monkeypatch):
     monkeypatch.setattr("shipvoice.sdk.pro.distribution", lambda _: _Teams())
     monkeypatch.setattr("shipvoice.sdk.cli.check_package", lambda _: [])
+    # These read Pro's lists alone; the ids 'shipvoice' ships have a test of their own.
+    monkeypatch.setattr("shipvoice.sdk.pro._shipped_ids", set)
 
 
 def _constraints(tmp_path, *lines: str):
@@ -90,3 +95,21 @@ def test_pro_versions_that_cannot_be_read_fail_the_check(tmp_path, capsys, monke
     monkeypatch.setattr("shipvoice.sdk.pro.urllib.request.urlopen", offline)
     assert main(["check", TEAMS, "--pro", "0.37.12"]) == 1
     assert "could not be read" in capsys.readouterr().err
+
+
+def test_an_id_the_shipvoice_package_ships_is_refused_even_if_pros_list_lacks_it(
+    tmp_path, monkeypatch
+):
+    class Point:
+        group, name = "shipvoice.plugins", "integration.calcom"
+
+    class Dist:
+        name, requires, entry_points = "acme-calcom", [], [Point()]
+
+    monkeypatch.setattr(
+        "shipvoice.sdk.pro.distribution",
+        lambda name: Dist() if name == "acme-calcom" else distribution(name),
+    )
+    monkeypatch.setattr("shipvoice.sdk.pro._shipped_ids", SHIPPED_IDS)
+    (problem,) = fit_problems("acme-calcom", "httpx==0.28.1\n")
+    assert "'calcom'" in problem.problem

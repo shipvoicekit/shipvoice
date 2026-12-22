@@ -24,8 +24,8 @@ def test_a_host_refuses_a_plugin_built_on_another_contract_line():
 
 
 def test_the_sdk_requirement_covers_this_contract_line_only():
-    assert sdk_requirement("0.1.0") == "shipvoice-sdk>=0.1.0,<0.2"
-    assert sdk_requirement("1.4.2") == "shipvoice-sdk>=1.4.2,<2"
+    assert sdk_requirement("0.1.0") == "shipvoice>=0.1.0,<0.2"
+    assert sdk_requirement("1.4.2") == "shipvoice>=1.4.2,<2"
 
 
 def test_two_packages_claiming_one_plugin_is_a_problem(make_package):

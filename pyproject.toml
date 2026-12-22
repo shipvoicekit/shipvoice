@@ -16,6 +16,9 @@ dependencies = [
     # httpx from the ones it was built on, and the host keeps its own pins.
     "pydantic>=2.13.4,<3",
     "httpx>=0.28.1,<1",
+    # Reads which of a plugin's extra requirements are installed, markers and
+    # versions included, so a plugin counts as installed only with its extra.
+    "packaging>=24,<27",
 ]
 
 [project.optional-dependencies]
