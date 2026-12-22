@@ -1,6 +1,6 @@
 [project]
 name = "shipvoice-plugins-providers"
-version = "0.3.0"
+version = "0.4.0"
 description = "Every speech, LLM and realtime provider a ShipVoice agent can use, through LiveKit's own plugins"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -28,6 +28,7 @@ google-cloud = ["livekit-plugins-google==1.9.6"]
 groq = ["livekit-plugins-groq==1.9.6"]
 inworld = ["livekit-plugins-inworld==1.9.6"]
 lmnt = ["livekit-plugins-lmnt==1.9.6"]
+meta = ["livekit-plugins-meta==1.9.6"]
 minimax = ["livekit-plugins-minimax-ai==1.9.6"]
 mistralai = ["livekit-plugins-mistralai==1.9.6"]
 murf = ["livekit-plugins-murf==1.9.6"]
@@ -47,7 +48,7 @@ telnyx = ["livekit-plugins-openai==1.9.6"]
 together = ["livekit-plugins-openai==1.9.6"]
 ultravox = ["livekit-plugins-ultravox==1.9.6"]
 xai = ["livekit-plugins-xai==1.9.6"]
-all = ["livekit-plugins-anthropic==1.9.6", "livekit-plugins-assemblyai==1.9.6", "livekit-plugins-asyncai==1.9.6", "livekit-plugins-baseten==1.9.6", "livekit-plugins-cambai==1.9.6", "livekit-plugins-cartesia==1.9.6", "livekit-plugins-cerebras==1.9.6", "livekit-plugins-deepgram==1.9.6", "livekit-plugins-elevenlabs==1.9.6", "livekit-plugins-fishaudio==1.9.6", "livekit-plugins-gladia==1.9.6", "livekit-plugins-gnani==1.9.6", "livekit-plugins-google==1.9.6", "livekit-plugins-groq==1.9.6", "livekit-plugins-inworld==1.9.6", "livekit-plugins-lmnt==1.9.6", "livekit-plugins-minimax-ai==1.9.6", "livekit-plugins-mistralai==1.9.6", "livekit-plugins-murf==1.9.6", "livekit-plugins-openai==1.9.6", "livekit-plugins-perplexity==1.9.6", "livekit-plugins-phonic==1.9.6", "livekit-plugins-resemble==1.9.6", "livekit-plugins-respeecher==1.9.6", "livekit-plugins-rime==1.9.6", "livekit-plugins-sarvam==1.9.6", "livekit-plugins-silero==1.9.6", "livekit-plugins-simplismart==1.9.6", "livekit-plugins-smallestai==1.9.6", "livekit-plugins-soniox==1.9.6", "livekit-plugins-speechify==1.9.6", "livekit-plugins-ultravox==1.9.6", "livekit-plugins-xai==1.9.6"]
+all = ["livekit-plugins-anthropic==1.9.6", "livekit-plugins-assemblyai==1.9.6", "livekit-plugins-asyncai==1.9.6", "livekit-plugins-baseten==1.9.6", "livekit-plugins-cambai==1.9.6", "livekit-plugins-cartesia==1.9.6", "livekit-plugins-cerebras==1.9.6", "livekit-plugins-deepgram==1.9.6", "livekit-plugins-elevenlabs==1.9.6", "livekit-plugins-fishaudio==1.9.6", "livekit-plugins-gladia==1.9.6", "livekit-plugins-gnani==1.9.6", "livekit-plugins-google==1.9.6", "livekit-plugins-groq==1.9.6", "livekit-plugins-inworld==1.9.6", "livekit-plugins-lmnt==1.9.6", "livekit-plugins-meta==1.9.6", "livekit-plugins-minimax-ai==1.9.6", "livekit-plugins-mistralai==1.9.6", "livekit-plugins-murf==1.9.6", "livekit-plugins-openai==1.9.6", "livekit-plugins-perplexity==1.9.6", "livekit-plugins-phonic==1.9.6", "livekit-plugins-resemble==1.9.6", "livekit-plugins-respeecher==1.9.6", "livekit-plugins-rime==1.9.6", "livekit-plugins-sarvam==1.9.6", "livekit-plugins-silero==1.9.6", "livekit-plugins-simplismart==1.9.6", "livekit-plugins-smallestai==1.9.6", "livekit-plugins-soniox==1.9.6", "livekit-plugins-speechify==1.9.6", "livekit-plugins-ultravox==1.9.6", "livekit-plugins-xai==1.9.6"]
 
 [project.entry-points."shipvoice.plugins"]
 "provider.anthropic" = "shipvoice.plugins.providers.anthropic:plugin"
@@ -67,6 +68,7 @@ all = ["livekit-plugins-anthropic==1.9.6", "livekit-plugins-assemblyai==1.9.6", 
 "provider.groq" = "shipvoice.plugins.providers.groq:plugin"
 "provider.inworld" = "shipvoice.plugins.providers.inworld:plugin"
 "provider.lmnt" = "shipvoice.plugins.providers.lmnt:plugin"
+"provider.meta" = "shipvoice.plugins.providers.meta:plugin"
 "provider.minimax" = "shipvoice.plugins.providers.minimax:plugin"
 "provider.mistralai" = "shipvoice.plugins.providers.mistralai:plugin"
 "provider.murf" = "shipvoice.plugins.providers.murf:plugin"
