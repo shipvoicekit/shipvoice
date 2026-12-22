@@ -15,7 +15,7 @@ from shipvoice.plugins.calcom import plugin
 agent = Agent(instructions="You book appointments.", tools=tools(plugin))
 ```
 
-Set `SHIPVOICE_CALCOM_API_KEY` (Cal.com, Settings, Developer, API keys) and `SHIPVOICE_CALCOM_EVENT_TYPE_ID` (the number in the event's address). A whole agent is in [examples/livekit_calcom.py](https://github.com/shipvoicekit/shipvoice-plugins/blob/main/examples/livekit_calcom.py).
+Set `SHIPVOICE_CALCOM_API_KEY` (Cal.com, Settings, Developer, API keys) and `SHIPVOICE_CALCOM_EVENT_TYPE_ID` (the number in the event's address). A whole agent is in [examples/livekit_calcom.py](https://github.com/shipvoicekit/shipvoice/blob/main/examples/livekit_calcom.py).
 
 <details>
 <summary>The tools</summary>

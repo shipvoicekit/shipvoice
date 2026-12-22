@@ -20,7 +20,7 @@ from pathlib import Path
 
 from shipvoice.sdk.registry import GROUP, INTEGRATION, Problem
 
-RAW = "https://raw.githubusercontent.com/shipvoicekit/shipvoice-plugins/main/pro"
+RAW = "https://raw.githubusercontent.com/shipvoicekit/shipvoice/main/pro"
 OFFICIAL = "shipvoice-integration-"
 _PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;#]+)")
 _REQ = re.compile(
