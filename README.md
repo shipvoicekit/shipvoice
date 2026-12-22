@@ -125,7 +125,6 @@ Two providers also fill the full duplex stage, 'duplex': OpenAI with GPT-Live, w
 | --- | --- | --- | --- |
 | [Mem0](docs/plugins/mem0.md) | Memory | Long-term caller memory in Mem0 | `memory.mem0` |
 | [Zep](docs/plugins/zep.md) | Memory | Long-term caller memory in Zep | `memory.zep` |
-| [Graphiti](docs/plugins/graphiti.md) | Memory | Long-term caller memory in a Graphiti graph | `memory.graphiti` |
 | [pgvector](docs/plugins/pgvector.md) | Knowledge | The worker's own knowledge store in Postgres | `knowledge.pgvector` |
 | [Qdrant](docs/plugins/qdrant.md) | Knowledge | The worker's own knowledge store in Qdrant | `knowledge.qdrant` |
 | [Noise](docs/plugins/noise.md) | Noise | Noise cancellation on LiveKit Cloud, Krisp or ai-coustics | `enhancer.managed` |

@@ -1,4 +1,11 @@
-"""The Mem0 adapter for LongTermMemory."""
+"""The Mem0 adapter for LongTermMemory, on Mem0's v3 memories API.
+
+Every call names the caller: add passes user_id, search and get_all filter on
+it, and delete first reads the memory and refuses one that is not the caller's.
+Mem0 extracts memories in the background, so add returns the new memory's id
+when Mem0 already has one and Mem0's event id otherwise; search and get_all
+return memory ids, which is what delete takes.
+"""
 
 from typing import Any
 
@@ -19,11 +26,14 @@ class Mem0Memory(LongTermMemory):
         self._settings = settings
         self._client_obj = None
 
-    def _make_client(self):  # pragma: no cover - exercised via a stub in tests
+    def _make_client(self):
         require("mem0", "Mem0", "mem0")
         from mem0 import AsyncMemoryClient
 
-        return AsyncMemoryClient(api_key=reveal(self._settings.key))
+        # A blank address is Mem0's own cloud.
+        return AsyncMemoryClient(
+            api_key=reveal(self._settings.key), host=self._settings.url or None
+        )
 
     @property
     def _client(self):
@@ -37,22 +47,31 @@ class Mem0Memory(LongTermMemory):
         res = await self._client.add(
             [{"role": "user", "content": text}],
             user_id=user_id,
-            metadata=metadata,
+            metadata=metadata or None,
         )
-        results = res.get("results", []) if isinstance(res, dict) else res
-        return str(results[0]["id"]) if results else ""
+        results = _results(res)
+        if results:
+            return str(results[0]["id"])
+        return str(res.get("event_id", "")) if isinstance(res, dict) else ""
 
     async def search(
         self, user_id: str, query: str, limit: int = 5
     ) -> list[MemoryRecord]:
-        res = await self._client.search(query, user_id=user_id, limit=limit)
+        res = await self._client.search(
+            query, filters={"user_id": user_id}, top_k=limit
+        )
         return [self._to_record(r) for r in _results(res)]
 
     async def get_all(self, user_id: str, limit: int = 50) -> list[MemoryRecord]:
-        res = await self._client.get_all(user_id=user_id, limit=limit)
+        res = await self._client.get_all(
+            filters={"user_id": user_id}, page=1, page_size=limit
+        )
         return [self._to_record(r) for r in _results(res)]
 
     async def delete(self, user_id: str, memory_id: str) -> None:
+        row = await self._client.get(memory_id)
+        if not isinstance(row, dict) or row.get("user_id") != user_id:
+            raise ValueError(f"Mem0 memory {memory_id} is not this caller's.")
         await self._client.delete(memory_id)
 
     @staticmethod
