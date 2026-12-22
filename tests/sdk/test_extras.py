@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError
+from importlib.util import find_spec
 from types import SimpleNamespace
 
 import pytest
@@ -115,7 +116,9 @@ def test_require_names_the_extra_when_a_package_is_missing():
     require("serve", "The host", "json")
 
 
-def test_every_plugin_of_ours_is_ready_in_the_full_development_install():
+def test_every_plugin_of_ours_is_ready_with_every_extra_installed():
+    if find_spec("mem0") is None or find_spec("livekit.plugins.deepgram") is None:
+        pytest.skip("needs every extra: uv sync --all-extras")
     ours = [i for i in discover() if i.package == "shipvoice"]
     assert len(ours) == 60
     assert [i.name for i in ours if not i.ready] == []

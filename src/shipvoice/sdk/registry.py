@@ -76,9 +76,11 @@ class Listing:
         return f'pip install "{self.package}[{self.extra}]"'
 
 
-def extra_name(plugin_id: str) -> str:
-    """A plugin's extra: its id, with '-' for '_' as package metadata writes it."""
-    return plugin_id.replace("_", "-")
+def extra_name(target: str) -> str:
+    """A plugin's extra: its module's name under shipvoice.plugins or shipvoice.models,
+    with '-' for '_' as package metadata writes it ('...noise:plugin' is 'noise',
+    though its entry point is enhancer.managed)."""
+    return target.partition(":")[0].rpartition(".")[2].replace("_", "-")
 
 
 def _unmet(dist: Distribution, extra: str) -> tuple[str, ...] | None:
@@ -131,9 +133,9 @@ def discover(eps: Iterable[EntryPoint] | None = None) -> list[Listing]:
         extra: str | None = None
         missing: tuple[str, ...] = ()
         if dist is not None and dist.name == SDK_PACKAGE and plugin_id:
-            unmet = _unmet(dist, extra_name(plugin_id))
+            unmet = _unmet(dist, extra_name(ep.value))
             if unmet is not None:
-                extra, missing = extra_name(plugin_id), unmet
+                extra, missing = extra_name(ep.value), unmet
         listings.append(
             Listing(
                 slot=slot,

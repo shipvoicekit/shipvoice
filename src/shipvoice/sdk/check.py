@@ -82,12 +82,14 @@ def check_package(package: str) -> list[Problem]:
                 fix=f"require '{sdk_requirement()}' instead of {OLD_SDK_PACKAGE}",
             )
         )
-    pin = contract_problem(dist.name, sdk_pin(dist))
-    if pin is not None:
-        problems.append(pin)
-    bound = bound_problem(dist.name, dist)
-    if bound is not None:
-        problems.append(bound)
+    # The 'shipvoice' package is the contract; any other names the one it is built on.
+    if dist.name != SDK_PACKAGE:
+        pin = contract_problem(dist.name, sdk_pin(dist))
+        if pin is not None:
+            problems.append(pin)
+        bound = bound_problem(dist.name, dist)
+        if bound is not None:
+            problems.append(bound)
     # A plugin of ours whose extra is not installed here cannot load here; it is
     # checked where its extra is.
     unready = {item.name for item in discover(declared) if not item.ready}
