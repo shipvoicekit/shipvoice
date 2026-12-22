@@ -36,7 +36,6 @@ discord = []
 github = []
 gmail = []
 google-calendar = []
-graphiti = ["graphiti-core==0.29.3"]
 instantly = []
 mem0 = ["mem0ai==2.0.18"]
 meta-leads = []
@@ -52,7 +51,7 @@ treg = ["mcp==1.30.0"]
 twilio = ["phonenumbers==9.0.42"]
 x = ["requests==2.34.2", "xdk==0.14.0"]
 zep = ["zep-cloud==3.28.0"]
-plugins = ["shipvoice[attio]", "shipvoice[bigin]", "shipvoice[calcom]", "shipvoice[discord]", "shipvoice[github]", "shipvoice[gmail]", "shipvoice[google-calendar]", "shipvoice[graphiti]", "shipvoice[instantly]", "shipvoice[mem0]", "shipvoice[meta-leads]", "shipvoice[noise]", "shipvoice[notion]", "shipvoice[pgvector]", "shipvoice[photon]", "shipvoice[qdrant]", "shipvoice[setmore]", "shipvoice[slack]", "shipvoice[teams]", "shipvoice[treg]", "shipvoice[twilio]", "shipvoice[x]", "shipvoice[zep]"]
+plugins = ["shipvoice[attio]", "shipvoice[bigin]", "shipvoice[calcom]", "shipvoice[discord]", "shipvoice[github]", "shipvoice[gmail]", "shipvoice[google-calendar]", "shipvoice[instantly]", "shipvoice[mem0]", "shipvoice[meta-leads]", "shipvoice[noise]", "shipvoice[notion]", "shipvoice[pgvector]", "shipvoice[photon]", "shipvoice[qdrant]", "shipvoice[setmore]", "shipvoice[slack]", "shipvoice[teams]", "shipvoice[treg]", "shipvoice[twilio]", "shipvoice[x]", "shipvoice[zep]"]
 
 # One extra per model vendor: LiveKit's own plugin for it.
 anthropic = ["livekit-plugins-anthropic==1.9.6"]
@@ -123,7 +122,6 @@ shipvoice-sdk = "shipvoice.sdk.cli:main"
 "integration.x" = "shipvoice.plugins.x:plugin"
 "knowledge.pgvector" = "shipvoice.plugins.pgvector:plugin"
 "knowledge.qdrant" = "shipvoice.plugins.qdrant:plugin"
-"memory.graphiti" = "shipvoice.plugins.graphiti:plugin"
 "memory.mem0" = "shipvoice.plugins.mem0:plugin"
 "memory.zep" = "shipvoice.plugins.zep:plugin"
 "provider.anthropic" = "shipvoice.models.anthropic:plugin"

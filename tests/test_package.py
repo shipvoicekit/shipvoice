@@ -60,7 +60,7 @@ def test_every_plugin_and_model_has_an_extra_of_its_own():
         target.split(":")[0].rsplit(".", 1)[1].replace("_", "-")
         for target in PYPROJECT["project"]["entry-points"]["shipvoice.plugins"].values()
     ]
-    assert len(modules) == 60
+    assert len(modules) == 59
     assert [m for m in modules if m not in extras] == []
 
 
@@ -92,7 +92,7 @@ def test_the_wheel_holds_the_sdk_every_plugin_and_every_model(wheel):
     code = [n for n in names if n.startswith("shipvoice/")]
     assert "shipvoice/sdk/__init__.py" in code
     plugins = {n.split("/")[2] for n in code if n.startswith("shipvoice/plugins/")}
-    assert len(plugins) == 23
+    assert len(plugins) == 22
     models = {
         n.split("/")[2]
         for n in code
@@ -120,4 +120,4 @@ def test_the_wheels_metadata_is_one_package_with_no_old_ones(wheel):
     text = wheel.read(points).decode()
     assert "[console_scripts]\nshipvoice-sdk = shipvoice.sdk.cli:main" in text
     assert "\nshipvoice =" not in text
-    assert text.count(" = shipvoice.") == 61
+    assert text.count(" = shipvoice.") == 60
