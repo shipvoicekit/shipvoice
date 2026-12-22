@@ -1,55 +1,26 @@
 name: publish
 
-# One package per tag: '<package>-v<version>', for example
-# 'shipvoice-sdk-v0.1.0' or 'shipvoice-plugins-deepgram-v0.1.0'. The tag's
-# version must match the package's pyproject. The SDK publishes by trusted
-# publishing. The plugins publish with the PYPI_API_TOKEN secret of the pypi
-# environment, so 41 projects need no publisher of their own on PyPI (the
-# founder, 2026-12-18); one without the secret falls back to trusted publishing.
-# An integration always publishes by its own trusted publisher (2026-12-19).
-# A plugin's first upload goes by its pending trusted publisher instead.
+# One package, 'shipvoice', on a 'shipvoice-v<version>' tag, for example
+# 'shipvoice-v0.3.0'. The tag's version must match pyproject.toml. It uploads
+# by trusted publishing from the 'pypi' environment, so PyPI's publisher for
+# 'shipvoice' names this repository, this workflow and that environment.
 on:
   push:
-    tags: ["*-v*"]
+    tags: ["shipvoice-v*"]
   # Publish an existing tag again by hand, for example after a failed upload.
   workflow_dispatch:
     inputs:
       tag:
-        description: "An existing tag, like shipvoice-sdk-v0.1.0"
+        description: "An existing tag, like shipvoice-v0.3.0"
         required: true
 
 permissions:
   contents: read
 
 jobs:
-  # Which GitHub environment the upload runs in. A package already on PyPI
-  # uses 'pypi'. A new one uses 'pypi-<short name>': PyPI keeps one pending
-  # trusted publisher per repository, workflow and environment, so each new
-  # package needs an environment of its own (2026-12-19).
-  where:
-    runs-on: ubuntu-24.04
-    outputs:
-      environment: ${{ steps.env.outputs.environment }}
-    steps:
-      - id: env
-        env:
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          set -euo pipefail
-          name="${TAG%-v*}"
-          code="$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/$name/json")"
-          # An integration stays in its own environment: its trusted publisher
-          # on PyPI names that one, not 'pypi' (2026-12-20).
-          case "$name" in
-            shipvoice-integration-*) env="pypi-$name" ;;
-            *) if [ "$code" = 200 ]; then env=pypi; else env="pypi-${name#shipvoice-plugins-}"; fi ;;
-          esac
-          echo "environment=$env" >> "$GITHUB_OUTPUT"
-
   publish:
-    needs: where
     runs-on: ubuntu-24.04
-    environment: ${{ needs.where.outputs.environment }}
+    environment: pypi
     permissions:
       contents: read
       id-token: write
@@ -58,33 +29,15 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref }}
       - uses: astral-sh/setup-uv@v6.8.0
-      - name: Find the package and check its version
-        id: pkg
+      - name: The tag matches the version
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          name="${TAG%-v*}"
-          want="${TAG##*-v}"
-          if [ "$name" = "shipvoice-sdk" ]; then dir="shipvoice-sdk"
-          elif [ "$name" = "shipvoice" ]; then dir="shipvoice"
-          elif [ -d "integrations/$name/python" ]; then dir="integrations/$name/python"
-          else dir="$(ls -d plugins/*/"$name")"; fi
-          have="$(grep -m1 '^version = ' "$dir/pyproject.toml" | cut -d'"' -f2)"
-          if [ "$have" != "$want" ]; then echo "$dir is $have, the tag says $want"; exit 1; fi
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-      - name: Is it on PyPI yet
-        id: known
-        env:
-          NAME: ${{ steps.pkg.outputs.name }}
-        run: |
-          # A project new to PyPI goes up by its pending trusted publisher: a
-          # token's first uploads hit the new-project limit (429, 2026-12-18).
-          code="$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/$NAME/json")"
-          if [ "$code" = 200 ]; then echo "on_pypi=yes" >> "$GITHUB_OUTPUT"; else echo "on_pypi=no" >> "$GITHUB_OUTPUT"; fi
+          want="${TAG#shipvoice-v}"
+          have="$(grep -m1 '^version = ' pyproject.toml | cut -d'"' -f2)"
+          if [ "$have" != "$want" ]; then echo "pyproject.toml is $have, the tag says $want"; exit 1; fi
       - name: Build
-        run: uv build --package "${{ steps.pkg.outputs.name }}" --out-dir dist
+        run: uv build --out-dir dist
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
-        with:
-          password: ${{ steps.known.outputs.on_pypi == 'yes' && startsWith(steps.pkg.outputs.name, 'shipvoice-plugins-') && secrets.PYPI_API_TOKEN || '' }}

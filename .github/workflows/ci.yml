@@ -11,22 +11,66 @@ permissions:
   contents: read
 
 jobs:
-  # Lint and type-check the whole tree; the SDK's own tests.
-  sdk:
-    name: sdk (ruff, mypy, pytest)
+  # Lint and type-check the whole tree.
+  lint:
+    name: lint (ruff, mypy)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
-      - name: Sync the SDK alone
-        run: uv sync --package shipvoice-sdk --extra serve --extra livekit
+      - name: Sync every extra
+        run: uv sync --locked --all-extras
       - name: Ruff
         run: uv run --no-sync --with ruff==0.16.4 ruff check . && uv run --no-sync --with ruff==0.16.4 ruff format --check .
       - name: Mypy
         run: uv run --no-sync --with mypy==2.3.1 mypy
+      - name: Nothing imports ShipVoice Pro
+        run: "! grep -rnE '^(from|import) (services|models|repository|api|wiring|core|plugins)[. ]' src tests"
+
+  # The base install alone: every plugin is listed, only those that need no
+  # packages of their own count as installed, and one that needs its extra
+  # says so when imported.
+  base:
+    name: base install
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: astral-sh/setup-uv@v6.8.0
+      - name: Sync the base install
+        run: uv sync --locked
+      - name: Listing works, the missing extra is named
+        run: |
+          uv run --no-sync python - <<'PY'
+          from shipvoice.sdk.extras import MissingExtra
+          from shipvoice.sdk.registry import discover, installed_ids
+
+          ours = [i for i in discover() if i.package == "shipvoice"]
+          assert len(ours) == 60, len(ours)
+          assert "calcom" in installed_ids("integration")
+          assert "slack" not in installed_ids("integration")
+          assert "mem0" not in installed_ids("memory")
+          import shipvoice.plugins.calcom  # noqa: F401
+          try:
+              import shipvoice.plugins.slack  # noqa: F401
+          except MissingExtra as error:
+              assert str(error) == 'Slack needs its extra: pip install "shipvoice[slack]"'
+          else:
+              raise SystemExit("shipvoice.plugins.slack imported without its extra")
+          PY
+      - name: shipvoice-sdk check
+        run: uv run --no-sync shipvoice-sdk check shipvoice
+
+  # The SDK's own tests, with the host and LiveKit extras.
+  sdk:
+    name: sdk (pytest)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: astral-sh/setup-uv@v6.8.0
+      - name: Sync the SDK's extras
+        run: uv sync --locked --extra serve --extra livekit
       - name: Pytest
-        working-directory: shipvoice-sdk
-        run: uv run --no-sync --with pytest==9.1.1 pytest -q tests
+        run: uv run --no-sync --with pytest==9.1.1 pytest -q tests/sdk
 
   # The npm package integrations build their console page on.
   sdk-ui:
@@ -87,63 +131,60 @@ jobs:
   list:
     runs-on: ubuntu-24.04
     outputs:
-      packages: ${{ steps.find.outputs.packages }}
-      integrations: ${{ steps.find.outputs.integrations }}
+      plugins: ${{ steps.find.outputs.plugins }}
     steps:
       - uses: actions/checkout@v4.4.0
       - id: find
         run: |
           set -euo pipefail
-          packages="$(ls -d plugins/*/shipvoice-plugins-* | sed 's|^plugins/||' | jq -R . | jq -cs .)"
-          echo "packages=$packages" >> "$GITHUB_OUTPUT"
-          integrations="$(ls -d integrations/*/python | cut -d/ -f2 | jq -R . | jq -cs .)"
-          echo "integrations=$integrations" >> "$GITHUB_OUTPUT"
+          plugins="$(ls src/shipvoice/plugins | jq -R . | jq -cs .)"
+          echo "plugins=$plugins" >> "$GITHUB_OUTPUT"
 
-  # Each plugin with only the SDK beside it: it loads, fits its contract, passes its tests.
+  # Each plugin with only its own extra (and LiveKit, for its agent tools): it
+  # loads, fits its contract, passes its tests.
   plugin:
     needs: list
-    name: plugin ${{ matrix.package }}
+    name: plugin ${{ matrix.plugin }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        package: ${{ fromJSON(needs.list.outputs.packages) }}
+        plugin: ${{ fromJSON(needs.list.outputs.plugins) }}
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
-      - name: Sync the SDK and this plugin
-        run: uv sync --package shipvoice-sdk --package "$(basename ${{ matrix.package }})" --all-extras
+      - name: Sync this plugin's extra
+        run: uv sync --locked --extra "$(echo '${{ matrix.plugin }}' | tr _ -)" --extra livekit
       - name: shipvoice-sdk check
-        run: uv run --no-sync shipvoice-sdk check "$(basename ${{ matrix.package }})"
-      # httpx stands in for the host: ShipVoice hands a provider's voice-list
-      # reader an httpx client, so a plugin's tests build one the same way.
+        run: uv run --no-sync shipvoice-sdk check shipvoice
       - name: Pytest
-        working-directory: plugins/${{ matrix.package }}
-        run: uv run --no-sync --with pytest==9.1.1 --with httpx==0.28.1 pytest -q tests
+        run: uv run --no-sync --with pytest==9.1.1 pytest -q "tests/plugins/${{ matrix.plugin }}"
 
-  # Each integration's Python half with only the SDK beside it: it loads, fits
-  # the contract, type-checks strictly, passes its tests.
-  integration:
-    needs: list
-    name: integration ${{ matrix.package }}
+  # Every model vendor's LiveKit plugin together.
+  models:
+    name: models
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        package: ${{ fromJSON(needs.list.outputs.integrations) }}
-    defaults:
-      run:
-        working-directory: integrations/${{ matrix.package }}/python
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
-      - name: Sync the SDK and this integration
-        run: uv sync --package shipvoice-sdk --package "${{ matrix.package }}" --all-extras
-      - name: shipvoice-sdk check
-        run: uv run --no-sync shipvoice-sdk check "${{ matrix.package }}"
-      - name: Mypy
-        run: uv run --no-sync --with mypy==2.3.1 mypy --strict --namespace-packages --explicit-package-bases shipvoice
+      - name: Sync every model extra
+        run: uv sync --locked --extra models --extra livekit
       - name: Pytest
-        run: uv run --no-sync --with pytest==9.1.1 pytest -q tests
-      - name: Nothing imports ShipVoice Pro
-        run: "! grep -rnE '^(from|import) (services|models|repository|api|wiring|core|plugins)[. ]' shipvoice tests"
+        run: uv run --no-sync --with pytest==9.1.1 pytest -q tests/models
+
+  # Every extra at once: they install together, every plugin is ready, and
+  # the built wheel holds what it should.
+  all:
+    name: all extras and the wheel
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: astral-sh/setup-uv@v6.8.0
+      - name: Sync every extra
+        run: uv sync --locked --all-extras
+      - name: shipvoice-sdk check
+        run: uv run --no-sync shipvoice-sdk check shipvoice
+      - name: Build the wheel
+        run: uv build --wheel --out-dir dist
+      - name: Pytest, the wheel included
+        run: SHIPVOICE_WHEEL="$(ls dist/shipvoice-*.whl)" uv run --no-sync --with pytest==9.1.1 pytest -q

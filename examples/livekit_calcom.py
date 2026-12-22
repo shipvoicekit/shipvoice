@@ -1,6 +1,6 @@
 """A LiveKit Agents receptionist that books on Cal.com, with no ShipVoice.
 
-    pip install "shipvoice-integration-calcom[livekit]"
+    pip install "shipvoice[calcom,livekit]"
     export SHIPVOICE_CALCOM_API_KEY=cal_live_...
     export SHIPVOICE_CALCOM_EVENT_TYPE_ID=123456
     export LIVEKIT_URL=... LIVEKIT_API_KEY=... LIVEKIT_API_SECRET=...
@@ -10,6 +10,7 @@ The only line that is not LiveKit's own is tools=tools(plugin, ...).
 """
 
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, inference
+
 from shipvoice.plugins.calcom import plugin
 from shipvoice.sdk.livekit import tools
 

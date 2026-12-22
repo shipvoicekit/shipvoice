@@ -10,37 +10,6 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 
-[manifest]
-members = [
-    "shipvoice",
-    "shipvoice-integration-attio",
-    "shipvoice-integration-bigin",
-    "shipvoice-integration-calcom",
-    "shipvoice-integration-discord",
-    "shipvoice-integration-github",
-    "shipvoice-integration-gmail",
-    "shipvoice-integration-google-calendar",
-    "shipvoice-integration-instantly",
-    "shipvoice-integration-meta-leads",
-    "shipvoice-integration-notion",
-    "shipvoice-integration-photon",
-    "shipvoice-integration-setmore",
-    "shipvoice-integration-slack",
-    "shipvoice-integration-teams",
-    "shipvoice-integration-treg",
-    "shipvoice-integration-twilio",
-    "shipvoice-integration-x",
-    "shipvoice-plugins-graphiti",
-    "shipvoice-plugins-mem0",
-    "shipvoice-plugins-noise",
-    "shipvoice-plugins-pgvector",
-    "shipvoice-plugins-providers",
-    "shipvoice-plugins-qdrant",
-    "shipvoice-plugins-workspace",
-    "shipvoice-plugins-zep",
-    "shipvoice-sdk",
-]
-
 [[package]]
 name = "aiofiles"
 version = "25.1.0"
@@ -3765,544 +3734,22 @@ wheels = [
 
 [[package]]
 name = "shipvoice"
-version = "0.2.0"
-source = { editable = "shipvoice" }
-dependencies = [
-    { name = "shipvoice-sdk" },
-]
-
-[package.optional-dependencies]
-attio = [
-    { name = "shipvoice-integration-attio" },
-]
-bigin = [
-    { name = "shipvoice-integration-bigin" },
-]
-calcom = [
-    { name = "shipvoice-integration-calcom" },
-]
-discord = [
-    { name = "shipvoice-integration-discord" },
-]
-github = [
-    { name = "shipvoice-integration-github" },
-]
-gmail = [
-    { name = "shipvoice-integration-gmail" },
-]
-google-calendar = [
-    { name = "shipvoice-integration-google-calendar" },
-]
-graphiti = [
-    { name = "shipvoice-plugins-graphiti" },
-]
-instantly = [
-    { name = "shipvoice-integration-instantly" },
-]
-livekit = [
-    { name = "shipvoice-sdk", extra = ["livekit"] },
-]
-mem0 = [
-    { name = "shipvoice-plugins-mem0" },
-]
-meta-leads = [
-    { name = "shipvoice-integration-meta-leads" },
-]
-noise = [
-    { name = "shipvoice-plugins-noise" },
-]
-notion = [
-    { name = "shipvoice-integration-notion" },
-]
-pgvector = [
-    { name = "shipvoice-plugins-pgvector" },
-]
-photon = [
-    { name = "shipvoice-integration-photon" },
-]
-providers = [
-    { name = "shipvoice-plugins-providers" },
-]
-qdrant = [
-    { name = "shipvoice-plugins-qdrant" },
-]
-setmore = [
-    { name = "shipvoice-integration-setmore" },
-]
-slack = [
-    { name = "shipvoice-integration-slack" },
-]
-teams = [
-    { name = "shipvoice-integration-teams" },
-]
-treg = [
-    { name = "shipvoice-integration-treg" },
-]
-twilio = [
-    { name = "shipvoice-integration-twilio" },
-]
-x = [
-    { name = "shipvoice-integration-x" },
-]
-zep = [
-    { name = "shipvoice-plugins-zep" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "shipvoice-integration-attio", marker = "extra == 'attio'", editable = "integrations/shipvoice-integration-attio/python" },
-    { name = "shipvoice-integration-bigin", marker = "extra == 'bigin'", editable = "integrations/shipvoice-integration-bigin/python" },
-    { name = "shipvoice-integration-calcom", marker = "extra == 'calcom'", editable = "integrations/shipvoice-integration-calcom/python" },
-    { name = "shipvoice-integration-discord", marker = "extra == 'discord'", editable = "integrations/shipvoice-integration-discord/python" },
-    { name = "shipvoice-integration-github", marker = "extra == 'github'", editable = "integrations/shipvoice-integration-github/python" },
-    { name = "shipvoice-integration-gmail", marker = "extra == 'gmail'", editable = "integrations/shipvoice-integration-gmail/python" },
-    { name = "shipvoice-integration-google-calendar", marker = "extra == 'google-calendar'", editable = "integrations/shipvoice-integration-google-calendar/python" },
-    { name = "shipvoice-integration-instantly", marker = "extra == 'instantly'", editable = "integrations/shipvoice-integration-instantly/python" },
-    { name = "shipvoice-integration-meta-leads", marker = "extra == 'meta-leads'", editable = "integrations/shipvoice-integration-meta-leads/python" },
-    { name = "shipvoice-integration-notion", marker = "extra == 'notion'", editable = "integrations/shipvoice-integration-notion/python" },
-    { name = "shipvoice-integration-photon", marker = "extra == 'photon'", editable = "integrations/shipvoice-integration-photon/python" },
-    { name = "shipvoice-integration-setmore", marker = "extra == 'setmore'", editable = "integrations/shipvoice-integration-setmore/python" },
-    { name = "shipvoice-integration-slack", marker = "extra == 'slack'", editable = "integrations/shipvoice-integration-slack/python" },
-    { name = "shipvoice-integration-teams", marker = "extra == 'teams'", editable = "integrations/shipvoice-integration-teams/python" },
-    { name = "shipvoice-integration-treg", marker = "extra == 'treg'", editable = "integrations/shipvoice-integration-treg/python" },
-    { name = "shipvoice-integration-twilio", marker = "extra == 'twilio'", editable = "integrations/shipvoice-integration-twilio/python" },
-    { name = "shipvoice-integration-x", marker = "extra == 'x'", editable = "integrations/shipvoice-integration-x/python" },
-    { name = "shipvoice-plugins-graphiti", marker = "extra == 'graphiti'", editable = "plugins/memory/shipvoice-plugins-graphiti" },
-    { name = "shipvoice-plugins-mem0", marker = "extra == 'mem0'", editable = "plugins/memory/shipvoice-plugins-mem0" },
-    { name = "shipvoice-plugins-noise", marker = "extra == 'noise'", editable = "plugins/enhancer/shipvoice-plugins-noise" },
-    { name = "shipvoice-plugins-pgvector", marker = "extra == 'pgvector'", editable = "plugins/knowledge/shipvoice-plugins-pgvector" },
-    { name = "shipvoice-plugins-providers", marker = "extra == 'providers'", editable = "plugins/providers/shipvoice-plugins-providers" },
-    { name = "shipvoice-plugins-qdrant", marker = "extra == 'qdrant'", editable = "plugins/knowledge/shipvoice-plugins-qdrant" },
-    { name = "shipvoice-plugins-zep", marker = "extra == 'zep'", editable = "plugins/memory/shipvoice-plugins-zep" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
-]
-provides-extras = ["livekit", "attio", "bigin", "calcom", "discord", "github", "gmail", "google-calendar", "instantly", "meta-leads", "notion", "photon", "setmore", "slack", "teams", "treg", "twilio", "x", "noise", "pgvector", "qdrant", "graphiti", "mem0", "zep", "providers"]
-
-[[package]]
-name = "shipvoice-integration-attio"
 version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-attio/python" }
+source = { editable = "." }
 dependencies = [
     { name = "httpx" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.optional-dependencies]
-livekit = [
-    { name = "shipvoice-sdk", extra = ["livekit"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
-]
-provides-extras = ["livekit"]
-
-[[package]]
-name = "shipvoice-integration-bigin"
-version = "0.6.0"
-source = { editable = "integrations/shipvoice-integration-bigin/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.optional-dependencies]
-livekit = [
-    { name = "shipvoice-sdk", extra = ["livekit"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
-]
-provides-extras = ["livekit"]
-
-[[package]]
-name = "shipvoice-integration-calcom"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-calcom/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.optional-dependencies]
-livekit = [
-    { name = "shipvoice-sdk", extra = ["livekit"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
-]
-provides-extras = ["livekit"]
-
-[[package]]
-name = "shipvoice-integration-discord"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-discord/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.optional-dependencies]
-livekit = [
-    { name = "shipvoice-sdk", extra = ["livekit"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
-]
-provides-extras = ["livekit"]
-
-[[package]]
-name = "shipvoice-integration-github"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-github/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-]
-
-[[package]]
-name = "shipvoice-integration-gmail"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-gmail/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.optional-dependencies]
-livekit = [
-    { name = "shipvoice-sdk", extra = ["livekit"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
-]
-provides-extras = ["livekit"]
-
-[[package]]
-name = "shipvoice-integration-google-calendar"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-google-calendar/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.optional-dependencies]
-livekit = [
-    { name = "shipvoice-sdk", extra = ["livekit"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
-]
-provides-extras = ["livekit"]
-
-[[package]]
-name = "shipvoice-integration-instantly"
-version = "0.4.0"
-source = { editable = "integrations/shipvoice-integration-instantly/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-]
-
-[[package]]
-name = "shipvoice-integration-meta-leads"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-meta-leads/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-]
-
-[[package]]
-name = "shipvoice-integration-notion"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-notion/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "mcp" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "mcp", specifier = "==1.30.0" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-]
-
-[[package]]
-name = "shipvoice-integration-photon"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-photon/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "photonhq-api" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.optional-dependencies]
-livekit = [
-    { name = "shipvoice-sdk", extra = ["livekit"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "photonhq-api", specifier = "==0.10.0" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
-]
-provides-extras = ["livekit"]
-
-[[package]]
-name = "shipvoice-integration-setmore"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-setmore/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.optional-dependencies]
-livekit = [
-    { name = "shipvoice-sdk", extra = ["livekit"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
-]
-provides-extras = ["livekit"]
-
-[[package]]
-name = "shipvoice-integration-slack"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-slack/python" }
-dependencies = [
-    { name = "aiohttp" },
-    { name = "httpx" },
-    { name = "shipvoice-sdk" },
-    { name = "slack-sdk" },
-]
-
-[package.optional-dependencies]
-livekit = [
-    { name = "shipvoice-sdk", extra = ["livekit"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aiohttp", specifier = "==3.14.5" },
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
-    { name = "slack-sdk", specifier = "==3.46.0" },
-]
-provides-extras = ["livekit"]
-
-[[package]]
-name = "shipvoice-integration-teams"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-teams/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.optional-dependencies]
-livekit = [
-    { name = "shipvoice-sdk", extra = ["livekit"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
-]
-provides-extras = ["livekit"]
-
-[[package]]
-name = "shipvoice-integration-treg"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-treg/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "mcp" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "mcp", specifier = "==1.30.0" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-]
-
-[[package]]
-name = "shipvoice-integration-twilio"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-twilio/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "phonenumbers" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.optional-dependencies]
-livekit = [
-    { name = "shipvoice-sdk", extra = ["livekit"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "phonenumbers", specifier = "==9.0.42" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "shipvoice-sdk", extras = ["livekit"], marker = "extra == 'livekit'", editable = "shipvoice-sdk" },
-]
-provides-extras = ["livekit"]
-
-[[package]]
-name = "shipvoice-integration-x"
-version = "0.3.0"
-source = { editable = "integrations/shipvoice-integration-x/python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "requests" },
-    { name = "shipvoice-sdk" },
-    { name = "xdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "requests", specifier = "==2.34.2" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "xdk", specifier = "==0.14.0" },
-]
-
-[[package]]
-name = "shipvoice-plugins-graphiti"
-version = "0.3.0"
-source = { editable = "plugins/memory/shipvoice-plugins-graphiti" }
-dependencies = [
-    { name = "graphiti-core" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "graphiti-core", specifier = "==0.29.3" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-]
-
-[[package]]
-name = "shipvoice-plugins-mem0"
-version = "0.3.0"
-source = { editable = "plugins/memory/shipvoice-plugins-mem0" }
-dependencies = [
-    { name = "mem0ai" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "mem0ai", specifier = "==2.0.18" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-]
-
-[[package]]
-name = "shipvoice-plugins-noise"
-version = "0.3.0"
-source = { editable = "plugins/enhancer/shipvoice-plugins-noise" }
-dependencies = [
-    { name = "livekit-plugins-ai-coustics" },
-    { name = "livekit-plugins-noise-cancellation" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "livekit-plugins-ai-coustics", specifier = "==0.3.1" },
-    { name = "livekit-plugins-noise-cancellation", specifier = "==0.3.0" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-]
-
-[[package]]
-name = "shipvoice-plugins-pgvector"
-version = "0.3.0"
-source = { editable = "plugins/knowledge/shipvoice-plugins-pgvector" }
-dependencies = [
-    { name = "asyncpg" },
-    { name = "openai" },
-    { name = "pgvector" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "asyncpg", specifier = "==0.31.0" },
-    { name = "openai", specifier = "==3.57.0" },
-    { name = "pgvector", specifier = "==0.5.0" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-]
-
-[[package]]
-name = "shipvoice-plugins-providers"
-version = "0.6.0"
-source = { editable = "plugins/providers/shipvoice-plugins-providers" }
-dependencies = [
-    { name = "shipvoice-sdk" },
+    { name = "packaging" },
+    { name = "pydantic" },
 ]
 
 [package.optional-dependencies]
 all = [
+    { name = "aiohttp" },
+    { name = "asyncpg" },
+    { name = "fastapi" },
+    { name = "graphiti-core" },
+    { name = "livekit-agents" },
+    { name = "livekit-plugins-ai-coustics" },
     { name = "livekit-plugins-anthropic" },
     { name = "livekit-plugins-assemblyai" },
     { name = "livekit-plugins-asyncai" },
@@ -4323,6 +3770,7 @@ all = [
     { name = "livekit-plugins-minimax-ai" },
     { name = "livekit-plugins-mistralai" },
     { name = "livekit-plugins-murf" },
+    { name = "livekit-plugins-noise-cancellation" },
     { name = "livekit-plugins-openai" },
     { name = "livekit-plugins-perplexity" },
     { name = "livekit-plugins-phonic" },
@@ -4337,6 +3785,17 @@ all = [
     { name = "livekit-plugins-speechify" },
     { name = "livekit-plugins-ultravox" },
     { name = "livekit-plugins-xai" },
+    { name = "mcp" },
+    { name = "mem0ai" },
+    { name = "openai" },
+    { name = "pgvector" },
+    { name = "phonenumbers" },
+    { name = "photonhq-api" },
+    { name = "qdrant-client" },
+    { name = "requests" },
+    { name = "slack-sdk" },
+    { name = "xdk" },
+    { name = "zep-cloud" },
 ]
 anthropic = [
     { name = "livekit-plugins-anthropic" },
@@ -4380,14 +3839,23 @@ google = [
 google-cloud = [
     { name = "livekit-plugins-google" },
 ]
+graphiti = [
+    { name = "graphiti-core" },
+]
 groq = [
     { name = "livekit-plugins-groq" },
 ]
 inworld = [
     { name = "livekit-plugins-inworld" },
 ]
+livekit = [
+    { name = "livekit-agents" },
+]
 lmnt = [
     { name = "livekit-plugins-lmnt" },
+]
+mem0 = [
+    { name = "mem0ai" },
 ]
 meta = [
     { name = "livekit-plugins-meta" },
@@ -4398,8 +3866,51 @@ minimax = [
 mistralai = [
     { name = "livekit-plugins-mistralai" },
 ]
+models = [
+    { name = "livekit-plugins-anthropic" },
+    { name = "livekit-plugins-assemblyai" },
+    { name = "livekit-plugins-asyncai" },
+    { name = "livekit-plugins-baseten" },
+    { name = "livekit-plugins-cambai" },
+    { name = "livekit-plugins-cartesia" },
+    { name = "livekit-plugins-cerebras" },
+    { name = "livekit-plugins-deepgram" },
+    { name = "livekit-plugins-elevenlabs" },
+    { name = "livekit-plugins-fishaudio" },
+    { name = "livekit-plugins-gladia" },
+    { name = "livekit-plugins-gnani" },
+    { name = "livekit-plugins-google" },
+    { name = "livekit-plugins-groq" },
+    { name = "livekit-plugins-inworld" },
+    { name = "livekit-plugins-lmnt" },
+    { name = "livekit-plugins-meta" },
+    { name = "livekit-plugins-minimax-ai" },
+    { name = "livekit-plugins-mistralai" },
+    { name = "livekit-plugins-murf" },
+    { name = "livekit-plugins-openai" },
+    { name = "livekit-plugins-perplexity" },
+    { name = "livekit-plugins-phonic" },
+    { name = "livekit-plugins-resemble" },
+    { name = "livekit-plugins-respeecher" },
+    { name = "livekit-plugins-rime" },
+    { name = "livekit-plugins-sarvam" },
+    { name = "livekit-plugins-silero" },
+    { name = "livekit-plugins-simplismart" },
+    { name = "livekit-plugins-smallestai" },
+    { name = "livekit-plugins-soniox" },
+    { name = "livekit-plugins-speechify" },
+    { name = "livekit-plugins-ultravox" },
+    { name = "livekit-plugins-xai" },
+]
 murf = [
     { name = "livekit-plugins-murf" },
+]
+noise = [
+    { name = "livekit-plugins-ai-coustics" },
+    { name = "livekit-plugins-noise-cancellation" },
+]
+notion = [
+    { name = "mcp" },
 ]
 openai = [
     { name = "livekit-plugins-openai" },
@@ -4407,8 +3918,38 @@ openai = [
 perplexity = [
     { name = "livekit-plugins-perplexity" },
 ]
+pgvector = [
+    { name = "asyncpg" },
+    { name = "openai" },
+    { name = "pgvector" },
+]
 phonic = [
     { name = "livekit-plugins-phonic" },
+]
+photon = [
+    { name = "photonhq-api" },
+]
+plugins = [
+    { name = "aiohttp" },
+    { name = "asyncpg" },
+    { name = "graphiti-core" },
+    { name = "livekit-plugins-ai-coustics" },
+    { name = "livekit-plugins-noise-cancellation" },
+    { name = "mcp" },
+    { name = "mem0ai" },
+    { name = "openai" },
+    { name = "pgvector" },
+    { name = "phonenumbers" },
+    { name = "photonhq-api" },
+    { name = "qdrant-client" },
+    { name = "requests" },
+    { name = "slack-sdk" },
+    { name = "xdk" },
+    { name = "zep-cloud" },
+]
+qdrant = [
+    { name = "openai" },
+    { name = "qdrant-client" },
 ]
 resemble = [
     { name = "livekit-plugins-resemble" },
@@ -4422,11 +3963,18 @@ rime = [
 sarvam = [
     { name = "livekit-plugins-sarvam" },
 ]
+serve = [
+    { name = "fastapi" },
+]
 silero = [
     { name = "livekit-plugins-silero" },
 ]
 simplismart = [
     { name = "livekit-plugins-simplismart" },
+]
+slack = [
+    { name = "aiohttp" },
+    { name = "slack-sdk" },
 ]
 smallestai = [
     { name = "livekit-plugins-smallestai" },
@@ -4443,152 +3991,151 @@ telnyx = [
 together = [
     { name = "livekit-plugins-openai" },
 ]
+treg = [
+    { name = "mcp" },
+]
+twilio = [
+    { name = "phonenumbers" },
+]
 ultravox = [
     { name = "livekit-plugins-ultravox" },
+]
+x = [
+    { name = "requests" },
+    { name = "xdk" },
 ]
 xai = [
     { name = "livekit-plugins-xai" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "livekit-plugins-anthropic", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-anthropic", marker = "extra == 'anthropic'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-assemblyai", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-assemblyai", marker = "extra == 'assemblyai'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-asyncai", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-asyncai", marker = "extra == 'asyncai'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-baseten", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-baseten", marker = "extra == 'baseten'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-cambai", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-cambai", marker = "extra == 'cambai'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-cartesia", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-cartesia", marker = "extra == 'cartesia'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-cerebras", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-cerebras", marker = "extra == 'cerebras'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-deepgram", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-deepgram", marker = "extra == 'deepgram'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-elevenlabs", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-elevenlabs", marker = "extra == 'elevenlabs'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-fishaudio", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-fishaudio", marker = "extra == 'fishaudio'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-gladia", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-gladia", marker = "extra == 'gladia'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-gnani", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-gnani", marker = "extra == 'gnani'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-google", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-google", marker = "extra == 'google'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-google", marker = "extra == 'google-cloud'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-groq", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-groq", marker = "extra == 'groq'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-inworld", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-inworld", marker = "extra == 'inworld'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-lmnt", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-lmnt", marker = "extra == 'lmnt'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-meta", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-meta", marker = "extra == 'meta'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-minimax-ai", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-minimax-ai", marker = "extra == 'minimax'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-mistralai", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-mistralai", marker = "extra == 'mistralai'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-murf", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-murf", marker = "extra == 'murf'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-openai", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-openai", marker = "extra == 'openai'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-openai", marker = "extra == 'telnyx'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-openai", marker = "extra == 'together'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-perplexity", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-perplexity", marker = "extra == 'perplexity'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-phonic", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-phonic", marker = "extra == 'phonic'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-resemble", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-resemble", marker = "extra == 'resemble'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-respeecher", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-respeecher", marker = "extra == 'respeecher'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-rime", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-rime", marker = "extra == 'rime'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-sarvam", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-sarvam", marker = "extra == 'sarvam'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-silero", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-silero", marker = "extra == 'silero'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-simplismart", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-simplismart", marker = "extra == 'simplismart'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-smallestai", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-smallestai", marker = "extra == 'smallestai'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-soniox", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-soniox", marker = "extra == 'soniox'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-speechify", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-speechify", marker = "extra == 'speechify'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-ultravox", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-ultravox", marker = "extra == 'ultravox'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-xai", marker = "extra == 'all'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-xai", marker = "extra == 'xai'", specifier = "==1.9.6" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-]
-provides-extras = ["anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "all"]
-
-[[package]]
-name = "shipvoice-plugins-qdrant"
-version = "0.3.0"
-source = { editable = "plugins/knowledge/shipvoice-plugins-qdrant" }
-dependencies = [
-    { name = "openai" },
-    { name = "qdrant-client" },
-    { name = "shipvoice-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "openai", specifier = "==3.57.0" },
-    { name = "qdrant-client", specifier = "==1.19.0" },
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-]
-
-[[package]]
-name = "shipvoice-plugins-workspace"
-version = "0.0.0"
-source = { virtual = "." }
-
-[[package]]
-name = "shipvoice-plugins-zep"
-version = "0.3.0"
-source = { editable = "plugins/memory/shipvoice-plugins-zep" }
-dependencies = [
-    { name = "shipvoice-sdk" },
+zep = [
     { name = "zep-cloud" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "shipvoice-sdk", editable = "shipvoice-sdk" },
-    { name = "zep-cloud", specifier = "==3.28.0" },
-]
-
-[[package]]
-name = "shipvoice-sdk"
-version = "0.3.0"
-source = { editable = "shipvoice-sdk" }
-dependencies = [
-    { name = "httpx" },
-    { name = "pydantic" },
-]
-
-[package.optional-dependencies]
-livekit = [
-    { name = "livekit-agents" },
-]
-serve = [
-    { name = "fastapi" },
-]
-
-[package.metadata]
-requires-dist = [
+    { name = "aiohttp", marker = "extra == 'slack'", specifier = "==3.14.5" },
+    { name = "asyncpg", marker = "extra == 'pgvector'", specifier = "==0.31.0" },
     { name = "fastapi", marker = "extra == 'serve'", specifier = ">=0.135.0,<1" },
+    { name = "graphiti-core", marker = "extra == 'graphiti'", specifier = "==0.29.3" },
     { name = "httpx", specifier = ">=0.28.1,<1" },
     { name = "livekit-agents", marker = "extra == 'livekit'", specifier = ">=1.9.1,<2" },
+    { name = "livekit-plugins-ai-coustics", marker = "extra == 'noise'", specifier = "==0.3.1" },
+    { name = "livekit-plugins-anthropic", marker = "extra == 'anthropic'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-assemblyai", marker = "extra == 'assemblyai'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-asyncai", marker = "extra == 'asyncai'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-baseten", marker = "extra == 'baseten'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-cambai", marker = "extra == 'cambai'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-cartesia", marker = "extra == 'cartesia'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-cerebras", marker = "extra == 'cerebras'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-deepgram", marker = "extra == 'deepgram'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-elevenlabs", marker = "extra == 'elevenlabs'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-fishaudio", marker = "extra == 'fishaudio'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-gladia", marker = "extra == 'gladia'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-gnani", marker = "extra == 'gnani'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-google", marker = "extra == 'google'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-google", marker = "extra == 'google-cloud'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-groq", marker = "extra == 'groq'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-inworld", marker = "extra == 'inworld'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-lmnt", marker = "extra == 'lmnt'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-meta", marker = "extra == 'meta'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-minimax-ai", marker = "extra == 'minimax'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-mistralai", marker = "extra == 'mistralai'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-murf", marker = "extra == 'murf'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-noise-cancellation", marker = "extra == 'noise'", specifier = "==0.3.0" },
+    { name = "livekit-plugins-openai", marker = "extra == 'openai'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-openai", marker = "extra == 'telnyx'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-openai", marker = "extra == 'together'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-perplexity", marker = "extra == 'perplexity'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-phonic", marker = "extra == 'phonic'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-resemble", marker = "extra == 'resemble'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-respeecher", marker = "extra == 'respeecher'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-rime", marker = "extra == 'rime'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-sarvam", marker = "extra == 'sarvam'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-silero", marker = "extra == 'silero'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-simplismart", marker = "extra == 'simplismart'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-smallestai", marker = "extra == 'smallestai'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-soniox", marker = "extra == 'soniox'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-speechify", marker = "extra == 'speechify'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-ultravox", marker = "extra == 'ultravox'", specifier = "==1.9.6" },
+    { name = "livekit-plugins-xai", marker = "extra == 'xai'", specifier = "==1.9.6" },
+    { name = "mcp", marker = "extra == 'notion'", specifier = "==1.30.0" },
+    { name = "mcp", marker = "extra == 'treg'", specifier = "==1.30.0" },
+    { name = "mem0ai", marker = "extra == 'mem0'", specifier = "==2.0.18" },
+    { name = "openai", marker = "extra == 'pgvector'", specifier = "==3.57.0" },
+    { name = "openai", marker = "extra == 'qdrant'", specifier = "==3.57.0" },
+    { name = "packaging", specifier = ">=24,<27" },
+    { name = "pgvector", marker = "extra == 'pgvector'", specifier = "==0.5.0" },
+    { name = "phonenumbers", marker = "extra == 'twilio'", specifier = "==9.0.42" },
+    { name = "photonhq-api", marker = "extra == 'photon'", specifier = "==0.10.0" },
     { name = "pydantic", specifier = ">=2.13.4,<3" },
+    { name = "qdrant-client", marker = "extra == 'qdrant'", specifier = "==1.19.0" },
+    { name = "requests", marker = "extra == 'x'", specifier = "==2.34.2" },
+    { name = "shipvoice", extras = ["anthropic"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["assemblyai"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["asyncai"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["attio"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["baseten"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["bigin"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["calcom"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["cambai"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["cartesia"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["cerebras"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["deepgram"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["discord"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["elevenlabs"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["fishaudio"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["github"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["gladia"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["gmail"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["gnani"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["google"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["google-calendar"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["google-cloud"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["graphiti"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["groq"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["instantly"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["inworld"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["livekit", "serve", "plugins", "models"], marker = "extra == 'all'" },
+    { name = "shipvoice", extras = ["lmnt"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["mem0"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["meta"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["meta-leads"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["minimax"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["mistralai"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["murf"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["noise"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["notion"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["openai"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["perplexity"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["pgvector"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["phonic"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["photon"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["qdrant"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["resemble"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["respeecher"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["rime"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["sarvam"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["setmore"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["silero"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["simplismart"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["slack"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["smallestai"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["soniox"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["speechify"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["teams"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["telnyx"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["together"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["treg"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["twilio"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["ultravox"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["x"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["xai"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["zep"], marker = "extra == 'plugins'" },
+    { name = "slack-sdk", marker = "extra == 'slack'", specifier = "==3.46.0" },
+    { name = "xdk", marker = "extra == 'x'", specifier = "==0.14.0" },
+    { name = "zep-cloud", marker = "extra == 'zep'", specifier = "==3.28.0" },
 ]
-provides-extras = ["serve", "livekit"]
+provides-extras = ["livekit", "serve", "attio", "bigin", "calcom", "discord", "github", "gmail", "google-calendar", "graphiti", "instantly", "mem0", "meta-leads", "noise", "notion", "pgvector", "photon", "qdrant", "setmore", "slack", "teams", "treg", "twilio", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "all"]
 
 [[package]]
 name = "six"
