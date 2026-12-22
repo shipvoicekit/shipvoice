@@ -116,3 +116,21 @@ def test_query_orders_by_cosine_distance(monkeypatch):
     assert chunks[0].text == "hours 9 to 5"
     assert chunks[0].score == 0.92
     assert chunks[0].metadata == {"src": "faq"}
+
+
+def test_embed_calls_openai_through_its_real_client(service, monkeypatch):
+    # The real openai client, against OpenAI's embeddings API on localhost.
+    import pytest
+
+    from tests.plugins.service import openai_embeddings
+
+    monkeypatch.setenv("OPENAI_BASE_URL", f"{service.url}/v1")
+    service.on("POST", "/v1/embeddings", openai_embeddings([0.1, 0.2, 0.3, 0.4]))
+
+    vectors = asyncio.run(PgvectorStore(_settings())._embed(["hours", "prices"]))
+
+    assert [v == pytest.approx([0.1, 0.2, 0.3, 0.4]) for v in vectors] == [True, True]
+    (call,) = service.made("POST", "/v1/embeddings")
+    assert call.body["model"] == "text-embedding-3-small"
+    assert call.body["input"] == ["hours", "prices"]
+    assert call.headers["authorization"] == "Bearer sk-test"
