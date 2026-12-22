@@ -13,22 +13,17 @@ variable names; and the package pins this SDK's contract.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
 from importlib.metadata import (
     EntryPoint,
     PackageNotFoundError,
     distribution,
 )
 
-from packaging.requirements import InvalidRequirement, Requirement
-from packaging.utils import canonicalize_name
-
 from shipvoice.sdk.contracts import PROTOCOLS
 from shipvoice.sdk.plugins.contract import IntegrationPlugin
 from shipvoice.sdk.registry import (
     GROUP,
     INTEGRATION,
-    OLD_SDK_PACKAGE,
     SDK_PACKAGE,
     Problem,
     bound_problem,
@@ -36,7 +31,6 @@ from shipvoice.sdk.registry import (
     discover,
     listing_problems,
     sdk_pin,
-    sdk_requirement,
 )
 
 _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -57,10 +51,7 @@ def check_package(package: str) -> list[Problem]:
     declared = [ep for ep in dist.entry_points if ep.group == GROUP]
     integrations = [ep for ep in declared if _is_integration(ep)]
     eps = [ep for ep in declared if not _is_integration(ep)]
-    renamed = _renamed_group_problem(package, dist.entry_points)
     if not declared:
-        if renamed is not None:
-            return [renamed]
         return [
             Problem(
                 problem=f"{package} declares no plugin",
@@ -68,20 +59,11 @@ def check_package(package: str) -> list[Problem]:
                 fix=f'add [project.entry-points."{GROUP}"] to its pyproject.toml',
             )
         ]
-    problems = [] if renamed is None else [renamed]
-    problems.extend(listing_problems(discover(eps)))
+    problems = listing_problems(discover(eps))
     for ep in integrations:
         if ep.name in {i.name for i in discover([ep]) if not i.ready}:
             continue
         problems.extend(_integration_problems(dist.name, ep))
-    if any(_requires_old_sdk(line) for line in dist.requires or []):
-        problems.append(
-            Problem(
-                problem=f"{dist.name} requires {OLD_SDK_PACKAGE}, which ShipVoice no longer ships",
-                cause=f"from 0.3 the SDK is part of the one package, {SDK_PACKAGE!r}",
-                fix=f"require '{sdk_requirement()}' instead of {OLD_SDK_PACKAGE}",
-            )
-        )
     # The 'shipvoice' package is the contract; any other names the one it is built on.
     if dist.name != SDK_PACKAGE:
         pin = contract_problem(dist.name, sdk_pin(dist))
@@ -147,37 +129,6 @@ def _object_problems(
                 )
             )
     return problems
-
-
-# The group integrations used before SDK 0.3. Only named here to say it moved.
-_OLD_GROUP = "shipvoice.integrations"
-
-
-def _renamed_group_problem(package: str, eps: Iterable[EntryPoint]) -> Problem | None:
-    """A package still declaring the old integrations group, or None."""
-    old = sorted(ep.name for ep in eps if ep.group == _OLD_GROUP)
-    if not old:
-        return None
-    return Problem(
-        problem=f"{package} declares {', '.join(old)} in {_OLD_GROUP!r}, which ShipVoice no longer reads",
-        cause=(
-            f"SDK 0.3 renamed the group to {GROUP!r}; imports moved from"
-            " shipvoice.sdk.integrations to shipvoice.sdk.plugins and from"
-            " shipvoice.integrations.<id> to shipvoice.plugins.<id>"
-        ),
-        fix=(
-            f'rename [project.entry-points."{_OLD_GROUP}"] to'
-            f' [project.entry-points."{GROUP}"], keep the names, and update the imports'
-        ),
-    )
-
-
-def _requires_old_sdk(line: str) -> bool:
-    try:
-        name = Requirement(line).name
-    except InvalidRequirement:
-        return False
-    return canonicalize_name(name) == OLD_SDK_PACKAGE
 
 
 def _is_integration(ep: EntryPoint) -> bool:

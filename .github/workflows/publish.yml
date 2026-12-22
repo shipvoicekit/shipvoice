@@ -4,8 +4,6 @@ name: publish
 # 'shipvoice-v0.3.0'. The tag's version must match pyproject.toml. It uploads
 # by trusted publishing from the 'pypi' environment, so PyPI's publisher for
 # 'shipvoice' names this repository, this workflow and that environment.
-# The packages before 0.3 (shipvoice-sdk, shipvoice-integration-*,
-# shipvoice-plugins-*) stay on PyPI as they are: ShipVoice Pro's builds pin them.
 on:
   push:
     tags: ["shipvoice-v*"]

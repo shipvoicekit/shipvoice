@@ -186,12 +186,10 @@ def listing_problems(listings: Iterable[Listing]) -> list[Problem]:
     return problems
 
 
-# 'shipvoice', with or without extras, and not 'shipvoice-sdk' or another name it starts.
+# 'shipvoice', with or without extras, and no other name that starts with it.
 _REQUIREMENT = re.compile(
     r"^shipvoice(?![-_.A-Za-z0-9])(\[[^\]]*\])?\s*(?P<spec>[^;]*)(;.*)?$"
 )
-# The SDK's own package before 0.3, when it shipped on its own.
-OLD_SDK_PACKAGE = "shipvoice-sdk"
 _LOWER = re.compile(r"(?:==|>=)\s*([0-9][0-9A-Za-z.]*)")
 _UPPER = re.compile(r"<\s*[0-9]")
 
