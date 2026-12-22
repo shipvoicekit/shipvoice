@@ -96,6 +96,10 @@ models = ["shipvoice[anthropic]", "shipvoice[assemblyai]", "shipvoice[asyncai]",
 # Everything.
 all = ["shipvoice[livekit,serve,plugins,models]"]
 
+[project.urls]
+Repository = "https://github.com/shipvoicekit/shipvoice"
+Issues = "https://github.com/shipvoicekit/shipvoice/issues"
+
 [project.scripts]
 # Not 'shipvoice': ShipVoice Pro has its own command of that name.
 shipvoice-sdk = "shipvoice.sdk.cli:main"
@@ -174,7 +178,7 @@ packages = ["src/shipvoice"]
 exclude = ["**/*.md"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/shipvoice", "tests", "README.md", "LICENSE"]
+include = ["/src/shipvoice", "/tests", "/README.md", "/LICENSE"]
 
 [tool.ruff]
 target-version = "py311"
