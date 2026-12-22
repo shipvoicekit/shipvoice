@@ -1,4 +1,4 @@
-# shipvoice-plugins-providers
+# Models: `shipvoice[<vendor>]`
 
 Every speech-to-text, LLM, text-to-speech and realtime provider a ShipVoice agent can use, in one package.
 
@@ -9,8 +9,8 @@ Each provider runs on LiveKit's own plugin for that vendor (`livekit-plugins-<ve
 One extra per provider installs LiveKit's plugin for it:
 
 ```sh
-pip install "shipvoice-plugins-providers[deepgram,openai,cartesia]"
-pip install "shipvoice-plugins-providers[all]"
+pip install "shipvoice[deepgram,openai,cartesia]"
+pip install "shipvoice[models]"
 ```
 
 Then name the provider in an agent's config by its id, for example `deepgram`.

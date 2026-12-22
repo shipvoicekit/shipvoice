@@ -1,4 +1,4 @@
-# shipvoice-plugins-pgvector
+# pgvector: `shipvoice[pgvector]`
 
 The worker's own knowledge store in Postgres with pgvector.
 

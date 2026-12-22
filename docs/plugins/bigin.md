@@ -1,4 +1,4 @@
-# shipvoice-integration-bigin
+# bigin: `shipvoice[bigin]`
 
 Bigin by Zoho for ShipVoice. Once a client connects it:
 
@@ -20,7 +20,7 @@ New-lead alerts need the install's public address, so Bigin can reach it.
 ## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-bigin[livekit]"
+pip install "shipvoice[bigin,livekit]"
 ```
 
 ```python

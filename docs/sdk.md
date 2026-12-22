@@ -1,4 +1,4 @@
-# shipvoice-sdk
+# The SDK: `shipvoice.sdk`
 
 The contract a ShipVoice plugin fits, a fake host to test it on, and two commands. MIT.
 
@@ -49,7 +49,7 @@ The `Context` holds one connection's values, an HTTP client, that connection's o
 
 Every integration also runs on its own, in any FastAPI app. Its console page's routes and its tools are served from the environment's keys:
 
-    pip install 'shipvoice-sdk[serve]' shipvoice-integration-instantly
+    pip install 'shipvoice[serve,instantly]'
 
     from fastapi import FastAPI
     from shipvoice.sdk.plugins.serve import router
@@ -62,4 +62,4 @@ Set SHIPVOICE_INSTANTLY_API_KEY, one variable per field. 'GET /instantly/' lists
 
 ## The contract version
 
-`shipvoice.sdk.CONTRACT_VERSION` is `0.3`. A plugin requires this SDK on its contract line, for example shipvoice-sdk>=0.3.0,<0.4, so an SDK patch reaches every plugin without a new release of each; everything else a plugin needs stays pinned exactly. ShipVoice refuses, at boot, a plugin built on another contract line, and says which release it needs. Before 1.0 a line is the minor (0.1, 0.2); from 1.0 it is the major.
+`shipvoice.sdk.CONTRACT_VERSION` is `0.3`. A plugin requires this SDK on its contract line, for example shipvoice>=0.3.0,<0.4, so an SDK patch reaches every plugin without a new release of each; everything else a plugin needs stays pinned exactly. ShipVoice refuses, at boot, a plugin built on another contract line, and says which release it needs. Before 1.0 a line is the minor (0.1, 0.2); from 1.0 it is the major.

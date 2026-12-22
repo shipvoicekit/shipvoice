@@ -1,4 +1,4 @@
-# shipvoice-plugins-noise
+# noise: `shipvoice[noise]`
 
 Noise cancellation on LiveKit Cloud, Krisp or ai-coustics.
 

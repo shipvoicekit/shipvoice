@@ -1,4 +1,4 @@
-# shipvoice-integration-x
+# x: `shipvoice[x]`
 
 X for ShipVoice Pro. A client's X account posts, replies and answers direct messages, and X sends the account's mentions, replies and messages to ShipVoice's webhook. It runs on xdk, X's official Python SDK.
 

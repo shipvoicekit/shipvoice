@@ -1,4 +1,4 @@
-# shipvoice-plugins-qdrant
+# qdrant: `shipvoice[qdrant]`
 
 The worker's own knowledge store in Qdrant.
 

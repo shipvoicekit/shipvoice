@@ -19,7 +19,7 @@ It answers what ShipVoice Pro answers for the integration's console page:
 Nothing here is ShipVoice's: no contacts, campaigns or team. The host actions
 a plugin asks for answer as an empty host would (no campaigns, nothing
 added), and saved values live in memory for as long as the process. Needs
-the 'serve' extra: pip install 'shipvoice-sdk[serve]'.
+the 'serve' extra: pip install 'shipvoice[serve]'.
 """
 
 # No "from __future__ import annotations": FastAPI reads the endpoints'

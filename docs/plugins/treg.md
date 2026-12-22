@@ -1,4 +1,4 @@
-# shipvoice-integration-treg
+# treg: `shipvoice[treg]`
 
 Treg for ShipVoice. Treg (treg.to) is a marketplace of about 4,400 paid data and tool APIs behind one team token and a prepaid balance. Once a client connects its own team token:
 

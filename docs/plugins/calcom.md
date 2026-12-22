@@ -1,11 +1,11 @@
-# shipvoice-integration-calcom
+# calcom: `shipvoice[calcom]`
 
 Cal.com booking for voice agents. Your agent offers the caller open times on a Cal.com event type, books the one they pick, and moves or cancels it.
 
 ## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-calcom[livekit]"
+pip install "shipvoice[calcom,livekit]"
 ```
 
 ```python

@@ -1,4 +1,4 @@
-# shipvoice-integration-teams
+# teams: `shipvoice[teams]`
 
 Microsoft Teams for ShipVoice Pro. A team hears its alerts in a Teams channel: the agency adds Teams' own workflow "Post to a channel when a webhook request is received" and pastes the URL it gives.
 
@@ -7,7 +7,7 @@ A Teams workflow is one HTTP endpoint with no SDK, so the package posts an Adapt
 ## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-teams[livekit]"
+pip install "shipvoice[teams,livekit]"
 ```
 
 ```python

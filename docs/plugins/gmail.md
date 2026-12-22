@@ -1,4 +1,4 @@
-# shipvoice-integration-gmail
+# gmail: `shipvoice[gmail]`
 
 Gmail for ShipVoice Pro. Each person on a client's team connects their own mailbox; what arrives is read forward and filed on contacts, and they reply from it in the same conversation.
 
@@ -7,7 +7,7 @@ The package reads Gmail's REST API over httpx: the first read takes the last 30 
 ## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-gmail[livekit]"
+pip install "shipvoice[gmail,livekit]"
 ```
 
 ```python

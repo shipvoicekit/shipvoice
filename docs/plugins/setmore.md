@@ -1,4 +1,4 @@
-# shipvoice-integration-setmore
+# setmore: `shipvoice[setmore]`
 
 Setmore for ShipVoice Pro. Agents book, move and cancel the caller's appointment with one staff member's free service, and send the paid consult's page; each staff member's calendar shows as a team member's own calendar.
 
@@ -9,7 +9,7 @@ Setmore has no webhooks, so bookings made on Setmore's own page are read by poll
 ## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-setmore[livekit]"
+pip install "shipvoice[setmore,livekit]"
 ```
 
 ```python

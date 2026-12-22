@@ -1,4 +1,4 @@
-# shipvoice-integration-attio
+# attio: `shipvoice[attio]`
 
 Attio for ShipVoice. Once a client connects it:
 
@@ -16,7 +16,7 @@ Changes made in Attio come back by webhook, which needs the install's public add
 ## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-attio[livekit]"
+pip install "shipvoice[attio,livekit]"
 ```
 
 ```python

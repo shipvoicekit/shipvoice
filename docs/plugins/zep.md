@@ -1,4 +1,4 @@
-# shipvoice-plugins-zep
+# zep: `shipvoice[zep]`
 
 Long-term caller memory in Zep.
 

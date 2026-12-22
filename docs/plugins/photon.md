@@ -1,4 +1,4 @@
-# shipvoice-integration-photon
+# photon: `shipvoice[photon]`
 
 Photon for ShipVoice Pro. A client's agents answer iMessage, SMS, WhatsApp, Telegram and email from the client's own Photon project, and message the caller during a call.
 
@@ -9,7 +9,7 @@ The client pastes the project ID (pho_prj_...) and a project API key (pho_sk_...
 ## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-photon[livekit]"
+pip install "shipvoice[photon,livekit]"
 ```
 
 ```python

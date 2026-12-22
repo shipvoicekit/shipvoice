@@ -1,4 +1,4 @@
-# shipvoice-integration-meta-leads
+# meta-leads: `shipvoice[meta-leads]`
 
 Meta Lead Ads for ShipVoice Pro. Each new lead from a client's Facebook and Instagram lead forms is read about once a minute with one system user token, and ShipVoice decides where it goes: a contact, its tags, a card, a call.
 

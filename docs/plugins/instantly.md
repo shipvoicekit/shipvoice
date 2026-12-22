@@ -1,4 +1,4 @@
-# shipvoice-integration-instantly
+# instantly: `shipvoice[instantly]`
 
 Instantly for ShipVoice. Once a client connects its workspace:
 

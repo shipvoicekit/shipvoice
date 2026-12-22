@@ -1,4 +1,4 @@
-# shipvoice-plugins-graphiti
+# graphiti: `shipvoice[graphiti]`
 
 Long-term caller memory in a Graphiti graph.
 

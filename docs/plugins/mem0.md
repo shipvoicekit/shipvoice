@@ -1,4 +1,4 @@
-# shipvoice-plugins-mem0
+# mem0: `shipvoice[mem0]`
 
 Long-term caller memory in Mem0.
 

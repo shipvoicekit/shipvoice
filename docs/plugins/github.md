@@ -1,4 +1,4 @@
-# shipvoice-integration-github
+# github: `shipvoice[github]`
 
 GitHub for ShipVoice Pro. A client's repository posts its published releases to ShipVoice by webhook, and each one adds its title and notes to the client's Knowledge.
 

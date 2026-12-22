@@ -1,4 +1,4 @@
-# shipvoice-integration-slack
+# slack: `shipvoice[slack]`
 
 Slack for ShipVoice Pro. A team hears its alerts in a Slack channel: the agency makes its own Slack app and pastes the bot token, or pastes one incoming webhook URL.
 
@@ -7,7 +7,7 @@ The package uses Slack's own SDK (slack_sdk, MIT): auth.test checks a token, con
 ## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-slack[livekit]"
+pip install "shipvoice[slack,livekit]"
 ```
 
 ```python
