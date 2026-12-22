@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, TypeVar, cast
 
 import requests
-from shipvoice.sdk.integrations import SocialRefused
+from shipvoice.sdk.plugins import SocialRefused
 from xdk import ApiError, Client
 from xdk.activity.models import CreateSubscriptionRequest
 from xdk.direct_messages.models import CreateByParticipantIdRequest

@@ -11,8 +11,8 @@ import httpx
 import pytest
 from shipvoice.plugins.teams import ALERTS, plugin
 from shipvoice.plugins.teams import test as check_values
-from shipvoice.sdk.integrations import Alerts, AlertsRefused
-from shipvoice.sdk.integrations.testing import load_integration
+from shipvoice.sdk.plugins import Alerts, AlertsRefused
+from shipvoice.sdk.plugins.testing import load_integration
 
 HOOK = "https://prod-12.westus.logic.azure.com/workflows/abc/triggers/manual/paths/invoke?sig=good"
 

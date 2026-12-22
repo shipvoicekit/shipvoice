@@ -22,8 +22,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
-from shipvoice.sdk.integrations.contract import IntegrationPlugin
-from shipvoice.sdk.integrations.serve import env_values
+from shipvoice.sdk.plugins.contract import IntegrationPlugin
+from shipvoice.sdk.plugins.serve import env_values
 
 if TYPE_CHECKING:
     import httpx

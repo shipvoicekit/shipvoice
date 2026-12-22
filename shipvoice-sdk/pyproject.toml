@@ -15,7 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # Ranges for the same reason: the standalone host mounts in the user's own
-# FastAPI app (shipvoice.sdk.integrations.serve).
+# FastAPI app (shipvoice.sdk.plugins.serve).
 serve = [
     "fastapi>=0.135.0,<1",
 ]

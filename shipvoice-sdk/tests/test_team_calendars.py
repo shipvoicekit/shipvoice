@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     CalendarProvider,
     Changes,
     Draft,

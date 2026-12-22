@@ -14,7 +14,7 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
-from shipvoice.sdk.integrations import AlertsRefused, Destination, Reached
+from shipvoice.sdk.plugins import AlertsRefused, Destination, Reached
 from slack_sdk.errors import SlackApiError
 from slack_sdk.web.async_client import AsyncWebClient
 from slack_sdk.webhook.async_client import AsyncWebhookClient

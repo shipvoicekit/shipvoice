@@ -25,7 +25,7 @@ from typing import Any
 
 import httpx
 from shipvoice.plugins.bigin.crm import BiginCrm
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     Context,
     CrmRefused,
     HookRequest,

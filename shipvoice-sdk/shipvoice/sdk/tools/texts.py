@@ -17,7 +17,7 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
-from shipvoice.sdk.integrations.carriers import CarrierRefused
+from shipvoice.sdk.plugins.carriers import CarrierRefused
 from shipvoice.sdk.tools import AgentTool, Call, Connection
 from shipvoice.sdk.tools.booking import _schema, _string, _text
 

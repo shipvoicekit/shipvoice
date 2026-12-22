@@ -8,8 +8,8 @@ import hmac
 import json
 
 from shipvoice.plugins.github import RELEASES, plugin
-from shipvoice.sdk.integrations import Releases
-from shipvoice.sdk.integrations.testing import load_integration
+from shipvoice.sdk.plugins import Releases
+from shipvoice.sdk.plugins.testing import load_integration
 
 SECRET = "whsec-test"
 

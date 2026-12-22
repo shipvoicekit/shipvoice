@@ -4,7 +4,7 @@ An integration runs in the Control Plane, never in a call. It is one entry
 point in the 'shipvoice.plugins' group, named 'integration.<id>', and
 its object is built with 'Integration(...)':
 
-    from shipvoice.sdk.integrations import Field, Integration, Outcome
+    from shipvoice.sdk.plugins import Field, Integration, Outcome
 
     async def test(http, values):
         ...
@@ -18,13 +18,13 @@ client, its own state store and the host actions it may take. Never the
 install's keys, another connection's values, or a database session.
 """
 
-from shipvoice.sdk.integrations.alerts import (
+from shipvoice.sdk.plugins.alerts import (
     Alerts,
     AlertsRefused,
     Destination,
     Reached,
 )
-from shipvoice.sdk.integrations.booking import (
+from shipvoice.sdk.plugins.booking import (
     CANCEL_FAILED,
     MOVE_FAILED,
     Attendance,
@@ -32,7 +32,7 @@ from shipvoice.sdk.integrations.booking import (
     Booking,
     CalendarRefused,
 )
-from shipvoice.sdk.integrations.carriers import (
+from shipvoice.sdk.plugins.carriers import (
     Bought,
     Carrier,
     CarrierFactory,
@@ -42,8 +42,8 @@ from shipvoice.sdk.integrations.carriers import (
     Search,
     Signed,
 )
-from shipvoice.sdk.integrations.carriers import Step as TrustStep
-from shipvoice.sdk.integrations.chats import (
+from shipvoice.sdk.plugins.carriers import Step as TrustStep
+from shipvoice.sdk.plugins.chats import (
     ChatEvent,
     ChatMessage,
     Chats,
@@ -51,7 +51,7 @@ from shipvoice.sdk.integrations.chats import (
     ChatUser,
     EventRefused,
 )
-from shipvoice.sdk.integrations.contract import (
+from shipvoice.sdk.plugins.contract import (
     EVERY_CALL,
     GROUP,
     PICKED,
@@ -75,7 +75,7 @@ from shipvoice.sdk.integrations.contract import (
     Tool,
     Way,
 )
-from shipvoice.sdk.integrations.crm import (
+from shipvoice.sdk.plugins.crm import (
     CALL_NOTES,
     CallLog,
     ContactSync,
@@ -88,7 +88,7 @@ from shipvoice.sdk.integrations.crm import (
     Session,
     Watch,
 )
-from shipvoice.sdk.integrations.docs import (
+from shipvoice.sdk.plugins.docs import (
     DocFound,
     DocPage,
     Docs,
@@ -96,7 +96,7 @@ from shipvoice.sdk.integrations.docs import (
     DocsRefused,
     DocsUnreachable,
 )
-from shipvoice.sdk.integrations.events import (
+from shipvoice.sdk.plugins.events import (
     CALL_ENDED,
     CARD_MOVED,
     CONTACT_CHANGED,
@@ -105,21 +105,21 @@ from shipvoice.sdk.integrations.events import (
     CardMoved,
     ContactChanged,
 )
-from shipvoice.sdk.integrations.forms import (
+from shipvoice.sdk.plugins.forms import (
     FormLead,
     FormPage,
     FormsRefused,
     LeadForm,
     LeadForms,
 )
-from shipvoice.sdk.integrations.mail import (
+from shipvoice.sdk.plugins.mail import (
     Batch,
     Mail,
     MailProvider,
     MailRefused,
     Sent,
 )
-from shipvoice.sdk.integrations.market import (
+from shipvoice.sdk.plugins.market import (
     COMPANY,
     PEOPLE,
     PERSON,
@@ -132,7 +132,7 @@ from shipvoice.sdk.integrations.market import (
     MarketTool,
     Paid,
 )
-from shipvoice.sdk.integrations.outreach import (
+from shipvoice.sdk.plugins.outreach import (
     Campaign,
     Click,
     Email,
@@ -148,10 +148,10 @@ from shipvoice.sdk.integrations.outreach import (
     Variant,
     Window,
 )
-from shipvoice.sdk.integrations.releases import Delivery, Release, Releases
-from shipvoice.sdk.integrations.social import Social, SocialAccount, SocialRefused
-from shipvoice.sdk.integrations.state import Entry, StaleWrite, State, update
-from shipvoice.sdk.integrations.team_calendars import (
+from shipvoice.sdk.plugins.releases import Delivery, Release, Releases
+from shipvoice.sdk.plugins.social import Social, SocialAccount, SocialRefused
+from shipvoice.sdk.plugins.state import Entry, StaleWrite, State, update
+from shipvoice.sdk.plugins.team_calendars import (
     Attendee,
     CalendarProvider,
     Change,

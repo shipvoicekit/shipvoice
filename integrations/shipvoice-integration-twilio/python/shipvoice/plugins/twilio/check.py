@@ -12,7 +12,7 @@ from collections.abc import Mapping
 
 import httpx
 from shipvoice.plugins.twilio.login import twilio_login, uses_api_key
-from shipvoice.sdk.integrations import Outcome, Reach
+from shipvoice.sdk.plugins import Outcome, Reach
 
 TIMEOUT_S = 15.0
 API = "https://api.twilio.com/2010-04-01/Accounts"

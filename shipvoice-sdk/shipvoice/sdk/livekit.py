@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from livekit.agents import RunContext
 from livekit.agents.llm import RawFunctionTool, function_tool
-from shipvoice.sdk.integrations.contract import IntegrationPlugin
+from shipvoice.sdk.plugins.contract import IntegrationPlugin
 from shipvoice.sdk.tools import AgentTool, Call, agent_tools
 
 

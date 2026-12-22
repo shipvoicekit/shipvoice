@@ -15,7 +15,7 @@ from datetime import UTC, datetime, time
 from typing import Any
 
 import httpx
-from shipvoice.sdk.integrations.team_calendars import (
+from shipvoice.sdk.plugins.team_calendars import (
     Attendee,
     CalendarProvider,
     Change,

@@ -18,7 +18,7 @@ from shipvoice.plugins.calcom.booking import (
     headers,
 )
 from shipvoice.plugins.calcom.version import __version__
-from shipvoice.sdk.integrations import Field, Integration, Outcome
+from shipvoice.sdk.plugins import Field, Integration, Outcome
 
 BOOKING = CalComBooking()
 FIX = "Make a key in Cal.com under Settings, Developer, API keys, and paste it whole."

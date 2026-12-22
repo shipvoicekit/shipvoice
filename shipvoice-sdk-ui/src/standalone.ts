@@ -3,7 +3,7 @@ import type { HostActions } from "./actions.js";
 import type { Host, Toast } from "./host.js";
 
 export interface StandaloneHostOptions {
-  /** Where the integration is served, such as '/instantly' (shipvoice.sdk.integrations.serve). */
+  /** Where the integration is served, such as '/instantly' (shipvoice.sdk.plugins.serve). */
   base: string;
   /** The integration's id, such as 'instantly'. */
   integration: string;
@@ -17,7 +17,7 @@ export interface StandaloneHostOptions {
 
 /**
  * A host for running an integration's page in any React app, against the
- * Python package served by shipvoice.sdk.integrations.serve. It has no
+ * Python package served by shipvoice.sdk.plugins.serve. It has no
  * ShipVoice records, so a page leaves out what needs them unless 'actions'
  * gives your own.
  */

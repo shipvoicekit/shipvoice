@@ -57,7 +57,7 @@ from photon_api.rpc_generated import (
     SetSpaceTypingInput,
     SetSpaceTypingPath,
 )
-from shipvoice.sdk.integrations import ChatMessage, ChatsRefused, ChatUser
+from shipvoice.sdk.plugins import ChatMessage, ChatsRefused, ChatUser
 
 # The API version this SDK speaks, which is also the one webhook deliveries
 # follow.

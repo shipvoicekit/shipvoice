@@ -13,7 +13,7 @@ import httpx
 from shipvoice.plugins.treg import relay
 from shipvoice.plugins.treg.market import TregMarket
 from shipvoice.plugins.treg.version import __version__
-from shipvoice.sdk.integrations import Field, Integration, Outcome
+from shipvoice.sdk.plugins import Field, Integration, Outcome
 
 MARKET = TregMarket()
 

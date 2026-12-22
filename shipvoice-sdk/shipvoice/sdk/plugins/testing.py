@@ -1,6 +1,6 @@
 """A fake host for an integration's own tests.
 
-    from shipvoice.sdk.integrations.testing import context, load_integration
+    from shipvoice.sdk.plugins.testing import context, load_integration
 
     async def test_a_new_contact_joins_the_campaign():
         fake = context(values={"lead_campaign": "New leads"}, http=client)
@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from importlib.metadata import entry_points
 from typing import Any
 
-from shipvoice.sdk.integrations.contract import (
+from shipvoice.sdk.plugins.contract import (
     GROUP,
     SLOT,
     Context,
@@ -28,7 +28,7 @@ from shipvoice.sdk.integrations.contract import (
     IntegrationPlugin,
     Lead,
 )
-from shipvoice.sdk.integrations.state import MOST_LOOKUPS, Entry, StaleWrite
+from shipvoice.sdk.plugins.state import MOST_LOOKUPS, Entry, StaleWrite
 
 
 class MemoryState:

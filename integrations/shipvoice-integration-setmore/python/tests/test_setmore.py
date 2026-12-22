@@ -13,8 +13,8 @@ import httpx
 import pytest
 from shipvoice.plugins.setmore import BOOKING, plugin, team_calendar
 from shipvoice.plugins.setmore import test as check_values
-from shipvoice.sdk.integrations import Booking, CalendarProvider
-from shipvoice.sdk.integrations.testing import load_integration
+from shipvoice.sdk.plugins import Booking, CalendarProvider
+from shipvoice.sdk.plugins.testing import load_integration
 
 ZONE = ZoneInfo("America/Toronto")
 

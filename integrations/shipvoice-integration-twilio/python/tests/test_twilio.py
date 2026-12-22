@@ -11,8 +11,8 @@ import httpx
 import pytest
 from shipvoice.plugins.twilio import Twilio, plugin, twilio_login
 from shipvoice.plugins.twilio import test as check_values
-from shipvoice.sdk.integrations import Carrier, CarrierRefused, Offer
-from shipvoice.sdk.integrations.testing import load_integration
+from shipvoice.sdk.plugins import Carrier, CarrierRefused, Offer
+from shipvoice.sdk.plugins.testing import load_integration
 
 # Built here, so no scanner reads a made-up value as a real account.
 SID = "AC" + "0" * 32

@@ -56,7 +56,7 @@ def test_an_integration_and_a_voice_plugin_share_the_group(make_package):
     make_package(
         "acme-crm",
         {"integration.acme4": "plugin"},
-        "from shipvoice.sdk.integrations import Integration, Outcome\n"
+        "from shipvoice.sdk.plugins import Integration, Outcome\n"
         "async def test(http, values):\n    return Outcome(ok=True, message='ok')\n"
         'plugin = Integration(id="acme4", name="Acme", test=test)\n',
     )

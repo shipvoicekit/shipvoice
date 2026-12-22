@@ -14,7 +14,7 @@ import httpx
 from shipvoice.plugins.notion.docs import NotionDocs
 from shipvoice.plugins.notion.version import __version__
 from shipvoice.plugins.notion.workspace import MCP
-from shipvoice.sdk.integrations import DocsUnreachable, Integration, Outcome
+from shipvoice.sdk.plugins import DocsUnreachable, Integration, Outcome
 
 DOCS = NotionDocs()
 

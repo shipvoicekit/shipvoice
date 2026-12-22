@@ -20,7 +20,7 @@ from typing import Any
 
 import httpx
 from shipvoice.plugins.attio.crm import AttioCrm, AttioRefused
-from shipvoice.sdk.integrations import Context, HookRequest, HookResponse
+from shipvoice.sdk.plugins import Context, HookRequest, HookResponse
 
 KEY = "webhook"
 PATH = "/api/v1/hooks/attio/"

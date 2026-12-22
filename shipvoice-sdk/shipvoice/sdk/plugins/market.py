@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
-from shipvoice.sdk.integrations.crm import Session
+from shipvoice.sdk.plugins.crm import Session
 
 if TYPE_CHECKING:
     import httpx

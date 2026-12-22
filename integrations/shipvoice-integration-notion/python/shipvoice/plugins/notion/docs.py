@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 from shipvoice.plugins.notion import workspace as w
-from shipvoice.sdk.integrations import DocFound, DocPage, Session
+from shipvoice.sdk.plugins import DocFound, DocPage, Session
 
 
 class NotionDocs:

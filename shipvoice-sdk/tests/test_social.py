@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from shipvoice.sdk.integrations import Integration, Outcome, Social, SocialAccount
+from shipvoice.sdk.plugins import Integration, Outcome, Social, SocialAccount
 
 
 class Account:

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from shipvoice.sdk.integrations.crm import CrmRefused, Deal, Session
+from shipvoice.sdk.plugins.crm import CrmRefused, Deal, Session
 from shipvoice.sdk.tools import AgentTool, Call, Connection
 from shipvoice.sdk.tools.booking import _ADDRESS, _schema, _string, _text
 

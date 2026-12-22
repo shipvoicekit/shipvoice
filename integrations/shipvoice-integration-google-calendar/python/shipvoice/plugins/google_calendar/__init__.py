@@ -18,7 +18,7 @@ from shipvoice.plugins.google_calendar.booking import (
 )
 from shipvoice.plugins.google_calendar.team import team_calendar
 from shipvoice.plugins.google_calendar.version import __version__
-from shipvoice.sdk.integrations import Integration, Outcome
+from shipvoice.sdk.plugins import Integration, Outcome
 
 BOOKING = GoogleBooking()
 

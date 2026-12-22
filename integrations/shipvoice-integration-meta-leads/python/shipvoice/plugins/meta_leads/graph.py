@@ -12,7 +12,7 @@ import json
 from typing import Any
 
 import httpx
-from shipvoice.sdk.integrations import FormsRefused
+from shipvoice.sdk.plugins import FormsRefused
 
 GRAPH = "https://graph.facebook.com/v24.0"
 TIMEOUT_S = 15.0

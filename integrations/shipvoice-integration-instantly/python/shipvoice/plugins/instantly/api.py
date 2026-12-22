@@ -16,7 +16,7 @@ from datetime import date
 from typing import Any
 
 import httpx
-from shipvoice.sdk.integrations import OutreachRefused, OutreachUnreachable
+from shipvoice.sdk.plugins import OutreachRefused, OutreachUnreachable
 
 BASE = "https://api.instantly.ai/api/v2"
 TIMEOUT_S = 10.0

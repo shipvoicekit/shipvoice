@@ -18,8 +18,8 @@ from mcp.server.fastmcp import FastMCP
 from shipvoice.plugins.notion import DOCS, plugin
 from shipvoice.plugins.notion import test as check_sign_in
 from shipvoice.plugins.notion.workspace import page_id, read_fetch, read_search
-from shipvoice.sdk.integrations import Docs, DocsNoAccess, DocsRefused, Session
-from shipvoice.sdk.integrations.testing import load_integration
+from shipvoice.sdk.plugins import Docs, DocsNoAccess, DocsRefused, Session
+from shipvoice.sdk.plugins.testing import load_integration
 
 NOTION_URL = "https://mcp.notion.test/mcp"
 TOKEN = "notion-standin-" + "t" * 12

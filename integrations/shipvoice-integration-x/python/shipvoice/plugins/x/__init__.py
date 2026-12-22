@@ -14,7 +14,7 @@ import httpx
 from shipvoice.plugins.x.api import EVENTS, XApi, XRefused
 from shipvoice.plugins.x.network import XNetwork, signature
 from shipvoice.plugins.x.version import __version__
-from shipvoice.sdk.integrations import Integration, Outcome
+from shipvoice.sdk.plugins import Integration, Outcome
 
 SOCIAL = XNetwork()
 

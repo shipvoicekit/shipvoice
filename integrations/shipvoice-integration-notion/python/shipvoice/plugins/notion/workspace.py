@@ -23,7 +23,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import httpx
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     DocFound,
     DocPage,
     DocsNoAccess,

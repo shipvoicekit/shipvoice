@@ -10,7 +10,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     Field,
     Integration,
     Outcome,
@@ -19,8 +19,8 @@ from shipvoice.sdk.integrations import (
     RouteRefused,
     Tool,
 )
-from shipvoice.sdk.integrations.contract import Context, RouteRequest
-from shipvoice.sdk.integrations.serve import env_values, router
+from shipvoice.sdk.plugins.contract import Context, RouteRequest
+from shipvoice.sdk.plugins.serve import env_values, router
 
 
 async def _test(http: Any, values: Mapping[str, str]) -> Outcome:

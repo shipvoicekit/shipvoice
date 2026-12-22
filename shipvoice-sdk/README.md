@@ -30,7 +30,7 @@ def test_it_builds():
 
 ## Integrations
 
-An integration is a vendor a client connects in the console: a CRM, a calendar, a lead source. It runs in the Control Plane, never in a call, and is one entry point in the same `shipvoice.plugins` group, named `integration.<id>`. Build it with `Integration(...)` from `shipvoice.sdk.integrations`:
+An integration is a vendor a client connects in the console: a CRM, a calendar, a lead source. It runs in the Control Plane, never in a call, and is one entry point in the same `shipvoice.plugins` group, named `integration.<id>`. Build it with `Integration(...)` from `shipvoice.sdk.plugins`:
 
 - `fields` and `ways` are what the connect form asks for. `test(http, values)` returns an `Outcome`.
 - `events` lists what it wants to hear (`call.ended`, `contact.changed`, `card.moved`), and `on(event, payload, ctx)` handles each one.
@@ -43,7 +43,7 @@ An integration is a vendor a client connects in the console: a CRM, a calendar, 
 
 The `Context` holds one connection's values, an HTTP client, that connection's own `state`, and `host` actions such as adding leads to a campaign. It never holds the install's keys, another connection's values, or a database session. State is JSON per key with revisions. A plugin never ships a migration; it declares `state_version` and an `upgrade` instead.
 
-`shipvoice.sdk.integrations.testing` has `context()`, which builds a fake host and state for an integration's tests, and `load_integration()`.
+`shipvoice.sdk.plugins.testing` has `context()`, which builds a fake host and state for an integration's tests, and `load_integration()`.
 
 ## Run an integration without ShipVoice
 
@@ -52,7 +52,7 @@ Every integration also runs on its own, in any FastAPI app. Its console page's r
     pip install 'shipvoice-sdk[serve]' shipvoice-integration-instantly
 
     from fastapi import FastAPI
-    from shipvoice.sdk.integrations.serve import router
+    from shipvoice.sdk.plugins.serve import router
     from shipvoice.plugins.instantly import plugin
 
     app = FastAPI()

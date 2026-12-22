@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from shipvoice.sdk.integrations.crm import CallLog
+from shipvoice.sdk.plugins.crm import CallLog
 
 CALL_ENDED = "call.ended"
 CONTACT_CHANGED = "contact.changed"

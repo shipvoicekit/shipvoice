@@ -9,7 +9,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     CANCEL_FAILED,
     MOVE_FAILED,
     Attendance,

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     Alerts,
     AlertsRefused,
     Destination,

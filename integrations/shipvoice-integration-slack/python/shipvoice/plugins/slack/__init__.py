@@ -17,7 +17,7 @@ from shipvoice.plugins.slack.alerts import (
     SlackAlerts,
 )
 from shipvoice.plugins.slack.version import __version__
-from shipvoice.sdk.integrations import AlertsRefused, Integration, Outcome
+from shipvoice.sdk.plugins import AlertsRefused, Integration, Outcome
 
 ALERTS = SlackAlerts()
 

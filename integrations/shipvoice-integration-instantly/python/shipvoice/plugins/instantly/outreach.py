@@ -16,7 +16,7 @@ from typing import Any
 import httpx
 from shipvoice.plugins.instantly.api import InstantlyApi
 from shipvoice.plugins.instantly.zones import GMT, instantly_zone
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     Campaign,
     Click,
     Email,

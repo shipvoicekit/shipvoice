@@ -13,7 +13,7 @@ from collections.abc import Mapping
 import httpx
 from shipvoice.plugins.gmail.mailbox import API, GmailProvider, mail
 from shipvoice.plugins.gmail.version import __version__
-from shipvoice.sdk.integrations import Integration, Outcome
+from shipvoice.sdk.plugins import Integration, Outcome
 
 TIMEOUT_S = 15.0
 

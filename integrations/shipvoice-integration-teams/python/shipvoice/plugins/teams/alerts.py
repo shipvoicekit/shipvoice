@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
-from shipvoice.sdk.integrations import AlertsRefused, Destination, Reached
+from shipvoice.sdk.plugins import AlertsRefused, Destination, Reached
 
 WEBHOOK = "webhook"
 # Where Teams' workflows and its older connectors answer.

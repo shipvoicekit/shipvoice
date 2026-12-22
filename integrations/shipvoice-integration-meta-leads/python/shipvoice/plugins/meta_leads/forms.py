@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 from shipvoice.plugins.meta_leads import graph
-from shipvoice.sdk.integrations import FormLead, FormPage, LeadForm, Session
+from shipvoice.sdk.plugins import FormLead, FormPage, LeadForm, Session
 
 
 def seconds(created: str) -> int:

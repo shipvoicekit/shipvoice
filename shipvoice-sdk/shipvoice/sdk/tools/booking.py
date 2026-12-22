@@ -21,7 +21,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from shipvoice.sdk.integrations.booking import Booking, CalendarRefused
+from shipvoice.sdk.plugins.booking import Booking, CalendarRefused
 from shipvoice.sdk.tools import AgentTool, Call, Connection
 
 logger = logging.getLogger("shipvoice.tools.booking")

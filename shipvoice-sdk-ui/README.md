@@ -52,7 +52,7 @@ render(
 
 ## Run your page without ShipVoice
 
-Serve the Python package with `shipvoice.sdk.integrations.serve` (see the SDK's README), then draw its page in any React app:
+Serve the Python package with `shipvoice.sdk.plugins.serve` (see the SDK's README), then draw its page in any React app:
 
 ```tsx
 import { IntegrationHost, standaloneHost } from "@shipvoice/sdk-ui";

@@ -1,6 +1,6 @@
 """The routes Instantly's own console page calls. Each needs only the
 workspace's API key, so the page works in ShipVoice Pro and on its own
-(shipvoice.sdk.integrations.serve). Mailboxes are named by their address."""
+(shipvoice.sdk.plugins.serve). Mailboxes are named by their address."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from shipvoice.plugins.instantly.outreach import InstantlyOutreach
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     Campaign,
     EmailLead,
     NewCampaign,
@@ -21,7 +21,7 @@ from shipvoice.sdk.integrations import (
     Variant,
     Window,
 )
-from shipvoice.sdk.integrations.contract import Context, RouteRequest
+from shipvoice.sdk.plugins.contract import Context, RouteRequest
 
 OUTREACH = InstantlyOutreach()
 # The most leads one request adds.

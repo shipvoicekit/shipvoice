@@ -22,7 +22,7 @@ from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
-from shipvoice.sdk.integrations.mail import (
+from shipvoice.sdk.plugins.mail import (
     Batch,
     Mail,
     MailProvider,

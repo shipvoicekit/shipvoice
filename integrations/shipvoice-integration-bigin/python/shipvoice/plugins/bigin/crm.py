@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 
 import httpx
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     CallLog,
     CrmRefused,
     Deal,

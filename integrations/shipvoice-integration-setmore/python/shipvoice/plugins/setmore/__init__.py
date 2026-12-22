@@ -15,8 +15,8 @@ from shipvoice.plugins.setmore.api import ConsultType, SetmoreCalendar, check
 from shipvoice.plugins.setmore.booking import SetmoreBooking
 from shipvoice.plugins.setmore.team import team_calendar
 from shipvoice.plugins.setmore.version import __version__
-from shipvoice.sdk.integrations import Field, Integration, Outcome
-from shipvoice.sdk.integrations.booking import CalendarRefused
+from shipvoice.sdk.plugins import Field, Integration, Outcome
+from shipvoice.sdk.plugins.booking import CalendarRefused
 
 BOOKING = SetmoreBooking()
 

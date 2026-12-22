@@ -1,7 +1,7 @@
 """Run an integration without ShipVoice: its page routes and its tools, in any FastAPI app.
 
     from fastapi import FastAPI
-    from shipvoice.sdk.integrations.serve import router
+    from shipvoice.sdk.plugins.serve import router
     from shipvoice.plugins.instantly import plugin
 
     app = FastAPI()
@@ -31,7 +31,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from typing import TYPE_CHECKING, Any
 
-from shipvoice.sdk.integrations.contract import (
+from shipvoice.sdk.plugins.contract import (
     Context,
     HostActions,
     IntegrationPlugin,
@@ -39,7 +39,7 @@ from shipvoice.sdk.integrations.contract import (
     RouteRefused,
     RouteRequest,
 )
-from shipvoice.sdk.integrations.testing import MemoryState
+from shipvoice.sdk.plugins.testing import MemoryState
 
 if TYPE_CHECKING:
     import httpx

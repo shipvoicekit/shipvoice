@@ -8,7 +8,7 @@ from collections.abc import Mapping
 import httpx
 from photon_api import WebhookVerificationError, verify_webhook
 from shipvoice.plugins.photon.api import PLATFORMS, PhotonApi, message_of
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     ChatEvent,
     ChatMessage,
     ChatUser,

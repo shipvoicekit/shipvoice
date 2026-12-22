@@ -11,7 +11,7 @@ lent httpx client: a GET asks for the webhook without posting, a POST of
 from __future__ import annotations
 
 import httpx
-from shipvoice.sdk.integrations import AlertsRefused, Destination, Reached
+from shipvoice.sdk.plugins import AlertsRefused, Destination, Reached
 
 WEBHOOK = "webhook"
 WEBHOOK_PREFIXES = (

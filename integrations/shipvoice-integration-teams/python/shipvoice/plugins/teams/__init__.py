@@ -16,7 +16,7 @@ from shipvoice.plugins.teams.alerts import (
     is_teams_webhook,
 )
 from shipvoice.plugins.teams.version import __version__
-from shipvoice.sdk.integrations import Integration, Outcome
+from shipvoice.sdk.plugins import Integration, Outcome
 
 ALERTS = TeamsAlerts()
 

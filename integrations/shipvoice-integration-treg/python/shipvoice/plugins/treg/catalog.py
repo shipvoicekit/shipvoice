@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import httpx
-from shipvoice.sdk.integrations import CatalogUnreachable, MarketTool
+from shipvoice.sdk.plugins import CatalogUnreachable, MarketTool
 
 TREG = "https://treg.to"
 # Platforms read at once, to be gentle with Treg.

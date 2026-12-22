@@ -54,7 +54,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 import httpx
-from shipvoice.sdk.integrations import Field, Integration, Outcome
+from shipvoice.sdk.plugins import Field, Integration, Outcome
 
 
 async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:

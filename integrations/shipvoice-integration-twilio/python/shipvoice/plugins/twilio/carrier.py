@@ -22,7 +22,7 @@ from urllib.parse import quote as url_quote
 import httpx
 import phonenumbers
 from shipvoice.plugins.twilio.login import twilio_login
-from shipvoice.sdk.integrations.carriers import (
+from shipvoice.sdk.plugins.carriers import (
     Bought,
     CarrierRefused,
     Number,

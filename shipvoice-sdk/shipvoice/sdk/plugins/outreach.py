@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from shipvoice.sdk.integrations.crm import Session
+from shipvoice.sdk.plugins.crm import Session
 
 if TYPE_CHECKING:
     import httpx

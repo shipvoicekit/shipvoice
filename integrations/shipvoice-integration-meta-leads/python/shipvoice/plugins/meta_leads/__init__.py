@@ -12,7 +12,7 @@ from collections.abc import Mapping
 import httpx
 from shipvoice.plugins.meta_leads.forms import MetaLeadForms
 from shipvoice.plugins.meta_leads.version import __version__
-from shipvoice.sdk.integrations import Field, FormsRefused, Integration, Outcome
+from shipvoice.sdk.plugins import Field, FormsRefused, Integration, Outcome
 
 LEAD_FORMS = MetaLeadForms()
 

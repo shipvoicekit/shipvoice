@@ -19,7 +19,7 @@ from shipvoice.plugins.twilio.carrier import (
 from shipvoice.plugins.twilio.check import check as test
 from shipvoice.plugins.twilio.login import twilio_login, uses_api_key
 from shipvoice.plugins.twilio.version import __version__
-from shipvoice.sdk.integrations import Field, Integration, Way
+from shipvoice.sdk.plugins import Field, Integration, Way
 
 plugin = Integration(
     id="twilio",

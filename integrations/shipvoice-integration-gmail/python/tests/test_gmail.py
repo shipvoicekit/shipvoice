@@ -17,8 +17,8 @@ import httpx
 from shipvoice.plugins.gmail import mail as mailbox
 from shipvoice.plugins.gmail import plugin
 from shipvoice.plugins.gmail import test as check_token
-from shipvoice.sdk.integrations import MailProvider, MailRefused
-from shipvoice.sdk.integrations.testing import load_integration
+from shipvoice.sdk.plugins import MailProvider, MailRefused
+from shipvoice.sdk.plugins.testing import load_integration
 
 TOKEN = "ya29.test"
 ADDRESS = "dana@agency.test"

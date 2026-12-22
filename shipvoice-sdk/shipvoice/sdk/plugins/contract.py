@@ -13,8 +13,8 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
-from shipvoice.sdk.integrations.events import EVENTS
-from shipvoice.sdk.integrations.state import State
+from shipvoice.sdk.plugins.events import EVENTS
+from shipvoice.sdk.plugins.state import State
 from shipvoice.sdk.registry import GROUP as GROUP
 from shipvoice.sdk.registry import INTEGRATION
 

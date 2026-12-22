@@ -14,7 +14,7 @@ import httpx
 from shipvoice.plugins.attio import hooks
 from shipvoice.plugins.attio.crm import PIPELINE, AttioCrm
 from shipvoice.plugins.attio.version import __version__
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     CALL_NOTES,
     Context,
     CrmRefused,

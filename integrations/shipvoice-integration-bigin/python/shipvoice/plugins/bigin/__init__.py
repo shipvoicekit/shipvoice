@@ -13,7 +13,7 @@ import httpx
 from shipvoice.plugins.bigin import alerts, pages
 from shipvoice.plugins.bigin.crm import TIMEOUT_S, BiginCrm, zoho_swap_code
 from shipvoice.plugins.bigin.version import __version__
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     CALL_NOTES,
     CrmRefused,
     Every,

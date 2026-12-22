@@ -14,7 +14,7 @@ import hmac
 from collections.abc import Mapping
 from typing import Any
 
-from shipvoice.sdk.integrations import Delivery, Release
+from shipvoice.sdk.plugins import Delivery, Release
 
 SIGNATURE = "x-hub-signature-256"
 # A release's notes past this are cut.

@@ -18,7 +18,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
-from shipvoice.sdk.integrations.crm import Session
+from shipvoice.sdk.plugins.crm import Session
 
 if TYPE_CHECKING:
     import httpx

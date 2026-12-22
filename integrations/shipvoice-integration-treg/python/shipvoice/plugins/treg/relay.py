@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import httpx
-from shipvoice.sdk.integrations import Paid
+from shipvoice.sdk.plugins import Paid
 
 CALL = "https://treg.to/call/"
 MCP = "https://treg.to/mcp/"

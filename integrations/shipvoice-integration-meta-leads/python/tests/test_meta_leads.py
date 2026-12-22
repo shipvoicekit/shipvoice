@@ -13,8 +13,8 @@ from typing import Any
 import httpx
 from shipvoice.plugins.meta_leads import LEAD_FORMS, plugin
 from shipvoice.plugins.meta_leads import test as check_token
-from shipvoice.sdk.integrations import FormsRefused, LeadForms
-from shipvoice.sdk.integrations.testing import load_integration
+from shipvoice.sdk.plugins import FormsRefused, LeadForms
+from shipvoice.sdk.plugins.testing import load_integration
 
 SYSTEM = "EAAsystem-token"
 PAGE_TOKEN = "EAApage-token"

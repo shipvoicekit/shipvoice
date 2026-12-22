@@ -17,7 +17,7 @@ from typing import Any
 
 import httpx
 from shipvoice.plugins.bigin import alerts
-from shipvoice.sdk.integrations import CALL_NOTES, Context, CrmRefused, RouteRequest
+from shipvoice.sdk.plugins import CALL_NOTES, Context, CrmRefused, RouteRequest
 
 CRM = alerts.CRM
 CAMPAIGN, PIPELINE = "lead_campaign", "pipeline"

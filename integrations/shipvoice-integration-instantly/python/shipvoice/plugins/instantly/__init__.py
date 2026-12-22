@@ -5,7 +5,7 @@ email; ShipVoice never sends a cold email itself.
 ShipVoice reaches Instantly through the capability on 'outreach' (Outreach);
 this package names no part of ShipVoice. Its console page calls the routes in
 'routes', which need only the API key, so the page also runs without
-ShipVoice (shipvoice.sdk.integrations.serve).
+ShipVoice (shipvoice.sdk.plugins.serve).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from shipvoice.plugins.instantly.api import InstantlyApi
 from shipvoice.plugins.instantly.outreach import InstantlyOutreach
 from shipvoice.plugins.instantly.routes import ROUTES
 from shipvoice.plugins.instantly.version import __version__
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     Field,
     Integration,
     Outcome,

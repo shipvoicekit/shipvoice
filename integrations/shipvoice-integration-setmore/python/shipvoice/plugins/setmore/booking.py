@@ -21,8 +21,8 @@ from shipvoice.plugins.setmore.api import (
     forget_all,
     staff,
 )
-from shipvoice.sdk.integrations import Session
-from shipvoice.sdk.integrations.booking import Attendance, Booked
+from shipvoice.sdk.plugins import Session
+from shipvoice.sdk.plugins.booking import Attendance, Booked
 
 
 class SetmoreBooking:

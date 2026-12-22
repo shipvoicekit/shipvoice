@@ -18,7 +18,7 @@ from shipvoice.plugins.instantly.outreach import (
     sequence_of,
     steps_of,
 )
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     EmailLead,
     NewCampaign,
     Outreach,
@@ -29,8 +29,8 @@ from shipvoice.sdk.integrations import (
     Variant,
     Window,
 )
-from shipvoice.sdk.integrations.contract import RouteRequest
-from shipvoice.sdk.integrations.testing import context, load_integration
+from shipvoice.sdk.plugins.contract import RouteRequest
+from shipvoice.sdk.plugins.testing import context, load_integration
 
 KEY = {"api_key": "inst-" + "k" * 30}
 

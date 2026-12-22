@@ -15,7 +15,7 @@ from shipvoice.plugins.discord.alerts import (
     DiscordAlerts,
 )
 from shipvoice.plugins.discord.version import __version__
-from shipvoice.sdk.integrations import AlertsRefused, Integration, Outcome
+from shipvoice.sdk.plugins import AlertsRefused, Integration, Outcome
 
 ALERTS = DiscordAlerts()
 

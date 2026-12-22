@@ -13,7 +13,7 @@ import httpx
 from shipvoice.plugins.photon.api import PhotonApi
 from shipvoice.plugins.photon.chats import PhotonChats
 from shipvoice.plugins.photon.version import __version__
-from shipvoice.sdk.integrations import ChatsRefused, Field, Integration, Outcome, Reach
+from shipvoice.sdk.plugins import ChatsRefused, Field, Integration, Outcome, Reach
 
 CHATS = PhotonChats()
 

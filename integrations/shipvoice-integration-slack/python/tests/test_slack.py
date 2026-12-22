@@ -14,8 +14,8 @@ import httpx
 import pytest
 from shipvoice.plugins.slack import ALERTS, SlackAlerts, plugin
 from shipvoice.plugins.slack import test as check_values
-from shipvoice.sdk.integrations import Alerts, AlertsRefused
-from shipvoice.sdk.integrations.testing import load_integration
+from shipvoice.sdk.plugins import Alerts, AlertsRefused
+from shipvoice.sdk.plugins.testing import load_integration
 from slack_sdk.web.async_client import AsyncWebClient
 from slack_sdk.webhook.async_client import AsyncWebhookClient
 

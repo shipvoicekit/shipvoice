@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 from shipvoice.plugins.treg import catalog, relay
-from shipvoice.sdk.integrations import (
+from shipvoice.sdk.plugins import (
     COMPANY,
     PEOPLE,
     PERSON,

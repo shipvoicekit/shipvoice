@@ -13,8 +13,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
-from shipvoice.sdk.integrations import Session
-from shipvoice.sdk.integrations.booking import (
+from shipvoice.sdk.plugins import Session
+from shipvoice.sdk.plugins.booking import (
     CANCEL_FAILED,
     MOVE_FAILED,
     Attendance,

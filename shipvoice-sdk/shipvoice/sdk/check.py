@@ -20,7 +20,7 @@ from importlib.metadata import (
 )
 
 from shipvoice.sdk.contracts import PROTOCOLS
-from shipvoice.sdk.integrations.contract import IntegrationPlugin
+from shipvoice.sdk.plugins.contract import IntegrationPlugin
 from shipvoice.sdk.registry import (
     GROUP,
     INTEGRATION,
@@ -151,7 +151,7 @@ def _integration_problems(package: str, ep: EntryPoint) -> list[Problem]:
         return [
             Problem(
                 problem=f"{ep.name} does not fit the integration Protocol",
-                cause=f"{ep.value} is not built with shipvoice.sdk.integrations.Integration",
+                cause=f"{ep.value} is not built with shipvoice.sdk.plugins.Integration",
                 fix="build it with Integration(id=..., name=..., test=...)",
             )
         ]
