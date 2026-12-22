@@ -4,14 +4,14 @@ Google Calendar for ShipVoice Pro. Each person on a client's team connects their
 
 The package reads and writes the Calendar API v3 over httpx. ShipVoice signs each person in with Google and passes the access token in; the package never sees the sign-in.
 
-## In a LiveKit agent or a Pipecat bot
+## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-google-calendar[livekit]"   # or [pipecat]
+pip install "shipvoice-integration-google-calendar[livekit]"
 ```
 
 ```python
-from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
+from shipvoice.sdk.livekit import tools
 from shipvoice.integrations.google_calendar import plugin
 
 agent = Agent(

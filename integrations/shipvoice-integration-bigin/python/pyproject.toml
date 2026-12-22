@@ -11,9 +11,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Its deal tools in a LiveKit Agents agent or a Pipecat bot.
+# Its deal tools in a LiveKit Agents agent: shipvoice.sdk.livekit.tools(plugin).
 livekit = ["shipvoice-sdk[livekit]>=0.2.0,<0.3"]
-pipecat = ["shipvoice-sdk[pipecat]>=0.2.0,<0.3"]
 
 [project.entry-points."shipvoice.integrations"]
 "integration.bigin" = "shipvoice.integrations.bigin:plugin"

@@ -16,8 +16,6 @@ dependencies = [
 [project.optional-dependencies]
 # Its take_message tool in a LiveKit Agents agent: shipvoice.sdk.livekit.tools(plugin).
 livekit = ["shipvoice-sdk[livekit]>=0.2.1,<0.3"]
-# Its take_message tool in a Pipecat bot: shipvoice.sdk.pipecat.tools(plugin).
-pipecat = ["shipvoice-sdk[pipecat]>=0.2.1,<0.3"]
 
 [project.entry-points."shipvoice.integrations"]
 "integration.slack" = "shipvoice.integrations.slack:plugin"

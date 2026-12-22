@@ -1,11 +1,11 @@
-"""An integration's agent tools, for any voice agent framework.
+"""An integration's agent tools, for a LiveKit Agents agent.
 
 The tools are written once per role (a booking calendar first) against the
 role's protocol, so every integration with that role gets them. Each tool is
 a name, a description, its parameters as JSON Schema and a run that answers
 the model in a sentence. ShipVoice Pro's agents answer with the same
-sentences. 'shipvoice.sdk.livekit' and 'shipvoice.sdk.pipecat' (planned) turn
-these into that framework's own tools:
+sentences. 'shipvoice.sdk.livekit' turns these into LiveKit Agents
+function tools:
 
     from shipvoice.sdk.livekit import tools
     from shipvoice.integrations.calcom import plugin

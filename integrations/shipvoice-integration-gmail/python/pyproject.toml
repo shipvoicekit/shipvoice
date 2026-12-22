@@ -13,8 +13,6 @@ dependencies = [
 [project.optional-dependencies]
 # Its send_email tools in a LiveKit Agents agent: shipvoice.sdk.livekit.tools(plugin).
 livekit = ["shipvoice-sdk[livekit]>=0.2.1,<0.3"]
-# Its send_email tools in a Pipecat bot: shipvoice.sdk.pipecat.tools(plugin).
-pipecat = ["shipvoice-sdk[pipecat]>=0.2.1,<0.3"]
 
 [project.entry-points."shipvoice.integrations"]
 "integration.gmail" = "shipvoice.integrations.gmail:plugin"

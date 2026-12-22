@@ -4,14 +4,14 @@ Microsoft Teams for ShipVoice Pro. A team hears its alerts in a Teams channel: t
 
 A Teams workflow is one HTTP endpoint with no SDK, so the package posts an Adaptive Card to it over httpx. It cannot be asked about without posting, so only the address is checked before a test message. ShipVoice keeps the webhook sealed and decides what is posted and when.
 
-## In a LiveKit agent or a Pipecat bot
+## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-teams[livekit]"   # or [pipecat]
+pip install "shipvoice-integration-teams[livekit]"
 ```
 
 ```python
-from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
+from shipvoice.sdk.livekit import tools
 from shipvoice.integrations.teams import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))

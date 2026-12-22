@@ -1,4 +1,4 @@
-"""Teams' take_message tool in a plain Pipecat bot, with no ShipVoice: the
+"""Teams' take_message tool in a plain LiveKit Agents agent, with no ShipVoice: the
 workflow from the environment, Teams stood in for at the network."""
 
 from __future__ import annotations
@@ -8,46 +8,31 @@ import json
 from typing import Any
 
 import httpx
-from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
-from pipecat.processors.aggregators.llm_context import LLMContext
-from pipecat.services.llm_service import FunctionCallParams
+from livekit.agents.llm import RawFunctionTool
+from livekit.agents.llm.utils import prepare_function_arguments
 from shipvoice.integrations.teams import plugin
-from shipvoice.sdk.pipecat import tools
+from shipvoice.sdk.livekit import tools
 from tests.test_teams import HOOK, Workflow
 
 
-def _say(tool: FunctionSchema, **arguments: Any) -> str:
-    said: list[Any] = []
-
-    async def answered(result: Any, *, properties: Any = None) -> None:
-        said.append(result)
-
-    async def go() -> None:
-        assert tool.handler is not None
-        await tool.handler(
-            FunctionCallParams(
-                function_name=tool.name,
-                tool_call_id="call-1",
-                arguments=arguments,
-                llm=None,  # type: ignore[arg-type]
-                pipeline_worker=None,  # type: ignore[arg-type]
-                context=LLMContext(),
-                result_callback=answered,
-            )
+def _say(tool: RawFunctionTool, **arguments: Any) -> str:
+    async def go() -> str:
+        args, kwargs = prepare_function_arguments(
+            fnc=tool, json_arguments=json.dumps(arguments)
         )
+        said: str = await tool(*args, **kwargs)
+        return said
 
-    asyncio.run(go())
-    (answer,) = said
-    return str(answer)
+    return asyncio.run(go())
 
 
-def _tool(workflow: Workflow) -> FunctionSchema:
+def _tool(workflow: Workflow) -> RawFunctionTool:
     client = httpx.AsyncClient(transport=httpx.MockTransport(workflow))
     (tool,) = tools(plugin, {"webhook": HOOK}, client=client)
     return tool
 
 
-def test_a_pipecat_bot_leaves_the_team_a_message_on_teams():
+def test_a_livekit_agent_leaves_the_team_a_message_on_teams():
     workflow = Workflow()
     said = _say(
         _tool(workflow),

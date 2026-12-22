@@ -1,54 +1,41 @@
-"""Photon's message tools in a plain Pipecat bot, with no ShipVoice: the keys
+"""Photon's message tools in a plain LiveKit Agents agent, with no ShipVoice: the keys
 from the environment, Photon stood in for at the network."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
 import httpx
 import pytest
-from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
-from pipecat.processors.aggregators.llm_context import LLMContext
-from pipecat.services.llm_service import FunctionCallParams
+from livekit.agents.llm import RawFunctionTool
+from livekit.agents.llm.utils import prepare_function_arguments
 from shipvoice.integrations.photon import plugin
-from shipvoice.sdk.pipecat import tools
+from shipvoice.sdk.livekit import tools
 from shipvoice.sdk.tools import Call
 from tests.test_photon import CALLER, KEY, PROJECT, Photon, _message
 
 
 def _tools(
     photon: Photon, monkeypatch: pytest.MonkeyPatch
-) -> dict[str, FunctionSchema]:
+) -> dict[str, RawFunctionTool]:
     monkeypatch.setenv("SHIPVOICE_PHOTON_PROJECT_ID", PROJECT)
     monkeypatch.setenv("SHIPVOICE_PHOTON_API_KEY", KEY)
     client = httpx.AsyncClient(transport=httpx.MockTransport(photon))
-    found = tools(plugin, call=lambda _params: Call(caller=CALLER), client=client)
-    return {t.name: t for t in found}
+    found = tools(plugin, call=lambda _context: Call(caller=CALLER), client=client)
+    return {t.info.name: t for t in found}
 
 
-def _say(tool: FunctionSchema, **arguments: Any) -> str:
-    said: list[Any] = []
-
-    async def answered(result: Any, *, properties: Any = None) -> None:
-        said.append(result)
-
-    async def go() -> None:
-        assert tool.handler is not None
-        await tool.handler(
-            FunctionCallParams(
-                function_name=tool.name,
-                tool_call_id="call-1",
-                arguments=arguments,
-                llm=None,  # type: ignore[arg-type]
-                pipeline_worker=None,  # type: ignore[arg-type]
-                context=LLMContext(),
-                result_callback=answered,
-            )
+def _say(tool: RawFunctionTool, **arguments: Any) -> str:
+    async def go() -> str:
+        args, kwargs = prepare_function_arguments(
+            fnc=tool, json_arguments=json.dumps(arguments)
         )
+        said: str = await tool(*args, **kwargs)
+        return said
 
-    asyncio.run(go())
-    return str(said[0])
+    return asyncio.run(go())
 
 
 def test_the_agent_texts_the_caller_from_the_line_they_wrote_to(monkeypatch):

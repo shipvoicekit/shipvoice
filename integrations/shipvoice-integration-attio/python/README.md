@@ -13,14 +13,14 @@ The client makes an access token in Attio, under Workspace settings, Developers,
 
 Changes made in Attio come back by webhook, which needs the install's public address.
 
-## In a LiveKit agent or a Pipecat bot
+## In a LiveKit agent
 
 ```
-pip install "shipvoice-integration-attio[livekit]"   # or [pipecat]
+pip install "shipvoice-integration-attio[livekit]"
 ```
 
 ```python
-from shipvoice.sdk.livekit import tools  # or shipvoice.sdk.pipecat
+from shipvoice.sdk.livekit import tools
 from shipvoice.integrations.attio import plugin
 
 agent = Agent(instructions="...", tools=tools(plugin))

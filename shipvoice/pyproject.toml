@@ -7,10 +7,9 @@ requires-python = ">=3.11"
 license = "MIT"
 dependencies = ["shipvoice-sdk>=0.2.0,<0.3"]
 
-# One extra per integration or plugin, and one per agent framework.
+# One extra per integration or plugin, and one for LiveKit Agents.
 [project.optional-dependencies]
 livekit = ["shipvoice-sdk[livekit]>=0.2.0,<0.3"]
-pipecat = ["shipvoice-sdk[pipecat]>=0.2.0,<0.3"]
 attio = ["shipvoice-integration-attio>=0.2.0,<0.3"]
 bigin = ["shipvoice-integration-bigin>=0.5.0,<0.6"]
 calcom = ["shipvoice-integration-calcom>=0.2.0,<0.3"]
