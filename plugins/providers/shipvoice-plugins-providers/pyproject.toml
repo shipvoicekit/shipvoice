@@ -1,12 +1,12 @@
 [project]
 name = "shipvoice-plugins-providers"
-version = "0.5.0"
+version = "0.6.0"
 description = "Every speech, LLM and realtime provider a ShipVoice agent can use, through LiveKit's own plugins"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.2.0,<0.3",
+    "shipvoice-sdk>=0.3.0,<0.4",
 ]
 
 # One extra per provider installs LiveKit's own plugin for it; "all" installs every one.

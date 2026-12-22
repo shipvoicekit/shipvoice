@@ -1,18 +1,18 @@
 [project]
 name = "shipvoice-integration-attio"
-version = "0.2.1"
+version = "0.3.0"
 description = "Attio for ShipVoice: calls as notes on people, a list's stages kept in step with a board both ways"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.2.0,<0.3",
+    "shipvoice-sdk>=0.3.0,<0.4",
     "httpx==0.28.1",
 ]
 
 [project.optional-dependencies]
 # Its deal tools in a LiveKit Agents agent: shipvoice.sdk.livekit.tools(plugin).
-livekit = ["shipvoice-sdk[livekit]>=0.2.0,<0.3"]
+livekit = ["shipvoice-sdk[livekit]>=0.3.0,<0.4"]
 
 [project.entry-points."shipvoice.plugins"]
 "integration.attio" = "shipvoice.plugins.attio:plugin"

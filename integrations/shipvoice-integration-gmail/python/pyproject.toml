@@ -1,18 +1,18 @@
 [project]
 name = "shipvoice-integration-gmail"
-version = "0.2.1"
+version = "0.3.0"
 description = "Gmail for ShipVoice: each person's mailbox, read and filed on contacts, and mail sent from it"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.2.1,<0.3",
+    "shipvoice-sdk>=0.3.0,<0.4",
     "httpx==0.28.1",
 ]
 
 [project.optional-dependencies]
 # Its send_email tools in a LiveKit Agents agent: shipvoice.sdk.livekit.tools(plugin).
-livekit = ["shipvoice-sdk[livekit]>=0.2.1,<0.3"]
+livekit = ["shipvoice-sdk[livekit]>=0.3.0,<0.4"]
 
 [project.entry-points."shipvoice.plugins"]
 "integration.gmail" = "shipvoice.plugins.gmail:plugin"

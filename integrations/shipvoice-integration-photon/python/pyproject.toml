@@ -1,19 +1,19 @@
 [project]
 name = "shipvoice-integration-photon"
-version = "0.2.0"
+version = "0.3.0"
 description = "Photon for ShipVoice: agents answer iMessage, SMS, WhatsApp, Telegram and email, and message the caller during a call, from the client's own Photon"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.2.0,<0.3",
+    "shipvoice-sdk>=0.3.0,<0.4",
     "httpx==0.28.1",
     "photonhq-api==0.10.0",
 ]
 
 [project.optional-dependencies]
 # Its message tools in a LiveKit Agents agent: shipvoice.sdk.livekit.tools(plugin).
-livekit = ["shipvoice-sdk[livekit]>=0.2.0,<0.3"]
+livekit = ["shipvoice-sdk[livekit]>=0.3.0,<0.4"]
 
 [project.entry-points."shipvoice.plugins"]
 "integration.photon" = "shipvoice.plugins.photon:plugin"

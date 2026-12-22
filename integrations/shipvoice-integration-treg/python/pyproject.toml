@@ -1,12 +1,12 @@
 [project]
 name = "shipvoice-integration-treg"
-version = "0.2.0"
+version = "0.3.0"
 description = "Treg for ShipVoice: a marketplace of paid data and tool APIs, called one tool at a time under a price cap"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.2.0,<0.3",
+    "shipvoice-sdk>=0.3.0,<0.4",
     "httpx==0.28.1",
     "mcp==1.30.0",
 ]

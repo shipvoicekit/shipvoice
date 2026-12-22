@@ -1,12 +1,12 @@
 [project]
 name = "shipvoice-integration-slack"
-version = "0.2.1"
+version = "0.3.0"
 description = "Slack for ShipVoice: a team hears its alerts in a Slack channel, by bot token or incoming webhook"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "shipvoice-sdk>=0.2.1,<0.3",
+    "shipvoice-sdk>=0.3.0,<0.4",
     "httpx==0.28.1",
     "slack-sdk==3.46.0",
     # slack_sdk's async clients run on aiohttp.
@@ -15,7 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # Its take_message tool in a LiveKit Agents agent: shipvoice.sdk.livekit.tools(plugin).
-livekit = ["shipvoice-sdk[livekit]>=0.2.1,<0.3"]
+livekit = ["shipvoice-sdk[livekit]>=0.3.0,<0.4"]
 
 [project.entry-points."shipvoice.plugins"]
 "integration.slack" = "shipvoice.plugins.slack:plugin"

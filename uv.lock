@@ -3765,7 +3765,7 @@ wheels = [
 
 [[package]]
 name = "shipvoice"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "shipvoice" }
 dependencies = [
     { name = "shipvoice-sdk" },
@@ -3881,7 +3881,7 @@ provides-extras = ["livekit", "attio", "bigin", "calcom", "discord", "github", "
 
 [[package]]
 name = "shipvoice-integration-attio"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-attio/python" }
 dependencies = [
     { name = "httpx" },
@@ -3903,7 +3903,7 @@ provides-extras = ["livekit"]
 
 [[package]]
 name = "shipvoice-integration-bigin"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "integrations/shipvoice-integration-bigin/python" }
 dependencies = [
     { name = "httpx" },
@@ -3925,7 +3925,7 @@ provides-extras = ["livekit"]
 
 [[package]]
 name = "shipvoice-integration-calcom"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-calcom/python" }
 dependencies = [
     { name = "httpx" },
@@ -3947,7 +3947,7 @@ provides-extras = ["livekit"]
 
 [[package]]
 name = "shipvoice-integration-discord"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-discord/python" }
 dependencies = [
     { name = "httpx" },
@@ -3969,7 +3969,7 @@ provides-extras = ["livekit"]
 
 [[package]]
 name = "shipvoice-integration-github"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-github/python" }
 dependencies = [
     { name = "httpx" },
@@ -3984,7 +3984,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-integration-gmail"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-gmail/python" }
 dependencies = [
     { name = "httpx" },
@@ -4006,7 +4006,7 @@ provides-extras = ["livekit"]
 
 [[package]]
 name = "shipvoice-integration-google-calendar"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-google-calendar/python" }
 dependencies = [
     { name = "httpx" },
@@ -4028,7 +4028,7 @@ provides-extras = ["livekit"]
 
 [[package]]
 name = "shipvoice-integration-instantly"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "integrations/shipvoice-integration-instantly/python" }
 dependencies = [
     { name = "httpx" },
@@ -4043,7 +4043,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-integration-meta-leads"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-meta-leads/python" }
 dependencies = [
     { name = "httpx" },
@@ -4058,7 +4058,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-integration-notion"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-notion/python" }
 dependencies = [
     { name = "httpx" },
@@ -4075,7 +4075,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-integration-photon"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-photon/python" }
 dependencies = [
     { name = "httpx" },
@@ -4099,7 +4099,7 @@ provides-extras = ["livekit"]
 
 [[package]]
 name = "shipvoice-integration-setmore"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-setmore/python" }
 dependencies = [
     { name = "httpx" },
@@ -4121,7 +4121,7 @@ provides-extras = ["livekit"]
 
 [[package]]
 name = "shipvoice-integration-slack"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-slack/python" }
 dependencies = [
     { name = "aiohttp" },
@@ -4147,7 +4147,7 @@ provides-extras = ["livekit"]
 
 [[package]]
 name = "shipvoice-integration-teams"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-teams/python" }
 dependencies = [
     { name = "httpx" },
@@ -4169,7 +4169,7 @@ provides-extras = ["livekit"]
 
 [[package]]
 name = "shipvoice-integration-treg"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-treg/python" }
 dependencies = [
     { name = "httpx" },
@@ -4186,7 +4186,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-integration-twilio"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-twilio/python" }
 dependencies = [
     { name = "httpx" },
@@ -4210,7 +4210,7 @@ provides-extras = ["livekit"]
 
 [[package]]
 name = "shipvoice-integration-x"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "integrations/shipvoice-integration-x/python" }
 dependencies = [
     { name = "httpx" },
@@ -4229,7 +4229,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-graphiti"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "plugins/memory/shipvoice-plugins-graphiti" }
 dependencies = [
     { name = "graphiti-core" },
@@ -4244,7 +4244,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-mem0"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "plugins/memory/shipvoice-plugins-mem0" }
 dependencies = [
     { name = "mem0ai" },
@@ -4259,7 +4259,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-noise"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "plugins/enhancer/shipvoice-plugins-noise" }
 dependencies = [
     { name = "livekit-plugins-ai-coustics" },
@@ -4276,7 +4276,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-pgvector"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "plugins/knowledge/shipvoice-plugins-pgvector" }
 dependencies = [
     { name = "asyncpg" },
@@ -4295,7 +4295,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-plugins-providers"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "plugins/providers/shipvoice-plugins-providers" }
 dependencies = [
     { name = "shipvoice-sdk" },
@@ -4529,7 +4529,7 @@ provides-extras = ["anthropic", "assemblyai", "asyncai", "baseten", "cambai", "c
 
 [[package]]
 name = "shipvoice-plugins-qdrant"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "plugins/knowledge/shipvoice-plugins-qdrant" }
 dependencies = [
     { name = "openai" },
@@ -4551,7 +4551,7 @@ source = { virtual = "." }
 
 [[package]]
 name = "shipvoice-plugins-zep"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "plugins/memory/shipvoice-plugins-zep" }
 dependencies = [
     { name = "shipvoice-sdk" },
@@ -4566,7 +4566,7 @@ requires-dist = [
 
 [[package]]
 name = "shipvoice-sdk"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "shipvoice-sdk" }
 dependencies = [
     { name = "httpx" },
