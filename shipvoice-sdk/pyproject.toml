@@ -6,9 +6,11 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    # A range, not a pin: the SDK installs beside a host on any pydantic 2
-    # from the one it was built on, and the host keeps its own pin.
+    # Ranges, not pins: the SDK installs beside a host on any pydantic 2 and
+    # httpx from the ones it was built on, and the host keeps its own pins.
+    # Every integration talks to its vendor over httpx.
     "pydantic>=2.13.4,<3",
+    "httpx>=0.28.1,<1",
 ]
 
 [project.optional-dependencies]
@@ -16,13 +18,11 @@ dependencies = [
 # FastAPI app (shipvoice.sdk.integrations.serve).
 serve = [
     "fastapi>=0.135.0,<1",
-    "httpx>=0.28.1,<1",
 ]
 
 # An integration's tools as LiveKit Agents function tools (shipvoice.sdk.livekit).
 livekit = [
     "livekit-agents>=1.9.1,<2",
-    "httpx>=0.28.1,<1",
 ]
 
 [project.scripts]
