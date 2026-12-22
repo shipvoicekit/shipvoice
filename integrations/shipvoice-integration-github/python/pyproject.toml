@@ -10,7 +10,7 @@ dependencies = [
     "httpx==0.28.1",
 ]
 
-[project.entry-points."shipvoice.integrations"]
+[project.entry-points."shipvoice.plugins"]
 "integration.github" = "shipvoice.plugins.github:plugin"
 
 [build-system]

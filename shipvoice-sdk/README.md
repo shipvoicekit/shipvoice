@@ -30,7 +30,7 @@ def test_it_builds():
 
 ## Integrations
 
-An integration is a vendor a client connects in the console: a CRM, a calendar, a lead source. It runs in the Control Plane, never in a call, and is one entry point in the `shipvoice.integrations` group, named `integration.<id>`. Build it with `Integration(...)` from `shipvoice.sdk.integrations`:
+An integration is a vendor a client connects in the console: a CRM, a calendar, a lead source. It runs in the Control Plane, never in a call, and is one entry point in the same `shipvoice.plugins` group, named `integration.<id>`. Build it with `Integration(...)` from `shipvoice.sdk.integrations`:
 
 - `fields` and `ways` are what the connect form asks for. `test(http, values)` returns an `Outcome`.
 - `events` lists what it wants to hear (`call.ended`, `contact.changed`, `card.moved`), and `on(event, payload, ctx)` handles each one.

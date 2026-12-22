@@ -1,8 +1,10 @@
 """Find installed plugins through entry points, and load only the named ones.
 
 A plugin is one entry point in the 'shipvoice.plugins' group, named
-'<slot>.<id>'. Listing reads package metadata and imports nothing. ShipVoice
-Core finds plugins this way, and so do a plugin's own tests.
+'<slot>.<id>'. An integration is one too, named 'integration.<id>': it runs
+in the Control Plane, never in a call, so it fills no voice slot. Listing
+reads package metadata and imports nothing. ShipVoice Core finds plugins this
+way, and so do a plugin's own tests.
 """
 
 from __future__ import annotations
@@ -17,6 +19,8 @@ from shipvoice.sdk.contracts import SLOTS
 from shipvoice.sdk.version import CONTRACT_VERSION, __version__, contract_line
 
 GROUP = "shipvoice.plugins"
+# The name an integration's entry point starts with. Not a voice slot.
+INTEGRATION = "integration"
 SDK_PACKAGE = "shipvoice-sdk"
 
 Key = tuple[str, str]
@@ -86,11 +90,11 @@ def listing_problems(listings: Iterable[Listing]) -> list[Problem]:
     problems: list[Problem] = []
     owners: dict[Key, list[Listing]] = {}
     for item in listings:
-        if item.slot not in SLOTS or not item.id:
+        if item.slot not in (*SLOTS, INTEGRATION) or not item.id:
             problems.append(
                 Problem(
                     problem=f"plugin {item.name!r} in {item.package} has no valid slot and id",
-                    cause=f"an entry point in {GROUP!r} is named '<slot>.<id>', with slot one of {', '.join(SLOTS)}",
+                    cause=f"an entry point in {GROUP!r} is named '<slot>.<id>', with slot one of {', '.join(SLOTS)}, or 'integration.<id>'",
                     fix=f"rename the entry point in {item.package}'s pyproject.toml",
                 )
             )

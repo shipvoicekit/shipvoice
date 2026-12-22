@@ -15,7 +15,7 @@ dependencies = [
 # Its texting tools in a LiveKit Agents agent: shipvoice.sdk.livekit.tools(plugin).
 livekit = ["shipvoice-sdk[livekit]>=0.2.1,<0.3"]
 
-[project.entry-points."shipvoice.integrations"]
+[project.entry-points."shipvoice.plugins"]
 "integration.twilio" = "shipvoice.plugins.twilio:plugin"
 
 [build-system]

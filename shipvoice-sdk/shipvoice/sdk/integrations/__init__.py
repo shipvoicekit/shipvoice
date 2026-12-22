@@ -1,7 +1,7 @@
 """The integration contract: a vendor a client connects in the console.
 
 An integration runs in the Control Plane, never in a call. It is one entry
-point in the 'shipvoice.integrations' group, named 'integration.<id>', and
+point in the 'shipvoice.plugins' group, named 'integration.<id>', and
 its object is built with 'Integration(...)':
 
     from shipvoice.sdk.integrations import Field, Integration, Outcome

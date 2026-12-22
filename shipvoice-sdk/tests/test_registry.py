@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from shipvoice.sdk.check import check_package
+from shipvoice.sdk.contracts import SLOTS
 from shipvoice.sdk.registry import (
     PluginRegistry,
     contract_problem,
     discover,
+    installed_ids,
     listing_problems,
     sdk_requirement,
 )
@@ -40,3 +43,28 @@ def test_the_fake_host_loads_a_plugin_as_core_does(make_package):
     plugin = load("memory", "acme3")
     assert plugin is PluginRegistry(discover()).load(("memory", "acme3"))
     assert plugin.build({"key": "k"}) == {"key": "k"}
+
+
+def test_an_integration_and_a_voice_plugin_share_the_group(make_package):
+    """Integrations sit in 'shipvoice.plugins' beside voice plugins; neither is a problem,
+    and voice slots never see the integration."""
+    make_package(
+        "acme-voice",
+        {"memory.acme4": "plugin"},
+        'from shipvoice.sdk import Feature\nplugin = Feature(slot="memory", id="acme4", factory=dict)\n',
+    )
+    make_package(
+        "acme-crm",
+        {"integration.acme4": "plugin"},
+        "from shipvoice.sdk.integrations import Integration, Outcome\n"
+        "async def test(http, values):\n    return Outcome(ok=True, message='ok')\n"
+        'plugin = Integration(id="acme4", name="Acme", test=test)\n',
+    )
+    found = [item for item in discover() if item.id == "acme4"]
+    assert {item.name for item in found} == {"memory.acme4", "integration.acme4"}
+    assert listing_problems(found) == []
+    assert "acme4" in installed_ids("memory")
+    voice = [i for slot in SLOTS if slot != "memory" for i in installed_ids(slot)]
+    assert "acme4" not in voice
+    assert check_package("acme-voice") == []
+    assert check_package("acme-crm") == []

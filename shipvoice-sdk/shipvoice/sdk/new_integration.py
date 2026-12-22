@@ -29,7 +29,7 @@ dependencies = [
     "httpx>=0.27,<1",
 ]
 
-[project.entry-points."shipvoice.integrations"]
+[project.entry-points."shipvoice.plugins"]
 "integration.{plugin_id}" = "shipvoice.plugins.{plugin_id}:plugin"
 
 [dependency-groups]

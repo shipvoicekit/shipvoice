@@ -11,7 +11,7 @@ dependencies = [
     "mcp==1.30.0",
 ]
 
-[project.entry-points."shipvoice.integrations"]
+[project.entry-points."shipvoice.plugins"]
 "integration.notion" = "shipvoice.plugins.notion:plugin"
 
 [build-system]

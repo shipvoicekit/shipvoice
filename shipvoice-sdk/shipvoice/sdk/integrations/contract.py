@@ -15,12 +15,14 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from shipvoice.sdk.integrations.events import EVENTS
 from shipvoice.sdk.integrations.state import State
+from shipvoice.sdk.registry import GROUP as GROUP
+from shipvoice.sdk.registry import INTEGRATION
 
 if TYPE_CHECKING:
     import httpx
 
-GROUP = "shipvoice.integrations"
-SLOT = "integration"
+# An integration is an entry point in the one plugin group, named 'integration.<id>'.
+SLOT = INTEGRATION
 
 # How a tool runs: an agent picks it by id, or it runs on every call while
 # the integration is connected.

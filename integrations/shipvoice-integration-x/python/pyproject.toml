@@ -12,7 +12,7 @@ dependencies = [
     "xdk==0.14.0",
 ]
 
-[project.entry-points."shipvoice.integrations"]
+[project.entry-points."shipvoice.plugins"]
 "integration.x" = "shipvoice.plugins.x:plugin"
 
 [build-system]

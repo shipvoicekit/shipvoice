@@ -45,7 +45,7 @@ def test_new_integration_writes_a_repository_whose_ci_checks_it_fits_pro(tmp_pat
     assert folder == tmp_path / "shipvoice-integration-acme"
     project = tomllib.loads((folder / "pyproject.toml").read_text())["project"]
     assert project["license"] == "MIT"
-    assert project["entry-points"]["shipvoice.integrations"] == {
+    assert project["entry-points"]["shipvoice.plugins"] == {
         "integration.acme": "shipvoice.plugins.acme:plugin"
     }
     # Ranges, so it installs beside Pro's own pins.

@@ -10,7 +10,7 @@ dependencies = [
     "httpx==0.28.1",
 ]
 
-[project.entry-points."shipvoice.integrations"]
+[project.entry-points."shipvoice.plugins"]
 "integration.meta_leads" = "shipvoice.plugins.meta_leads:plugin"
 
 [build-system]
