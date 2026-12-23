@@ -12,11 +12,15 @@ function tools:
 
     agent = Agent(instructions="...", tools=tools(plugin))
 
-The keys come from SHIPVOICE_<ID>_<FIELD> variables, or from 'values'.
+The keys come from SHIPVOICE_<ID>_<FIELD> variables, or from 'values'. A
+role that reaches more than one call should (a campaign, a workspace, paid
+APIs) also needs the builder's own settings, read the same way: without them
+it gives no tools, and says why in the log.
 """
 
 from __future__ import annotations
 
+import os
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -66,6 +70,19 @@ class Connection:
         self.values = dict(values) if values is not None else env_values(plugin)
         self._client = client
 
+    def setting(self, name: str) -> str:
+        """A builder's own setting for these tools, such as which campaign a
+        caller joins: from 'values', or else SHIPVOICE_<ID>_<NAME>. Empty when
+        unset."""
+        found = self.values.get(name) or os.environ.get(
+            f"SHIPVOICE_{self.plugin.id}_{name}".upper(), ""
+        )
+        return found.strip()
+
+    def settings(self, name: str) -> list[str]:
+        """A setting that lists several things, comma separated."""
+        return [p.strip() for p in self.setting(name).split(",") if p.strip()]
+
     def http(self) -> httpx.AsyncClient:
         if self._client is None:
             import httpx
@@ -85,7 +102,10 @@ def agent_tools(
     from shipvoice.sdk.tools.booking import booking_tools
     from shipvoice.sdk.tools.chats import chat_tools
     from shipvoice.sdk.tools.crm import crm_tools
+    from shipvoice.sdk.tools.docs import docs_tools
     from shipvoice.sdk.tools.mail import mail_tools
+    from shipvoice.sdk.tools.market import market_tools
+    from shipvoice.sdk.tools.outreach import outreach_tools
     from shipvoice.sdk.tools.texts import text_tools
 
     connection = Connection(plugin, values, client)
@@ -106,6 +126,14 @@ def agent_tools(
         carrier = plugin.carrier()
         if hasattr(carrier, "send_text") and hasattr(carrier, "message"):
             found.extend(text_tools(carrier, connection))
+    # The next three give tools only once the builder has set what they may
+    # reach: a campaign, pages and databases, a spend cap and its uses.
+    if plugin.outreach is not None:
+        found.extend(outreach_tools(plugin.outreach, connection))
+    if plugin.docs is not None:
+        found.extend(docs_tools(plugin.docs, connection))
+    if plugin.market is not None:
+        found.extend(market_tools(plugin.market, connection))
     return found
 
 
