@@ -21,6 +21,7 @@ from shipvoice.sdk.plugins import (
     Outreach,
     Session,
     Step,
+    Window,
 )
 
 
@@ -60,6 +61,11 @@ class Fake:
     ) -> None:
         return None
 
+    async def set_window(
+        self, client: Any, s: Session, campaign_id: str, window: Window
+    ) -> None:
+        return None
+
     async def start(self, client: Any, s: Session, campaign_id: str) -> None:
         return None
 
@@ -77,6 +83,11 @@ class Fake:
         skip_if_in_campaign: bool = True,
     ) -> set[str]:
         return {lead.email.lower() for lead in leads}
+
+    async def remove_lead(
+        self, client: Any, s: Session, campaign_id: str, email: str
+    ) -> None:
+        return None
 
     async def clicks(self, client: Any, s: Session, campaign_id: str) -> list[Click]:
         return []
