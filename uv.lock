@@ -3931,6 +3931,19 @@ all = [
 anthropic = [
     { name = "livekit-plugins-anthropic" },
 ]
+anysfu = [
+    { name = "aiohttp" },
+    { name = "aioice", marker = "python_full_version >= '3.12'" },
+    { name = "aiortc", marker = "python_full_version >= '3.12'" },
+    { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "daily-python" },
+    { name = "google-crc32c", marker = "python_full_version >= '3.12'" },
+    { name = "livekit-agents" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pyee", marker = "python_full_version >= '3.12'" },
+    { name = "pylibsrtp", marker = "python_full_version >= '3.12'" },
+]
 assemblyai = [
     { name = "livekit-plugins-assemblyai" },
 ]
@@ -4140,19 +4153,6 @@ telnyx = [
 together = [
     { name = "livekit-plugins-openai" },
 ]
-transports = [
-    { name = "aiohttp" },
-    { name = "aioice", marker = "python_full_version >= '3.12'" },
-    { name = "aiortc", marker = "python_full_version >= '3.12'" },
-    { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "daily-python" },
-    { name = "google-crc32c", marker = "python_full_version >= '3.12'" },
-    { name = "livekit-agents" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "pyee", marker = "python_full_version >= '3.12'" },
-    { name = "pylibsrtp", marker = "python_full_version >= '3.12'" },
-]
 treg = [
     { name = "mcp" },
 ]
@@ -4255,7 +4255,7 @@ requires-dist = [
     { name = "shipvoice", extras = ["cambai"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["cartesia"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["cerebras"], marker = "extra == 'models'" },
-    { name = "shipvoice", extras = ["cloudflare", "daily"], marker = "extra == 'transports'" },
+    { name = "shipvoice", extras = ["cloudflare", "daily"], marker = "extra == 'anysfu'" },
     { name = "shipvoice", extras = ["deepgram"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["discord"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["elevenlabs"], marker = "extra == 'models'" },
@@ -4270,7 +4270,7 @@ requires-dist = [
     { name = "shipvoice", extras = ["groq"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["instantly"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["inworld"], marker = "extra == 'models'" },
-    { name = "shipvoice", extras = ["livekit", "serve", "plugins", "models", "transports", "registers"], marker = "extra == 'all'" },
+    { name = "shipvoice", extras = ["livekit", "serve", "plugins", "models", "anysfu", "registers"], marker = "extra == 'all'" },
     { name = "shipvoice", extras = ["lmnt"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["mem0"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["meta"], marker = "extra == 'models'" },
@@ -4310,7 +4310,7 @@ requires-dist = [
     { name = "xdk", marker = "extra == 'x'", specifier = "==0.14.0" },
     { name = "zep-cloud", marker = "extra == 'zep'", specifier = "==3.28.0" },
 ]
-provides-extras = ["livekit", "serve", "attio", "bigin", "calcom", "discord", "github", "gmail", "google-calendar", "instantly", "mem0", "meta-leads", "noise", "notion", "pgvector", "photon", "qdrant", "setmore", "slack", "teams", "treg", "twilio", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "transports", "registers", "all"]
+provides-extras = ["livekit", "serve", "attio", "bigin", "calcom", "discord", "github", "gmail", "google-calendar", "instantly", "mem0", "meta-leads", "noise", "notion", "pgvector", "photon", "qdrant", "setmore", "slack", "teams", "treg", "twilio", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "anysfu", "registers", "all"]
 
 [[package]]
 name = "six"
