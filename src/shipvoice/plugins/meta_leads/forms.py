@@ -66,6 +66,19 @@ def questions_of(form: Mapping[str, Any]) -> tuple[FormQuestion, ...]:
     return tuple(found)
 
 
+def asks_for(form: Mapping[str, Any]) -> tuple[bool | None, bool | None]:
+    """Whether a form asks for a phone number, and for an email: the same
+    answers lead_of reads them from. None when Meta lists no questions."""
+    keys = [
+        str(q["key"])
+        for q in form.get("questions") or []
+        if isinstance(q, dict) and q.get("key")
+    ]
+    if not keys:
+        return None, None
+    return any("phone" in k.lower() for k in keys), "email" in keys
+
+
 def values_of(lead: Mapping[str, Any]) -> dict[str, list[str]]:
     """Everything answered on the form, by field name."""
     found: dict[str, list[str]] = {}
@@ -151,15 +164,20 @@ class MetaLeadForms:
     async def forms(
         self, client: httpx.AsyncClient, s: Session, page: FormPage
     ) -> list[LeadForm]:
-        return [
-            LeadForm(
-                id=str(f["id"]),
-                name=str(f.get("name") or f["id"]),
-                page=page,
-                questions=questions_of(f),
+        found: list[LeadForm] = []
+        for f in await graph.forms(client, page.id, page.key):
+            phone, email = asks_for(f)
+            found.append(
+                LeadForm(
+                    id=str(f["id"]),
+                    name=str(f.get("name") or f["id"]),
+                    page=page,
+                    questions=questions_of(f),
+                    asks_phone=phone,
+                    asks_email=email,
+                )
             )
-            for f in await graph.forms(client, page.id, page.key)
-        ]
+        return found
 
     async def leads(
         self, client: httpx.AsyncClient, s: Session, form: LeadForm, after: int

@@ -254,3 +254,18 @@ def test_several_choices_are_all_kept_and_an_unknown_question_reads_as_words() -
     _, (lead,) = _said(meta)
     ((question, answers),) = [(a.question, a.answers) for a in lead.said]
     assert (question, answers) == ("Which days suit you?", ("Mon", "Tue"))
+
+
+def test_a_form_says_whether_it_asks_for_a_phone_number_or_an_email() -> None:
+    meta = Meta()
+
+    def asked(*keys: str) -> tuple[bool | None, bool | None]:
+        meta.questions = [{"key": k, "label": k} for k in keys]
+        form, _ = _said(meta)
+        return form.asks_phone, form.asks_email
+
+    assert asked("full_name", "phone_number") == (True, False)
+    assert asked("full_name", "email") == (False, True)
+    assert asked("full_name", "city") == (False, False)
+    # Meta listed no questions, so nothing is known.
+    assert asked() == (None, None)

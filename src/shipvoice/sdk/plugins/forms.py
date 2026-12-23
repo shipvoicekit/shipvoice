@@ -51,12 +51,15 @@ class FormQuestion:
 
 @dataclass(frozen=True)
 class LeadForm:
-    """One form that takes leads now, on its page, and what it asks."""
+    """One form that takes leads now, on its page, and what it asks.
+    asks_phone and asks_email are None when the service does not say."""
 
     id: str
     name: str
     page: FormPage
     questions: tuple[FormQuestion, ...] = ()
+    asks_phone: bool | None = None
+    asks_email: bool | None = None
 
 
 @dataclass(frozen=True)
