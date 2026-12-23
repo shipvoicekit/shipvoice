@@ -464,3 +464,43 @@ def test_the_steps_work_without_register() -> None:
     assert first[0] == "You are Kai." and "This call comes in by phone" in first[1]
     assert turn.moment == "hurry" and call.questions()
     assert "With this caller: Greet them as someone you know." in call.delivery()
+
+
+# Found on a real call: the model dropped the word "register" from its markers.
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        ['<moment="hard_news" topic="billing"/>', "We can refund one charge."],
+        ['<topic="billing"/>We can', " refund one charge."],
+        ["<top", 'ic="billing"', " />We can refund one charge."],
+        ["We can refund one charge.", ' <topic="billing"/>'],
+    ],
+)
+def test_a_marker_without_its_name_is_never_spoken_and_still_read(
+    parts: list[str],
+) -> None:
+    register = Register(ScriptedLLM(parts), topics=TOPICS)
+
+    async def go() -> None:
+        session = await _talk(register, "Can I get a refund?")
+        await session.aclose()
+
+    _run(go())
+    reply = register.replies[0]
+    assert reply.text.strip() == "We can refund one charge."
+    assert reply.topic == "billing"
+    if "hard_news" in parts[0]:
+        assert (reply.moment, reply.reason) == ("hard_news", "marker")
+
+
+def test_a_lone_angle_bracket_is_still_spoken() -> None:
+    register = Register(ScriptedLLM(["Two <", " three."]), topics=TOPICS)
+
+    async def go() -> None:
+        session = await _talk(register, "Is two less than three?")
+        await session.aclose()
+
+    _run(go())
+    assert register.replies[0].text == "Two < three."

@@ -102,6 +102,26 @@ class _Marks:
             self.hard_news = True
 
 
+# A marker the model wrote without its name, such as <topic="billing"/>: seen on
+# real calls once a few replies have gone by.
+_BARE = re.compile(r'<\s*((?:(?:topic|moment)="[^"]*"\s*)+)/?\s*>')
+_NAMES = ("register", "topic", "moment")
+
+
+def _named(tail: str) -> bool:
+    """True when the text opens with a marker's name, as an unclosed marker does."""
+    rest = tail[1:].lstrip()
+    return tail.startswith("<") and any(rest.startswith(n) for n in _NAMES)
+
+
+def _opening(tail: str) -> bool:
+    """True when the text may be the start of a marker still to come."""
+    if not tail.startswith("<") or ">" in tail:
+        return False
+    rest = tail[1:].lstrip()
+    return _named(tail) or any(n.startswith(rest) for n in _NAMES)
+
+
 class _Cleaner:
     """Takes every marker out of the text, wherever it falls, and remembers what
     it said. A possible marker split across chunks is held until it can be told
@@ -113,9 +133,11 @@ class _Cleaner:
         self.marks = marks
 
     def _strip(self, text: str) -> str:
-        for found in engine._MARKER.finditer(text):
-            self.marks.add(dict(engine._ATTR.findall(found.group(1))))
-        return engine._MARKER.sub("", text)
+        for pattern in (engine._MARKER, _BARE):
+            for found in pattern.finditer(text):
+                self.marks.add(dict(engine._ATTR.findall(found.group(1))))
+            text = pattern.sub("", text)
+        return text
 
     def _out(self, text: str) -> str:
         if not self.started:
@@ -128,9 +150,7 @@ class _Cleaner:
         cut = out.rfind("<")
         if cut != -1:
             tail = out[cut:]
-            tag = engine.TAG
-            partial = tag.startswith(tail) or (tail.startswith(tag) and ">" not in tail)
-            if partial and len(tail) < engine._LOOK:
+            if _opening(tail) and len(tail) < engine._LOOK:
                 self.pending = tail
                 return self._out(out[:cut])
         self.pending = ""
@@ -139,7 +159,7 @@ class _Cleaner:
     def flush(self) -> str:
         # An unclosed marker at the very end is dropped, never spoken.
         out, self.pending = self.pending, ""
-        return "" if out.startswith(engine.TAG) else self._out(out)
+        return "" if _named(out) else self._out(out)
 
 
 @dataclass
