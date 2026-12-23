@@ -27,7 +27,8 @@ pip install "shipvoice[calcom,slack,mem0,deepgram,livekit]"
 
 Every plugin and model vendor has an extra named after it, even when it needs nothing more, plus
 `livekit` (LiveKit Agents), `serve` (the standalone host), `plugins` (every plugin), `models`
-(every model vendor) and `all`. A plugin used without its extra says which one to install.
+(every model vendor), one per transport (`cloudflare`, `daily`), `transports` (both) and `all`.
+A plugin or transport used without its extra says which one to install.
 
 ## In your own LiveKit agent
 
@@ -55,6 +56,33 @@ The keys come from the environment, `SHIPVOICE_<ID>_<FIELD>`, or as a second arg
 | Twilio | `send_sms`, `get_message_status` |
 | Gmail | `send_email` |
 
+## Transports
+
+A transport carries your LiveKit agent's calls over another SFU. The agent's code stays as it is;
+only how it starts changes.
+
+```sh
+pip install "shipvoice[cloudflare]"
+```
+
+```python
+from shipvoice.transports import cloudflare
+
+# Your AgentServer, as it is today.
+
+if __name__ == "__main__":
+    cloudflare.run_app(server)
+```
+
+| Transport | Extra | Keys | Example |
+| --- | --- | --- | --- |
+| Cloudflare Realtime SFU | `cloudflare` | `CF_APP_ID`, `CF_APP_SECRET` | [`examples/transports/cloudflare`](https://github.com/shipvoicekit/shipvoice/tree/main/examples/transports/cloudflare) |
+| Daily | `daily` | `DAILY_API_KEY` | [`examples/transports/daily`](https://github.com/shipvoicekit/shipvoice/tree/main/examples/transports/daily) |
+
+Each serves browser calls and answers phone calls. Cloudflare runs over WebSockets by default;
+its WebRTC mode, `CF_TRANSPORT=webrtc`, needs Python 3.12 or newer. To run several servers behind one address, see
+[`examples/transports/many-servers`](https://github.com/shipvoicekit/shipvoice/tree/main/examples/transports/many-servers).
+
 ## What's inside
 
 | Folder | What it holds |
@@ -62,7 +90,8 @@ The keys come from the environment, `SHIPVOICE_<ID>_<FIELD>`, or as a second arg
 | [`src/shipvoice/sdk/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/sdk) | The contract a plugin fits, a fake host to test it on, and two commands: `new` and `check`. |
 | [`src/shipvoice/plugins/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/plugins) | Integrations, memory, knowledge and noise, one folder each. |
 | [`src/shipvoice/models/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/models) | Speech-to-text, LLM, text-to-speech and realtime vendors, over LiveKit's own plugins. |
-| [`tests/`](https://github.com/shipvoicekit/shipvoice/tree/main/tests) | The tests, in the same three folders. |
+| [`src/shipvoice/transports/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/transports) | Cloudflare and Daily, one folder each, on a shared internal core. |
+| [`tests/`](https://github.com/shipvoicekit/shipvoice/tree/main/tests) | The tests, in the same four folders. |
 | [`docs/`](https://github.com/shipvoicekit/shipvoice/tree/main/docs) | One page per plugin, the models page and the SDK page. |
 | [`shipvoice-sdk-ui/`](https://github.com/shipvoicekit/shipvoice/tree/main/shipvoice-sdk-ui) | npm `@shipvoice/sdk-ui`: hooks and components for an integration's own page in the console. |
 | [`integrations/`](https://github.com/shipvoicekit/shipvoice/tree/main/integrations) | The npm console pages of four integrations, each its own package. |
@@ -193,7 +222,7 @@ another contract line, and says which release of the plugin it needs. See
 
 ```sh
 uv sync --all-extras
-uv run --with pytest==9.1.1 pytest
+uv run --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest
 ```
 
 ## License

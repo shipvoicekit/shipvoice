@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiveKit Agents on Cloudflare Realtime SFU</title>
+<style>
+  body { font: 15px/1.5 -apple-system, system-ui, sans-serif; max-width: 560px; margin: 48px auto; padding: 0 16px; color: #111; background: #fff; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  p.sub { color: #555; margin-top: 0; }
+  button { font: inherit; padding: 8px 18px; border-radius: 8px; border: 1px solid #ccc; background: #f6f6f6; cursor: pointer; }
+  button.primary { background: #111; color: #fff; border-color: #111; }
+  button:disabled { opacity: .4; cursor: default; }
+  #metrics { margin-top: 24px; display: none; }
+  #metrics h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #555; margin: 20px 0 6px; }
+  #metrics table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #metrics td, #metrics th { text-align: left; padding: 5px 8px; border-bottom: 1px solid #eee; }
+  #metrics th { color: #777; font-weight: 500; }
+  #metrics td.num { font-variant-numeric: tabular-nums; text-align: right; }
+  #metrics .hint { color: #777; font-size: 12px; margin: 4px 0 0; }
+  #log { margin-top: 24px; padding: 12px; background: #f6f6f6; border-radius: 8px; font: 12px/1.6 ui-monospace, monospace; white-space: pre-wrap; min-height: 120px; }
+</style>
+</head>
+<body>
+<h1>LiveKit Agents on Cloudflare Realtime SFU</h1>
+<p class="sub">Your mic goes to Cloudflare's SFU. A LiveKit Agents AgentSession hears it through a WebSocket adapter and answers on a new SFU track. Audio runs through Cloudflare Realtime SFU to your LiveKit agent.</p>
+<button id="start" class="primary">Start call</button>
+<button id="stop" disabled>Hang up</button>
+<audio id="agent" autoplay></audio>
+<div id="metrics">
+  <h2>Voice to voice, heard in this browser</h2>
+  <table id="v2v"></table>
+  <p class="hint">From the moment your mic goes quiet to the moment the agent's voice reaches this page. Includes the end-of-turn wait, models and both network trips.</p>
+  <h2>Agent pipeline (LiveKit Agents metrics)</h2>
+  <table id="pipeline"></table>
+  <h2>Network to Cloudflare</h2>
+  <table id="network"></table>
+  <h2>Bridge (Cloudflare adapters to the agent)</h2>
+  <table id="bridge"></table>
+</div>
+<div id="log"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const t0 = performance.now();
+const log = (m) => { $("log").textContent += `[${((performance.now() - t0) / 1000).toFixed(2)}s] ${m}\n`; };
+
+let pc, stream, callId, statsTimer, meterTimer, audioCtx;
+let box = ""; // with many servers, the one that owns this call
+const v2v = [];
+
+const fmt = (v, unit = " ms") => (v === null || v === undefined || Number.isNaN(v) ? "-" : `${Math.round(v)}${unit}`);
+const pct = (arr, q) => {
+  if (!arr.length) return null;
+  const s = [...arr].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor((q / 100) * s.length))];
+};
+const rows = (el, head, data) => {
+  el.innerHTML = `<tr>${head.map((h, i) => `<th${i ? ' style="text-align:right"' : ""}>${h}</th>`).join("")}</tr>` +
+    data.map((r) => `<tr>${r.map((c, i) => `<td${i ? ' class="num"' : ""}>${c}</td>`).join("")}</tr>`).join("");
+};
+
+// Mouth-to-ear: watch mic and agent audio levels in the page itself.
+function startMeter(micStream, agentStream) {
+  audioCtx = audioCtx || new AudioContext();
+  const level = (src) => {
+    const a = audioCtx.createAnalyser();
+    a.fftSize = 512;
+    audioCtx.createMediaStreamSource(src).connect(a);
+    const buf = new Float32Array(a.fftSize);
+    return () => { a.getFloatTimeDomainData(buf); let s = 0; for (const x of buf) s += x * x; return Math.sqrt(s / buf.length); };
+  };
+  const mic = level(micStream), agent = level(agentStream);
+  let lastUserVoice = 0, lastAgentVoice = 0, agentTalking = false, lastAgentEnd = 0;
+  meterTimer = setInterval(() => {
+    const now = performance.now();
+    if (mic() > 0.02) lastUserVoice = now;
+    if (agent() > 0.01) {
+      if (!agentTalking && now - lastAgentVoice > 400) {
+        // agent started a new utterance; count it if you spoke just before and it is a reply
+        if (lastUserVoice > lastAgentEnd && now - lastUserVoice < 8000 && now - lastUserVoice > 50) {
+          v2v.push(now - lastUserVoice);
+          log(`voice to voice: ${Math.round(now - lastUserVoice)} ms`);
+        }
+      }
+      agentTalking = true;
+      lastAgentVoice = now;
+    } else if (agentTalking && now - lastAgentVoice > 400) {
+      agentTalking = false;
+      lastAgentEnd = lastAgentVoice;
+    }
+  }, 10);
+}
+
+async function pollStats() {
+  if (!callId || !pc) return;
+  // browser side: the WebRTC leg to Cloudflare
+  const rep = await pc.getStats();
+  let rtt = null, inJ = null, inLost = 0, inRecv = 0, outLost = null;
+  rep.forEach((r) => {
+    if (r.type === "candidate-pair" && r.nominated && r.currentRoundTripTime !== undefined) rtt = r.currentRoundTripTime * 1000;
+    if (r.type === "inbound-rtp" && r.kind === "audio") { inJ = r.jitter * 1000; inLost += r.packetsLost; inRecv += r.packetsReceived; }
+    if (r.type === "remote-inbound-rtp" && r.kind === "audio") outLost = r.fractionLost;
+  });
+  rows($("network"), ["", "value"], [
+    ["Round trip to Cloudflare", fmt(rtt)],
+    ["Agent audio jitter", fmt(inJ)],
+    ["Agent audio packets lost", `${inLost} of ${inRecv + inLost}`],
+    ["Mic audio loss (reported by Cloudflare)", outLost === null ? "-" : `${(outLost * 100).toFixed(1)}%`],
+  ]);
+
+  rows($("v2v"), ["", "p50", "p95", "last", "turns"], [
+    ["Voice to voice", fmt(pct(v2v, 50)), fmt(pct(v2v, 95)), fmt(v2v[v2v.length - 1]), String(v2v.length)],
+  ]);
+
+  const r = await fetch(`${box}/api/stats?callId=${callId}`);
+  if (!r.ok) return;
+  const s = await r.json();
+  const t = s.turns.summary, last = s.turns.turns[s.turns.turns.length - 1] || {};
+  const line = (label, k) => [label, fmt(t[k].p50_ms), fmt(t[k].p95_ms), fmt(last[k])];
+  rows($("pipeline"), ["", "p50", "p95", "last"], [
+    line("Agent end to end (user stops to agent speaks)", "e2e_latency"),
+    line("End of turn decision", "end_of_turn_delay"),
+    line("Transcription (STT)", "transcription_delay"),
+    line("LLM first token", "llm_node_ttft"),
+    line("TTS first audio", "tts_node_ttfb"),
+  ]);
+  const bi = s.inbound, bo = s.outbound;
+  rows($("bridge"), ["", "value"], [
+    ["Caller audio received", `${bi.audio_s} s in ${bi.packets} packets`],
+    ["Caller audio jitter", fmt(bi.jitter_ms)],
+    ["Caller packets missing", String(bi.missing_packets)],
+    ["Longest gap", fmt(bi.max_gap_ms)],
+    ["Agent audio sent", `${bo.audio_s} s`],
+    ["Agent frames late", `${bo.late_frames} of ${bo.frames}`],
+    ["Barge-ins", String(bo.interruptions)],
+  ]);
+}
+
+async function api(path, body, tries = 1) {
+  let r;
+  for (let i = 0; i < tries; i++) {
+    r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    // a server that just filled up answers 503 until the load balancer's next health check;
+    // ask again, and the load balancer sends the request to another server
+    if (r.status !== 503 || i === tries - 1) break;
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+function gathered(timeoutMs = 2000) {
+  if (pc.iceGatheringState === "complete") return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { pc.removeEventListener("icegatheringstatechange", check); resolve(); };
+    const check = () => pc.iceGatheringState === "complete" && done();
+    pc.addEventListener("icegatheringstatechange", check);
+    setTimeout(done, timeoutMs);
+  });
+}
+
+function connected(timeoutMs = 10000) {
+  if (pc.connectionState === "connected") return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("connection timed out")), timeoutMs);
+    pc.addEventListener("connectionstatechange", () => {
+      if (pc.connectionState === "connected") { clearTimeout(timer); resolve(); }
+      if (pc.connectionState === "failed") { clearTimeout(timer); reject(new Error("connection failed")); }
+    });
+  });
+}
+
+async function start() {
+  $("start").disabled = true;
+  audioCtx = audioCtx || new AudioContext(); // created on the click so Chrome lets it run
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }], bundlePolicy: "max-bundle" });
+    pc.addEventListener("connectionstatechange", () => log(`connection: ${pc.connectionState}`));
+    pc.addEventListener("track", (e) => {
+      log("agent track received");
+      const agentStream = new MediaStream([e.track]);
+      $("agent").srcObject = agentStream;
+      startMeter(stream, agentStream);
+    });
+
+    // 1. publish the mic
+    const tx = pc.addTransceiver(stream.getAudioTracks()[0], { direction: "sendonly" });
+    await pc.setLocalDescription(await pc.createOffer());
+    await gathered();
+    const pub = await api("/api/publish", { sdp: pc.localDescription.sdp, mid: tx.mid });
+    await pc.setRemoteDescription(pub.answer);
+    await connected();
+    log(`mic published (session ${pub.sessionId.slice(0, 8)}...)`);
+
+    // 2. start the agent: adapters + pull the agent's track
+    const call = await api("/api/call", { sessionId: pub.sessionId }, 3);
+    callId = call.callId;
+    box = call.box || "";
+    await pc.setRemoteDescription(call.offer);
+    await pc.setLocalDescription(await pc.createAnswer());
+    await gathered();
+    await api(`${box}/api/answer`, { callId, sdp: pc.localDescription.sdp });
+    log("agent joined, say something");
+    $("metrics").style.display = "block";
+    statsTimer = setInterval(() => pollStats().catch(() => {}), 1000);
+    $("stop").disabled = false;
+  } catch (e) {
+    log(`error: ${e.message}`);
+    await stop();
+  }
+}
+
+async function stop() {
+  $("stop").disabled = true;
+  if (statsTimer) { await pollStats().catch(() => {}); clearInterval(statsTimer); statsTimer = null; }
+  if (meterTimer) { clearInterval(meterTimer); meterTimer = null; }
+  if (callId) { await api(`${box}/api/hangup`, { callId }).catch(() => {}); callId = null; }
+  if (pc) { pc.close(); pc = null; }
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  $("start").disabled = false;
+  log("call ended");
+}
+
+$("start").onclick = start;
+$("stop").onclick = stop;
+window.addEventListener("pagehide", () => {
+  if (callId) navigator.sendBeacon(`${box}/api/hangup`, new Blob([JSON.stringify({ callId })], { type: "application/json" }));
+});
+</script>
+</body>
+</html>

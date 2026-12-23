@@ -1,0 +1,18 @@
+[project]
+name = "example-cloudflare"
+version = "0.1.0"
+description = "Browser voice call: LiveKit Agents on Cloudflare Realtime SFU via ShipVoice transports"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+    "shipvoice[cloudflare]",
+    "livekit-plugins-openai>=1.9,<2",
+    "livekit-plugins-silero>=1.9,<2",
+    "python-dotenv>=1.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+shipvoice = { path = "../../..", editable = true }

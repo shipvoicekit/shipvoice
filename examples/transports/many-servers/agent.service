@@ -1,0 +1,21 @@
+# systemd unit for one agent server. Copy to /etc/systemd/system/agent.service on each
+# server, put its settings in /srv/agent/.env (BOX_URL differs per server), then:
+#   systemctl daemon-reload && systemctl enable --now agent
+
+[Unit]
+Description=LiveKit agent on ShipVoice transports
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/srv/agent
+EnvironmentFile=/srv/agent/.env
+ExecStart=/srv/agent/.venv/bin/python agent.py start
+# a stop drains: no new calls, live ones finish. Give it as long as DRAIN_TIMEOUT.
+KillSignal=SIGTERM
+TimeoutStopSec=3600
+Restart=on-failure
+User=agent
+
+[Install]
+WantedBy=multi-user.target

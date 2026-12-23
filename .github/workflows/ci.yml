@@ -172,6 +172,39 @@ jobs:
       - name: Pytest
         run: uv run --no-sync --with pytest==9.1.1 pytest -q tests/models
 
+  # Each transport with only its own extra, on the lowest and the newest
+  # livekit-agents the transports accept (>=1.9.2,<1.10). They lean on LiveKit
+  # Agents internals, so a LiveKit patch that moves them fails here first.
+  # Python 3.13, so Cloudflare's WebRTC mode (aiortc, 3.12+) is tested too.
+  transports:
+    name: ${{ matrix.transport }} on livekit-agents ${{ matrix.livekit }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        transport: [cloudflare, daily]
+        livekit: [lowest, newest]
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: astral-sh/setup-uv@v6.8.0
+        with:
+          python-version: "3.13"
+      - name: Sync this transport's extra
+        run: uv sync --locked --extra ${{ matrix.transport }}
+      - name: Pick livekit-agents
+        run: |
+          if [ "${{ matrix.livekit }}" = "lowest" ]; then
+            uv pip install "livekit-agents==1.9.2"
+          else
+            uv pip install --upgrade "livekit-agents>=1.9.2,<1.10"
+          fi
+          uv run --no-sync python -c "from importlib.metadata import version; print('livekit-agents', version('livekit-agents'))"
+      - name: LiveKit internals the transports use
+        run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/transports/test_livekit_internals.py
+      - name: Pytest
+        run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/transports
+
   # Every extra at once: they install together, every plugin is ready, and
   # the built wheel holds what it should.
   all:
@@ -187,4 +220,4 @@ jobs:
       - name: Build the wheel
         run: uv build --wheel --out-dir dist
       - name: Pytest, the wheel included
-        run: SHIPVOICE_WHEEL="$(ls dist/shipvoice-*.whl)" uv run --no-sync --with pytest==9.1.1 pytest -q
+        run: SHIPVOICE_WHEEL="$(ls dist/shipvoice-*.whl)" uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q

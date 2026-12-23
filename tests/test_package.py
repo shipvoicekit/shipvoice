@@ -74,8 +74,9 @@ def test_the_source_tree_leaves_the_namespace_open_and_clear_of_pros_names():
     assert not (SRC / "__init__.py").exists()
     assert not (SRC / "plugins" / "__init__.py").exists()
     assert not (SRC / "models" / "__init__.py").exists()
+    assert not (SRC / "transports" / "__init__.py").exists()
     children = {p.name.removesuffix(".py") for p in SRC.iterdir()}
-    assert children == {"sdk", "plugins", "models"}
+    assert children == {"sdk", "plugins", "models", "transports"}
     assert children & PRO_NAMES == set()
 
 
@@ -87,7 +88,7 @@ def wheel() -> zipfile.ZipFile:
     return zipfile.ZipFile(path)
 
 
-def test_the_wheel_holds_the_sdk_every_plugin_and_every_model(wheel):
+def test_the_wheel_holds_the_sdk_every_plugin_model_and_transport(wheel):
     names = wheel.namelist()
     code = [n for n in names if n.startswith("shipvoice/")]
     assert "shipvoice/sdk/__init__.py" in code
@@ -99,11 +100,21 @@ def test_the_wheel_holds_the_sdk_every_plugin_and_every_model(wheel):
         if n.startswith("shipvoice/models/") and n.count("/") == 3
     }
     assert len(models) == 37
-    for empty in ("shipvoice/", "shipvoice/plugins/", "shipvoice/models/"):
+    transports = {
+        n.split("/")[2] for n in code if n.startswith("shipvoice/transports/")
+    }
+    assert transports == {"_core", "cloudflare", "daily"}
+    assert "shipvoice/transports/cloudflare/static/index.html" in code
+    for empty in (
+        "shipvoice/",
+        "shipvoice/plugins/",
+        "shipvoice/models/",
+        "shipvoice/transports/",
+    ):
         assert f"{empty}__init__.py" not in names
     assert [n for n in names if n.endswith(".md") or "/tests/" in n] == []
     top = {n.split("/")[1].removesuffix(".py") for n in code}
-    assert top == {"sdk", "plugins", "models"}
+    assert top == {"sdk", "plugins", "models", "transports"}
     assert top & PRO_NAMES == set()
 
 
