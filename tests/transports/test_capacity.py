@@ -107,10 +107,10 @@ async def test_health_ready_and_metrics():
         with pytest.raises(Full):
             await c.reserve()
         text = await (await client.get("/metrics")).text()
-        assert "anysfu_calls_active 1.0" in text
-        assert "anysfu_calls_started_total 1.0" in text
-        assert 'anysfu_calls_refused_total{reason="max_calls"} 1.0' in text
-        assert "anysfu_max_calls 1.0" in text and "anysfu_draining 0.0" in text
+        assert "shipvoice_calls_active 1.0" in text
+        assert "shipvoice_calls_started_total 1.0" in text
+        assert 'shipvoice_calls_refused_total{reason="max_calls"} 1.0' in text
+        assert "shipvoice_max_calls 1.0" in text and "shipvoice_draining 0.0" in text
         c.call_ended()
         await c.drain()
         r = await client.get("/readyz")

@@ -105,6 +105,8 @@ def test_the_wheel_holds_the_sdk_every_plugin_model_and_transport(wheel):
     }
     assert transports == {"_core", "cloudflare", "daily"}
     assert "shipvoice/transports/cloudflare/static/index.html" in code
+    for typed in ("_core", "cloudflare", "daily"):
+        assert f"shipvoice/transports/{typed}/py.typed" in code
     for empty in (
         "shipvoice/",
         "shipvoice/plugins/",

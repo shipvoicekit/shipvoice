@@ -90,7 +90,7 @@ class PcmAudioInput(io.AudioInput):
         fmt: PcmFormat | None = None,
         *,
         stats: InboundStats | None = None,
-        label: str = "AnySFU",
+        label: str = "ShipVoice",
         output_sample_rate: int = AGENT_INPUT_SAMPLE_RATE,
     ) -> None:
         super().__init__(label=label)
@@ -180,7 +180,7 @@ class PcmAudioOutput(io.AudioOutput):
         stats: OutboundStats | None = None,
         keepalive: bool = True,
         lead_frames: int = 3,
-        label: str = "AnySFU",
+        label: str = "ShipVoice",
         on_disconnected: Callable[[], None] | None = None,
     ) -> None:
         self.fmt = fmt or PcmFormat()

@@ -242,29 +242,31 @@ class _Registry:
 
         c = self.c
         yield GaugeMetricFamily(
-            "anysfu_calls_active", "Live calls on this box", c.running
+            "shipvoice_calls_active", "Live calls on this box", c.running
         )
         yield GaugeMetricFamily(
-            "anysfu_calls_reserved",
+            "shipvoice_calls_reserved",
             "Calls accepted and about to start",
             c.active - c.running,
         )
-        yield CounterMetricFamily("anysfu_calls_started", "Calls started", c.started)
+        yield CounterMetricFamily("shipvoice_calls_started", "Calls started", c.started)
         refused = CounterMetricFamily(
-            "anysfu_calls_refused", "Calls refused, by reason", labels=["reason"]
+            "shipvoice_calls_refused", "Calls refused, by reason", labels=["reason"]
         )
         for reason in ("draining", "max_calls", "load"):
             refused.add_metric([reason], c.refused[reason])
         yield refused
-        yield GaugeMetricFamily("anysfu_load", "The AgentServer's load_fnc", c._load)
+        yield GaugeMetricFamily("shipvoice_load", "The AgentServer's load_fnc", c._load)
         if not math.isinf(c.load_threshold):
             yield GaugeMetricFamily(
-                "anysfu_load_threshold",
+                "shipvoice_load_threshold",
                 "Above this load no call starts",
                 c.load_threshold,
             )
         if c.max_calls is not None:
-            yield GaugeMetricFamily("anysfu_max_calls", "Most live calls", c.max_calls)
+            yield GaugeMetricFamily(
+                "shipvoice_max_calls", "Most live calls", c.max_calls
+            )
         yield GaugeMetricFamily(
-            "anysfu_draining", "1 while the box drains", int(c.draining)
+            "shipvoice_draining", "1 while the box drains", int(c.draining)
         )
