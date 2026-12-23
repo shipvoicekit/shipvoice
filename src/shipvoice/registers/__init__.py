@@ -1,47 +1,36 @@
-"""Registers: a LiveKit agent that speaks to this caller, about this topic, in this
-moment, in the way your rules say.
+"""Registers: a LiveKit LLM that speaks to this caller, about this topic, in this
+moment, the way your rules say.
 
     pip install "shipvoice[registers]"
 
-``Rules`` holds the rules in plain sentences; ``RegisterAgent`` is a LiveKit
-``Agent`` that applies them. The engine's functions, in ``shipvoice.registers.engine``,
-take any object shaped like ``Rules``.
+    session = AgentSession(stt=..., llm=Register("openai/gpt-4.1-mini"), tts=...)
 
-Limits: the moment phrases are English only; a realtime model gets the rules but no
-per-reply moments; tone needs a speech-to-text that reports a voice profile; the
-default thresholds are starting values, not tuned on real calls.
+``Register`` wraps any LiveKit LLM and uses ``RegisterCall``, one call's register,
+which an agent with its own ``llm_node`` can also call step by step.
+
+Limits: works with STT, LLM and TTS pipelines; a speech-to-speech model gets only
+``written_rules``. The moment phrases are English only and miss most upset
+callers, so a decision model is recommended. Tone needs a speech-to-text that
+reports a voice profile. The thresholds are starting values, not tuned on real
+calls.
 """
 
 import shipvoice.registers._extra  # noqa: F401  (first: names the extra)
 
-from .agent import RegisterAgent
-from .engine import (
-    MOMENT_AT,
-    MOMENT_WAIT,
-    MOMENTS,
-    TONE_FLOOR,
-    MomentReader,
-    Notes,
-    read_moment,
-    read_tone,
-    strip_marker,
-)
-from .settings import Callers, Moment, Moments, Rules, Topic
+from .call import ORDER, RegisterCall, Reply, Turn
+from .register import Register, written_rules
+from .settings import BUILT_IN, STARTER, Moment, Rules, Topic
 
 __all__ = [
-    "MOMENTS",
-    "MOMENT_AT",
-    "MOMENT_WAIT",
-    "TONE_FLOOR",
-    "Callers",
+    "BUILT_IN",
+    "ORDER",
+    "STARTER",
     "Moment",
-    "MomentReader",
-    "Moments",
-    "Notes",
-    "RegisterAgent",
+    "Register",
+    "RegisterCall",
+    "Reply",
     "Rules",
     "Topic",
-    "read_moment",
-    "read_tone",
-    "strip_marker",
+    "Turn",
+    "written_rules",
 ]

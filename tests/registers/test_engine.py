@@ -1,130 +1,92 @@
-"""The engine: the rules reach the instructions, the marker never reaches the caller,
-and moments are read from the caller's words and tone."""
+"""The engine: moments are read from the caller's words and tone, and the
+instruction text is the same as ShipVoice Pro's engine gives today."""
 
 from __future__ import annotations
 
-import asyncio
-from typing import Any
+import json
+from pathlib import Path
+from types import SimpleNamespace as NS
 
 import pytest
-from livekit.agents.llm import ChatChunk, ChoiceDelta
 
-from shipvoice.registers import (
-    Callers,
-    Moment,
-    Moments,
-    Rules,
-    Topic,
-    read_moment,
-    read_tone,
-    strip_marker,
-)
-from shipvoice.registers.engine import sound, words
+from shipvoice.registers import Moment, RegisterCall, Rules, Topic
+from shipvoice.registers.engine import read_moment, read_tone, words
 
-RULES = Rules(
-    caller=Callers(
-        first_time="Welcome them warmly and say who you are.",
-        returning="Greet them as someone you know. Skip the introduction.",
-    ),
-    topics=(
-        Topic(
-            id="claims",
-            name="a claim",
-            when="an accident or a claim number",
-            sounds="Gently and slower. No small talk.",
-        ),
-        Topic(id="booking", name="a booking", sounds="Brisk and cheerful."),
-    ),
-)
 ALL = {"upset", "confused", "hurry", "wants_person"}
-
-
-def test_a_regular_gets_the_regular_rule_and_a_new_caller_the_first_time_rule():
-    regular = words(RULES, returning=True)
-    new = words(RULES, returning=False)
-    assert "Skip the introduction" in regular and "Welcome them warmly" not in regular
-    assert "Welcome them warmly" in new and "Skip the introduction" not in new
-
-
-def test_every_topic_is_in_the_instructions_with_the_marker_rule():
-    said = words(RULES, returning=False)
-    assert '"claims": when the call is about a claim (an accident' in said
-    assert '"booking": when the call is about a booking' in said
-    assert '<register topic="ID"/>' in said
-
-
-def test_a_realtime_model_gets_the_rules_but_never_a_marker_it_would_speak():
-    rules = RULES.model_copy(
-        update={"moments": Moments(upset=Moment(on=True, sounds="Lower and slower."))}
-    )
-    said = words(rules, returning=False, marker=False)
-    assert "Gently and slower" in said and "<register" not in said
-    assert "When the caller is upset, speak this way: Lower and slower." in said
-
-
-def test_no_rules_add_nothing():
-    assert words(Rules(), returning=False) == ""
-    assert sound(Rules(), returning=False) == ""
-
-
-def test_the_delivery_notes_carry_every_rule():
-    notes = sound(RULES, returning=False)
-    assert (
-        "Gently and slower" in notes
-        and "Brisk and cheerful" in notes
-        and "Welcome them" in notes
-    )
-
-
-async def _stream(*parts: Any):
-    for part in parts:
-        yield part
-
-
-def _run(*parts: Any) -> tuple[str, list[dict[str, str]]]:
-    seen: list[dict[str, str]] = []
-
-    async def go() -> str:
-        out = []
-        async for chunk in strip_marker(_stream(*parts), seen.append):
-            out.append(chunk if isinstance(chunk, str) else chunk.delta.content)
-        return "".join(out)
-
-    return asyncio.run(go()), seen
-
-
-def test_the_marker_is_never_spoken_even_split_across_chunks():
-    said, seen = _run("<regi", 'ster topic="cla', 'ims"/> I am sorry', " to hear that.")
-    assert said == "I am sorry to hear that."
-    assert seen == [{"topic": "claims"}]
-
-
-def test_a_reply_without_a_marker_is_spoken_as_it_came():
-    said, seen = _run("<emotion value", '="calm"/>Sure.')
-    assert said == '<emotion value="calm"/>Sure.'
-    assert seen == [{}]
-
-
-def test_a_marker_after_other_words_or_a_second_one_is_never_spoken():
-    said, _ = _run("Sure. ", '<register topic="claims"/>', " Let's look.")
-    assert said.replace("  ", " ") == "Sure. Let's look."
-    said, seen = _run(
-        '<register topic="claims"/>Hi ', "<regis", 'ter topic="booking"/>', " there."
-    )
-    assert said.replace("  ", " ") == "Hi there."
-    assert seen == [{"topic": "claims"}]
-
-
-def test_the_marker_is_taken_from_a_model_chunk_too():
-    chunk = ChatChunk(
-        id="1",
-        delta=ChoiceDelta(
-            role="assistant", content='<register topic="booking"/>Great!'
+BUILT = {
+    "upset": "Slow down. Say what went wrong before you fix it.",
+    "confused": "One step at a time, in plain words.",
+    "hurry": "Short answers. Skip the small talk.",
+    "quiet": "Check in once, gently.",
+    "hard_news": "Say it plainly and kindly, then what comes next.",
+    "wants_person": "Say you will pass them to a person.",
+}
+# Pro's words() at its main 9c7afe16, run on the same three rule sets.
+PRO = json.loads((Path(__file__).parent / "pro_words.json").read_text())
+CASES = {
+    "starter": (
+        {
+            "first_time": "Say who you are and what you can help with.",
+            "returning": "Greet them as someone you know. Skip the introduction.",
+        },
+        (),
+        set(BUILT),
+    ),
+    "topics": (
+        {"first_time": "Say who you are."},
+        (
+            Topic(id="booking", name="a booking", sounds="Brisk and cheerful."),
+            Topic(
+                id="billing", name="a bill", sounds="Calm and exact.", when="money owed"
+            ),
         ),
+        {"upset", "hard_news"},
+    ),
+    "hard_only": ({}, (), {"hard_news"}),
+}
+
+
+def _rules(case: str, returning: bool) -> Rules:
+    callers, topics, on = CASES[case]
+    return Rules(
+        caller="returning" if returning else "first_time",
+        callers=callers,
+        topics=topics,
+        moments=tuple(Moment(id=k, sounds=v) for k, v in BUILT.items() if k in on),
     )
-    said, seen = _run(chunk)
-    assert said == "Great!"
-    assert seen == [{"topic": "booking"}]
+
+
+def _pro_shaped(rules: Rules) -> NS:
+    on = {m.id: m.sounds for m in rules.moments}
+    return NS(
+        caller=NS(
+            first_time=rules.callers.get("first_time", ""),
+            returning=rules.callers.get("returning", ""),
+        ),
+        topics=rules.topics,
+        moments=NS(**{k: NS(on=k in on, sounds=on.get(k, "")) for k in BUILT}),
+    )
+
+
+@pytest.mark.parametrize("key", sorted(PRO))
+def test_without_the_order_line_the_text_is_pros(key: str) -> None:
+    case, returning, marker = key.split("|")
+    rules = _rules(case, returning == "1")
+    text = RegisterCall(rules).instructions(marker=marker == "1", order=False)
+    assert text == PRO[key]
+    assert text == words(
+        _pro_shaped(rules), returning=returning == "1", marker=marker == "1"
+    )
+
+
+def test_the_order_line_closes_the_block_once() -> None:
+    text = RegisterCall(_rules("topics", False)).instructions()
+    assert text.endswith(
+        "When these pull different ways, the moment comes first, then the topic,"
+        " then the caller, then the channel."
+    )
+    assert text.count("pull different ways") == 1
+    assert RegisterCall(Rules()).instructions() == ""
 
 
 @pytest.mark.parametrize(

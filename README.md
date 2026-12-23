@@ -86,30 +86,43 @@ its WebRTC mode, `CF_TRANSPORT=webrtc`, needs Python 3.12 or newer. To run sever
 
 ## Registers
 
-A LiveKit agent that speaks one way to a first-time caller and another to a regular, and
-changes register for the topic and the moment: an upset, confused or hurried caller. The
-rules are plain sentences; subclass `RegisterAgent` instead of `Agent`.
+A LiveKit LLM that speaks one way to a first-time caller and another to a regular, and
+changes register for the topic and the moment: an upset, confused or hurried caller. Change
+one argument of a normal LiveKit agent:
 
 ```sh
 pip install "shipvoice[registers]"
 ```
 
 ```python
-from shipvoice.registers import Moment, Moments, RegisterAgent, Rules, Topic
+from shipvoice.registers import Register
 
-RULES = Rules(
-    topics=(Topic(id="billing", name="a bill", sounds="Calm and exact."),),
-    moments=Moments(upset=Moment(on=True, sounds="Slow down. Say what went wrong.")),
-)
-
-
-class Assistant(RegisterAgent):
-    def __init__(self) -> None:
-        super().__init__(instructions="You are Kai, a receptionist.", rules=RULES)
+session = AgentSession(stt="deepgram/nova-3", llm=Register("openai/gpt-4.1-mini"), tts="cartesia/sonic-3")
 ```
 
-The moment phrases are English only; a decision model (`moment_model=`) reads the ones they
-miss. A realtime model gets the rules but no per-reply moments. See
+`Register` wraps a LiveKit Inference model string or any LiveKit LLM, and starts with a small
+set of neutral rules. Your own rules are plain sentences:
+
+```python
+from shipvoice.registers import Moment, Register, Topic
+
+llm = Register(
+    "openai/gpt-4.1-mini",
+    caller="returning",
+    callers={"first_time": "Say who you are.", "returning": "Skip the introduction."},
+    topics=[Topic(id="billing", name="a bill", sounds="Calm and exact.")],
+    moments=[
+        Moment(id="upset", sounds="Slow down. Say what went wrong."),
+        Moment(id="price_objection", sounds="Acknowledge it, then show the value.",
+               phrases=["too expensive"], ask="The caller pushes back on price."),
+    ],
+)
+```
+
+Limits: it works with STT, LLM and TTS pipelines; a speech-to-speech model gets only the
+written rules, with `written_rules(...)` in its instructions. The English phrases miss most
+upset callers, so a decision model (`decision_model=`) is recommended. An agent with its own
+`llm=` needs that one wrapped too. See
 [`examples/registers`](https://github.com/shipvoicekit/shipvoice/tree/main/examples/registers).
 
 ## What's inside
@@ -120,7 +133,7 @@ miss. A realtime model gets the rules but no per-reply moments. See
 | [`src/shipvoice/plugins/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/plugins) | Integrations, memory, knowledge and noise, one folder each. |
 | [`src/shipvoice/models/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/models) | Speech-to-text, LLM, text-to-speech and realtime vendors, over LiveKit's own plugins. |
 | [`src/shipvoice/transports/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/transports) | Cloudflare and Daily, one folder each, on a shared internal core. |
-| [`src/shipvoice/registers/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/registers) | The registers engine and `RegisterAgent`, for any LiveKit agent. |
+| [`src/shipvoice/registers/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/registers) | `Register`, a LiveKit LLM that speaks in your register, and its engine. |
 | [`tests/`](https://github.com/shipvoicekit/shipvoice/tree/main/tests) | The tests, in the same five folders. |
 | [`docs/`](https://github.com/shipvoicekit/shipvoice/tree/main/docs) | One page per plugin, the models page and the SDK page. |
 | [`shipvoice-sdk-ui/`](https://github.com/shipvoicekit/shipvoice/tree/main/shipvoice-sdk-ui) | npm `@shipvoice/sdk-ui`: hooks and components for an integration's own page in the console. |

@@ -6,7 +6,7 @@ import asyncio
 from typing import Any
 
 from livekit.agents import llm
-from livekit.agents.llm import ChatChunk, ChoiceDelta
+from livekit.agents.llm import ChatChunk, ChoiceDelta, FunctionToolCall
 from livekit.agents.llm.decisions import (
     DecisionCapabilities,
     DecisionModel,
@@ -14,15 +14,20 @@ from livekit.agents.llm.decisions import (
     ProbabilityResult,
 )
 
+Part = str | FunctionToolCall
+
 
 class ScriptedLLM(llm.LLM):
-    """Replies with the next scripted reply, split into the given chunks, and keeps
-    every conversation it was sent."""
+    """Replies with the next scripted reply, split into the given chunks (text, or a
+    tool call), and keeps every conversation and option it was sent."""
 
-    def __init__(self, *replies: list[str]) -> None:
+    def __init__(self, *replies: list[Part]) -> None:
         super().__init__()
         self.replies = list(replies)
         self.seen: list[llm.ChatContext] = []
+        self.sent: list[dict[str, Any]] = []
+        self.prewarmed = 0
+        self.closed = 0
 
     @property
     def model(self) -> str:
@@ -34,11 +39,12 @@ class ScriptedLLM(llm.LLM):
         chat_ctx: llm.ChatContext,
         tools: Any = None,
         conn_options: Any = None,
-        **_: Any,
+        **options: Any,
     ) -> llm.LLMStream:
         from livekit.agents.types import DEFAULT_API_CONNECT_OPTIONS
 
         self.seen.append(chat_ctx.copy())
+        self.sent.append({"tools": tools, "conn_options": conn_options, **options})
         parts = self.replies.pop(0) if self.replies else ["Okay."]
         return _Stream(
             self,
@@ -48,17 +54,54 @@ class ScriptedLLM(llm.LLM):
             conn_options=conn_options or DEFAULT_API_CONNECT_OPTIONS,
         )
 
+    def prewarm(self, *, loop: Any = None) -> None:
+        self.prewarmed += 1
+
+    async def aclose(self) -> None:
+        self.closed += 1
+
 
 class _Stream(llm.LLMStream):
-    def __init__(self, owner: ScriptedLLM, parts: list[str], **kwargs: Any) -> None:
+    def __init__(self, owner: ScriptedLLM, parts: list[Part], **kwargs: Any) -> None:
         super().__init__(owner, **kwargs)
         self._parts = parts
 
     async def _run(self) -> None:
         for part in self._parts:
-            self._event_ch.send_nowait(
-                ChatChunk(id="1", delta=ChoiceDelta(role="assistant", content=part))
-            )
+            if isinstance(part, FunctionToolCall):
+                delta = ChoiceDelta(role="assistant", tool_calls=[part])
+            else:
+                delta = ChoiceDelta(role="assistant", content=part)
+            self._event_ch.send_nowait(ChatChunk(id="1", delta=delta))
+
+
+class FailingLLM(llm.LLM):
+    """Fails every try with a retryable connection error, and counts the tries."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.tries = 0
+
+    def chat(
+        self,
+        *,
+        chat_ctx: llm.ChatContext,
+        tools: Any = None,
+        conn_options: Any = None,
+        **_: Any,
+    ) -> llm.LLMStream:
+        return _Failing(
+            self, chat_ctx=chat_ctx, tools=tools or [], conn_options=conn_options
+        )
+
+
+class _Failing(llm.LLMStream):
+    async def _run(self) -> None:
+        from livekit.agents import APIConnectionError
+
+        assert isinstance(self._llm, FailingLLM)
+        self._llm.tries += 1
+        raise APIConnectionError("no model here")
 
 
 class Recorded(DecisionModel):

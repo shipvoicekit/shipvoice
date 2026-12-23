@@ -7,8 +7,8 @@ for each topic and one for each moment. ``words`` turns them into a block for th
 agent's instructions, and ``sound`` into delivery notes for a voice that takes them.
 
 With topics, the agent starts each reply with a marker naming the topic it chose,
-such as ``<register topic="claims"/>``. ``strip_marker`` takes it out of the reply
-before the voice or the transcript see it, and hands it to a callback.
+such as ``<register topic="claims"/>``. The per-call object takes it out of the reply
+before the voice or the transcript see it.
 
 Moments are read from the caller's own words with no model call: ``read_moment``
 matches English phrases, and a question or complaint said again. The phrases are
@@ -22,10 +22,10 @@ names the moment it marks. The words come first: the tone only marks a moment th
 words did not, and never clears one.
 
 An optional decision model (a LiveKit ``llm.DecisionModel``) reads Upset, Confused,
-In a hurry and Wants a person too, because the phrase rules miss many of them.
-``MomentReader`` asks it once per caller turn, one probability per moment switched
-on. Like tone, it only marks a moment the words did not. The reply waits for it at
-most ``MOMENT_WAIT``, then goes on with the words alone.
+In a hurry and Wants a person too, because the phrase rules miss many of them. The
+per-call object in ``shipvoice.registers.call`` asks it once per caller turn. Like
+tone, it only marks a moment the words did not. The reply waits for it at most
+``MOMENT_WAIT``, then goes on with the words alone.
 
 The thresholds here (``TONE_FLOOR``, ``MOMENT_AT``, ``MOMENT_WAIT``) are starting
 values, not tuned on real calls.
@@ -33,17 +33,11 @@ values, not tuned on real calls.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import re
 from collections.abc import (
-    AsyncIterable,
-    AsyncIterator,
-    Callable,
     Collection,
-    Mapping,
 )
-from dataclasses import dataclass, field
 from typing import Any
 
 logger = logging.getLogger("shipvoice.registers")
@@ -123,122 +117,6 @@ MODEL_MOMENTS = {
 MOMENT_AT = 0.65
 # How long a reply waits for the model's read, in seconds.
 MOMENT_WAIT = 0.2
-# Reads kept for turns not yet replied to.
-_KEEP = 16
-
-
-def moment_id(key: str) -> str:
-    """A moment's question id in a decision request."""
-    return f"moment_{key}"
-
-
-class MomentReader:
-    """Reads one call's moments with a decision model: any LiveKit
-    ``llm.DecisionModel``, or an object with the same ``evaluate``."""
-
-    def __init__(
-        self,
-        deciding: Any,
-        on: Collection[str],
-        *,
-        fire_at: float = MOMENT_AT,
-        wait: float = MOMENT_WAIT,
-    ) -> None:
-        self._deciding = deciding
-        self.on = tuple(key for key in MODEL_MOMENTS if key in on)
-        self._fire_at = fire_at
-        self._wait = wait
-        self._reads: dict[str, asyncio.Future[str]] = {}
-        self._tasks: set[asyncio.Task[None]] = set()
-        # True when something else asks these questions in its own request and
-        # hands the scores to 'answer'.
-        self.shared = False
-
-    def questions(self) -> dict[str, str]:
-        """Each moment's question, by id."""
-        return {moment_id(key): MODEL_MOMENTS[key] for key in self.on}
-
-    def _read(self, said: str) -> asyncio.Future[str]:
-        said = said.strip()
-        found = self._reads.get(said)
-        if found is None:
-            found = asyncio.get_running_loop().create_future()
-            self._reads[said] = found
-            while len(self._reads) > _KEEP:
-                self._reads.pop(next(iter(self._reads)))
-        return found
-
-    def answer(self, said: str, scores: Mapping[str, float]) -> None:
-        """The model's scores for one caller turn; {} when it failed."""
-        best, top = "", self._fire_at
-        for key in self.on:
-            score = scores.get(moment_id(key), 0.0)
-            if score >= top:
-                best, top = key, score
-        found = self._read(said)
-        if not found.done():
-            found.set_result(best)
-
-    def start(self, said: str, before: str = "") -> None:
-        """Ask about one caller turn, unless it is asked already."""
-        if self.shared or not self.on or said.strip() in self._reads:
-            return
-        self._read(said)
-        task = asyncio.create_task(self._ask(said, before))
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
-
-    async def _ask(self, said: str, before: str) -> None:
-        from livekit.agents import llm
-
-        lines = [f"agent: {before.strip()}"] if before.strip() else []
-        lines.append(f"caller: {said.strip()}")
-        try:
-            response = await self._deciding.evaluate(
-                input="\n".join(lines),
-                decisions={
-                    key: llm.Probability(question)
-                    for key, question in self.questions().items()
-                },
-            )
-        except Exception as error:
-            logger.warning("moments could not be read: %s", error)
-            self.answer(said, {})
-            return
-        self.answer(
-            said, {key: float(got.value) for key, got in response.results.items()}
-        )
-
-    async def read(self, said: str, before: str = "") -> str:
-        """The moment the model marks on this turn, or '' when it marks none
-        or has not answered within the wait."""
-        if not self.on:
-            return ""
-        self.start(said, before)
-        found = self._read(said)
-        try:
-            return await asyncio.wait_for(asyncio.shield(found), self._wait)
-        except TimeoutError:
-            logger.info("moment read timed out")
-            return ""
-        finally:
-            self._reads.pop(said.strip(), None)
-
-
-@dataclass
-class Notes:
-    """One call's register, shared by every agent of the call: who the caller
-    is, each reply's register so far, and the moment the next reply is in."""
-
-    caller: str
-    turns: list[dict[str, str]] = field(default_factory=list)
-    moment: str = ""
-    said: list[str] = field(default_factory=list)
-    read: set[str] = field(default_factory=set)
-    # The newest tone heard, as (moment, label), until a reply reads it; and
-    # what marked the next reply's moment besides the words ("model" or a label).
-    tone: tuple[str, str] | None = None
-    heard: str = ""
 
 
 def caller_kind(returning: bool) -> str:
@@ -435,105 +313,3 @@ def _with_text(chunk: Any, text: str) -> Any:
     return chunk.model_copy(
         update={"delta": delta.model_copy(update={"content": text})}
     )
-
-
-class _Scrub:
-    """Takes out any marker the head check missed: one after other words or
-    another tag, or a second one. A possible marker split across chunks is
-    held until it can be told apart."""
-
-    def __init__(self) -> None:
-        self.pending = ""
-
-    def feed(self, text: str) -> str:
-        out = _MARKER.sub("", self.pending + text)
-        cut = out.rfind("<")
-        if cut != -1:
-            tail = out[cut:]
-            partial = TAG.startswith(tail) or (tail.startswith(TAG) and ">" not in tail)
-            if partial and len(tail) < _LOOK:
-                self.pending = tail
-                return out[:cut]
-        self.pending = ""
-        return out
-
-    def flush(self) -> str:
-        # An unclosed marker at the very end is dropped, never spoken.
-        out, self.pending = self.pending, ""
-        return "" if out.startswith(TAG) else out
-
-
-async def strip_marker(
-    stream: AsyncIterable[Any], on_marker: Callable[[dict[str, str]], None]
-) -> AsyncIterator[Any]:
-    """The reply without its register marker. 'on_marker' gets the leading
-    marker's attributes, or {} when a reply with words carried none. A marker
-    anywhere else is taken out too, so the caller never hears one. A reply
-    that only calls a tool passes through untouched and is not counted."""
-    held: list[Any] = []
-    seen = ""
-    decided = False
-    scrub = _Scrub()
-    last: Any = None
-
-    def clean(chunk: Any, text: str | None = None) -> Any:
-        """The chunk with its text scrubbed, or None when nothing is left."""
-        nonlocal last
-        words = _text_of(chunk) if text is None else text
-        if words is None:
-            return chunk
-        last = chunk
-        kept = scrub.feed(words)
-        if kept:
-            return _with_text(chunk, kept)
-        delta = getattr(chunk, "delta", None)
-        if delta is not None and getattr(delta, "tool_calls", None):
-            return _with_text(chunk, "")
-        return None
-
-    async for chunk in stream:
-        if decided:
-            out = clean(chunk)
-            if out is not None:
-                yield out
-            continue
-        text = _text_of(chunk)
-        held.append(chunk)
-        if text is None:
-            continue
-        seen += text
-        start = seen.lstrip()
-        if not start or (TAG.startswith(start) and start != TAG):
-            continue
-        if start.startswith(TAG) and ">" not in start and len(start) < _LOOK:
-            continue
-        decided = True
-        if start.startswith(TAG) and ">" in start:
-            end = start.index(">") + 1
-            on_marker(read_marker(start[:end]))
-            for kept in held[:-1]:
-                if _text_of(kept) is None:
-                    yield kept
-            rest = start[end:].lstrip()
-            if rest:
-                out = clean(chunk, rest)
-                if out is not None:
-                    yield out
-            continue
-        on_marker({})
-        for kept in held:
-            out = clean(kept)
-            if out is not None:
-                yield out
-    if decided:
-        tail = scrub.flush()
-        if tail and last is not None:
-            yield _with_text(last, tail)
-        return
-    start = seen.lstrip()
-    marked = start.startswith(TAG)
-    if start:
-        on_marker(read_marker(start) if marked else {})
-    for kept in held:
-        if not marked or _text_of(kept) is None:
-            yield kept
