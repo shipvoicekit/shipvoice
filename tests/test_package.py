@@ -76,7 +76,7 @@ def test_the_source_tree_leaves_the_namespace_open_and_clear_of_pros_names():
     assert not (SRC / "models" / "__init__.py").exists()
     assert not (SRC / "transports" / "__init__.py").exists()
     children = {p.name.removesuffix(".py") for p in SRC.iterdir()}
-    assert children == {"sdk", "plugins", "models", "transports"}
+    assert children == {"sdk", "plugins", "models", "transports", "registers"}
     assert children & PRO_NAMES == set()
 
 
@@ -116,7 +116,7 @@ def test_the_wheel_holds_the_sdk_every_plugin_model_and_transport(wheel):
         assert f"{empty}__init__.py" not in names
     assert [n for n in names if n.endswith(".md") or "/tests/" in n] == []
     top = {n.split("/")[1].removesuffix(".py") for n in code}
-    assert top == {"sdk", "plugins", "models", "transports"}
+    assert top == {"sdk", "plugins", "models", "transports", "registers"}
     assert top & PRO_NAMES == set()
 
 
