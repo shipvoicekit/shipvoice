@@ -42,6 +42,9 @@ HEALTHY_SCORE = 80
 STATUSES = {0: "draft", 1: "active", 2: "paused", 3: "completed", 4: "active"}
 # A reply ends that person's sequence; an auto-reply does not (2026-12-17).
 STOP_ON_REPLY = {"stop_on_reply": True, "stop_on_auto_reply": False}
+DAY = 24 * 60
+# Instantly's delay units; days when a step names none.
+IN_MINUTES = {"minutes": 1, "hours": 60, "days": DAY, "weeks": 7 * DAY}
 # Instantly's own lead fields and the sender's, filled by Instantly itself
 # (its docs, variables in emails).
 OWN = frozenset(
@@ -102,7 +105,7 @@ def _status(value: Any) -> str:
 
 def steps_of(found: Mapping[str, Any]) -> tuple[Step, ...]:
     """A campaign's first sequence (Instantly uses only the first) as steps,
-    each with its wait in days after the one before."""
+    each with its wait after the one before."""
     sequences = found.get("sequences") or []
     raw = (sequences[0] or {}).get("steps") or [] if sequences else []
     steps: list[Step] = []
@@ -113,11 +116,9 @@ def steps_of(found: Mapping[str, Any]) -> tuple[Step, ...]:
             for v in step.get("variants") or []
             if not v.get("v_disabled")
         )
-        steps.append(Step(wait, variants))
-        delay = int(step.get("delay") or 0)
-        wait = delay * 7 if step.get("delay_unit") == "weeks" else delay
-        if step.get("delay_unit") in ("hours", "minutes"):
-            wait = 0
+        steps.append(Step(wait // DAY, variants, wait % DAY))
+        unit = str(step.get("delay_unit") or "days")
+        wait = int(step.get("delay") or 0) * IN_MINUTES.get(unit, DAY)
     return tuple(steps)
 
 
@@ -126,12 +127,14 @@ def sequence_of(steps: Sequence[Step]) -> list[dict[str, Any]]:
     the delay on the step before it."""
     made: list[dict[str, Any]] = []
     for at, step in enumerate(steps):
-        after = steps[at + 1].wait_days if at + 1 < len(steps) else 0
+        days, minutes = 0, 0
+        if at + 1 < len(steps):
+            days, minutes = steps[at + 1].wait_days, steps[at + 1].wait_minutes
         made.append(
             {
                 "type": "email",
-                "delay": int(after),
-                "delay_unit": "days",
+                "delay": days * DAY + minutes if minutes else days,
+                "delay_unit": "minutes" if minutes else "days",
                 "variants": [
                     {"subject": v.subject, "body": v.body} for v in step.variants
                 ],
@@ -368,6 +371,17 @@ class InstantlyOutreach:
             campaign_id, {"email_list": list(addresses)}
         )
 
+    async def set_window(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        campaign_id: str,
+        window: Window,
+    ) -> None:
+        await InstantlyApi(client, s.token).change_campaign(
+            campaign_id, {"campaign_schedule": schedule_of(window)}
+        )
+
     async def start(
         self, client: httpx.AsyncClient, s: Session, campaign_id: str
     ) -> None:
@@ -403,6 +417,16 @@ class InstantlyOutreach:
             )
             taken |= _taken(result, batch)
         return taken
+
+    async def remove_lead(
+        self, client: httpx.AsyncClient, s: Session, campaign_id: str, email: str
+    ) -> None:
+        api = InstantlyApi(client, s.token)
+        for lead in await api.leads(campaign_id, email):
+            # Its own answer is checked: a filter it ignored must not take
+            # out somebody else.
+            if str(lead.get("email") or "").lower() == email.lower():
+                await api.remove_lead(str(lead["id"]))
 
     async def clicks(
         self, client: httpx.AsyncClient, s: Session, campaign_id: str

@@ -68,10 +68,12 @@ class Variant:
 
 @dataclass(frozen=True)
 class Step:
-    """One email of a sequence, sent wait_days after the one before."""
+    """One email of a sequence, sent wait_days and wait_minutes after the one
+    before."""
 
     wait_days: int
     variants: tuple[Variant, ...]
+    wait_minutes: int = 0
 
 
 @dataclass(frozen=True)
@@ -224,6 +226,14 @@ class Outreach(Protocol):
         addresses: Sequence[str],
     ) -> None: ...
 
+    async def set_window(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        campaign_id: str,
+        window: Window,
+    ) -> None: ...
+
     async def start(
         self, client: httpx.AsyncClient, s: Session, campaign_id: str
     ) -> None: ...
@@ -245,6 +255,13 @@ class Outreach(Protocol):
         """Add leads; the emails the service took, lowercased. once_ever
         leaves out anyone the workspace has ever had; skip_if_in_campaign
         leaves out anyone in a campaign now."""
+        ...
+
+    async def remove_lead(
+        self, client: httpx.AsyncClient, s: Session, campaign_id: str, email: str
+    ) -> None:
+        """Take one person out of a campaign, so it sends them nothing more.
+        Nobody by that address there is not an error."""
         ...
 
     async def clicks(

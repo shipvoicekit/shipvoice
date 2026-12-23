@@ -152,12 +152,17 @@ class InstantlyApi:
     async def pause(self, campaign_id: str) -> None:
         await self._call("POST", f"/campaigns/{campaign_id}/pause")
 
-    async def leads(self, campaign_id: str) -> list[dict[str, Any]]:
-        """A campaign's leads, each with its click count and last click."""
+    async def leads(
+        self, campaign_id: str, email: str | None = None
+    ) -> list[dict[str, Any]]:
+        """A campaign's leads, each with its click count and last click; only
+        the one with this email when it is named."""
         items: list[dict[str, Any]] = []
         after: str | None = None
         for _ in range(MOST_PAGES):
             body: dict[str, Any] = {"campaign": campaign_id, "limit": 100}
+            if email:
+                body["contacts"] = [email]
             if after:
                 body["starting_after"] = after
             page = await self._call("POST", "/leads/list", body=body)
@@ -166,6 +171,14 @@ class InstantlyApi:
             if not after:
                 break
         return items
+
+    async def remove_lead(self, lead_id: str) -> None:
+        """Delete one lead by its id. One already gone is gone."""
+        try:
+            await self._call("DELETE", f"/leads/{lead_id}")
+        except OutreachRefused as refused:
+            if refused.status != 404:
+                raise
 
     async def add_leads(
         self,
