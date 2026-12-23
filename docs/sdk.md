@@ -62,4 +62,4 @@ Set SHIPVOICE_INSTANTLY_API_KEY, one variable per field. 'GET /instantly/' lists
 
 ## The contract version
 
-`shipvoice.sdk.CONTRACT_VERSION` is `0.4`. A plugin requires this SDK on its contract line, for example shipvoice>=0.4.0,<0.5, so an SDK patch reaches every plugin without a new release of each; everything else a plugin needs stays pinned exactly. ShipVoice refuses, at boot, a plugin built on another contract line, and says which release it needs. Before 1.0 a line is the minor (0.1, 0.2); from 1.0 it is the major.
+`shipvoice.sdk.CONTRACT_VERSION` is `0.5`. A plugin requires this SDK on its contract line, for example shipvoice>=0.5.0,<0.6, so an SDK patch reaches every plugin without a new release of each; everything else a plugin needs stays pinned exactly. ShipVoice refuses, at boot, a plugin built on another contract line, and says which release it needs. Before 1.0 a line is the minor (0.1, 0.2); from 1.0 it is the major.

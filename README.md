@@ -11,7 +11,7 @@
   <a href="https://pypi.org/project/shipvoice/"><img src="https://img.shields.io/pypi/v/shipvoice?style=flat-square&labelColor=0d1117&color=79c0ff&label=shipvoice" alt="shipvoice on PyPI"></a>
   <a href="https://www.npmjs.com/package/@shipvoice/sdk-ui"><img src="https://img.shields.io/npm/v/@shipvoice/sdk-ui?style=flat-square&labelColor=0d1117&color=d2a8ff&label=%40shipvoice%2Fsdk-ui" alt="@shipvoice/sdk-ui on npm"></a>
   <img src="https://img.shields.io/badge/python-3.11%2B-79c0ff?style=flat-square&labelColor=0d1117" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/contract-0.4-7ee787?style=flat-square&labelColor=0d1117" alt="Plugin contract 0.4">
+  <img src="https://img.shields.io/badge/contract-0.5-7ee787?style=flat-square&labelColor=0d1117" alt="Plugin contract 0.5">
   <img src="https://img.shields.io/badge/license-MIT-f2cc60?style=flat-square&labelColor=0d1117" alt="MIT license">
 </p>
 
@@ -258,12 +258,12 @@ question: will ShipVoice load this package? It checks the entry point's name, th
 loads and fits its slot's Protocol, that it calls itself by the same slot and id, that its
 credentials are environment variable names, and that it pins this SDK's contract.
 
-A plugin of your own depends on `shipvoice` on its contract line (for example `>=0.4.0,<0.5`)
+A plugin of your own depends on `shipvoice` on its contract line (for example `>=0.5.0,<0.6`)
 and on its vendor's own library. None imports ShipVoice Pro.
 
 ## The contract version
 
-The SDK carries `CONTRACT_VERSION`, now `0.4`. ShipVoice refuses at boot a plugin built on
+The SDK carries `CONTRACT_VERSION`, now `0.5`. ShipVoice refuses at boot a plugin built on
 another contract line, and says which release of the plugin it needs. See
 [docs/sdk.md](https://github.com/shipvoicekit/shipvoice/blob/main/docs/sdk.md).
 
