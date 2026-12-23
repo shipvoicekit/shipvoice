@@ -18,6 +18,7 @@ export interface FakeHostOptions {
   /** The host actions the page is given; none unless set. */
   actions?: HostActions;
   canChange?: boolean;
+  canAnswer?: boolean;
   timeZone?: string;
   Link?: Host["Link"];
   Frame?: Host["Frame"];
@@ -28,7 +29,7 @@ export interface FakeHostOptions {
 
 export interface FakeHost extends Host {
   calls: FakeCall[];
-  toasts: { kind: "success" | "error"; message: string }[];
+  toasts: { kind: "success" | "error"; message: string; detail?: string }[];
 }
 
 export const sampleConnection: Connection = {
@@ -66,6 +67,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     api,
     ...(options.actions ? { actions: options.actions } : {}),
     ...(options.canChange === undefined ? {} : { canChange: options.canChange }),
+    ...(options.canAnswer === undefined ? {} : { canAnswer: options.canAnswer }),
     ...(options.timeZone ? { timeZone: options.timeZone } : {}),
     ...(options.Link ? { Link: options.Link } : {}),
     ...(options.Frame ? { Frame: options.Frame } : {}),
@@ -74,7 +76,8 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     ...(options.connectionChanged ? { connectionChanged: options.connectionChanged } : {}),
     toast: {
       success: (message) => toasts.push({ kind: "success", message }),
-      error: (message) => toasts.push({ kind: "error", message }),
+      error: (message, detail) =>
+        toasts.push({ kind: "error", message, ...(detail ? { detail } : {}) }),
     },
     calls,
     toasts,

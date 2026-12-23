@@ -16,10 +16,13 @@ export interface PageTab {
 export interface PageFrameProps {
   /** The integration's name, the page's heading. */
   name: string;
+  /** Keeps the name for screen readers only, beside a logo that already says it. */
+  nameHidden?: boolean;
   /** Beside the name: whether it is connected. */
   status?: ReactNode;
   /** At the end of the header: Connect, or the account's menu. */
   actions?: ReactNode;
+  /** None when there is nothing to open yet, such as before connecting. */
   tabs: readonly PageTab[];
   tab: string;
   onTab: (id: string) => void;
@@ -39,6 +42,7 @@ export function PageFrame(props: PageFrameProps) {
 
 function PlainFrame({
   name,
+  nameHidden,
   status,
   actions,
   tabs,
@@ -50,19 +54,21 @@ function PlainFrame({
   return (
     <>
       <header className="flex flex-wrap items-center gap-3 p-4">
-        <h2 className="text-[22px] font-semibold">{name}</h2>
+        <h2 className={nameHidden ? "sr-only" : "text-[22px] font-semibold"}>{name}</h2>
         {status}
         <div className="ml-auto">{actions}</div>
       </header>
-      <Tabs value={tab} onValueChange={onTab} className="px-4">
-        <TabsList variant="line" aria-label={name}>
-          {tabs.map(({ id, label }) => (
-            <TabsTrigger key={id} value={id}>
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      {tabs.length > 0 && (
+        <Tabs value={tab} onValueChange={onTab} className="px-4">
+          <TabsList variant="line" aria-label={name}>
+            {tabs.map(({ id, label }) => (
+              <TabsTrigger key={id} value={id}>
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
       <section
         role="tabpanel"
         aria-label={tabs.find((t) => t.id === tab)?.label}

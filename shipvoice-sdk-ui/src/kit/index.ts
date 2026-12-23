@@ -5,6 +5,7 @@
  */
 export * from "./alert-dialog.js";
 export * from "./alert.js";
+export * from "./avatar.js";
 export * from "./badge.js";
 export * from "./button.js";
 export * from "./card.js";
@@ -24,6 +25,7 @@ export * from "./pager.js";
 export * from "./popover.js";
 export * from "./progress.js";
 export * from "./scroll-area.js";
+export * from "./segments.js";
 export * from "./select.js";
 export * from "./separator.js";
 export * from "./sheet.js";

@@ -3,7 +3,7 @@ import type { ComponentType, ReactNode } from "react";
 /** The contract line this package implements; a console accepts plugins on its own line. */
 export const UI_CONTRACT_VERSION = "0.1";
 
-const ID = /^[a-z][a-z0-9_]{1,39}$/;
+const ID = /^[a-z][a-z0-9_]{0,39}$/;
 
 /** What a connect form is given when an integration draws its own. */
 export interface ConnectProps {
@@ -85,7 +85,7 @@ export class IntegrationUIError extends Error {
 export function defineIntegrationUI(ui: IntegrationUIInput): IntegrationUI {
   if (!ID.test(ui.id)) {
     throw new IntegrationUIError(
-      `Integration id '${ui.id}' must be 2 to 40 lowercase letters, digits or underscores, starting with a letter.`,
+      `Integration id '${ui.id}' must be up to 40 lowercase letters, digits or underscores, starting with a letter.`,
     );
   }
   const tabs = ui.tabs ?? [];

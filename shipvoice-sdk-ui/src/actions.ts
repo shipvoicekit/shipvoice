@@ -1,3 +1,5 @@
+import type { ComponentType } from "react";
+
 /**
  * What a page may ask its host for beyond the integration's own routes: the
  * host's own records, such as its team, contacts and email templates. Every
@@ -159,7 +161,31 @@ export interface AlertChannel {
   name: string;
 }
 
+/** An image or GIF from the host's library. */
+export interface Media {
+  id: string;
+  name: string;
+  kind: "image" | "gif";
+  url: string;
+}
+
+/** The host's library of images. */
+export interface MediaActions {
+  /** A hook: an address an img tag can load for a media url, or null until there is one. */
+  useSrc: (url: string | null | undefined) => string | null;
+  /** The host's dialog to pick one, upload one, or take the current one off. */
+  Picker: ComponentType<{
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    /** The id of the one picked now. */
+    current: string | null;
+    onPick: (id: string | null) => Promise<void>;
+  }>;
+}
+
 export interface HostActions {
+  /** Images a page may attach to what it sends. */
+  media?: MediaActions;
   /**
    * The host's alerts, for an integration they post to. 'channel' is the
    * integration's id. The host keeps what connect is given sealed, after the

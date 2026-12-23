@@ -35,7 +35,8 @@ export interface HostApi {
 
 export interface Toast {
   success(message: string): void;
-  error(message: string): void;
+  /** The detail is drawn under the message, on a host that has room for it. */
+  error(message: string, detail?: string): void;
 }
 
 /** One of the host's own records or pages, for a link to it. */
@@ -54,6 +55,15 @@ export interface HostLinkProps {
   children: ReactNode;
 }
 
+export interface ReadFailureProps {
+  /** What the call failed with. */
+  error: unknown;
+  /** What was being read, such as 'Posts'. */
+  subject: string;
+  /** What still works meanwhile. */
+  children?: ReactNode;
+}
+
 /** Everything the console gives an integration's page. */
 export interface Host {
   project: Project;
@@ -68,10 +78,14 @@ export interface Host {
   toast: Toast;
   /** Whether the signed-in person may change settings; true when the host does not say. */
   canChange?: boolean;
+  /** Whether they may answer people and decide drafts; as canChange when the host does not say. */
+  canAnswer?: boolean;
   /** The time zone the host shows times in; the browser's own when the host does not say. */
   timeZone?: string;
   /** How the host links to its own records; a page without one shows plain text. */
   Link?: ComponentType<HostLinkProps>;
+  /** How the host says a page could not be read. */
+  ReadFailure?: ComponentType<ReadFailureProps>;
   /** The host's header and tab strip around a page that draws all of itself. */
   Frame?: ComponentType<PageFrameProps>;
   /** A hook for such a page's open tab, kept in the host's address. */
@@ -135,6 +149,12 @@ export function useCanChange(): boolean {
   return useHost("useCanChange").canChange ?? true;
 }
 
+/** Whether the signed-in person may answer people and decide drafts here. */
+export function useCanAnswer(): boolean {
+  const { canAnswer, canChange = true } = useHost("useCanAnswer");
+  return canAnswer ?? canChange;
+}
+
 /** The host's part of a connection this page keeps itself: its dialog, and word of a change. */
 export function useConnecting(): { reconnect: () => void; connectionChanged: () => void } {
   const { reconnect = noop, connectionChanged = noop } = useHost("useConnecting");
@@ -188,4 +208,15 @@ export function reasonOf(error: unknown, fallback: string): string {
 export function HostLink(props: HostLinkProps) {
   const { Link } = useHost("HostLink");
   return Link ? <Link {...props} /> : <span className={props.className}>{props.children}</span>;
+}
+
+/** Says something could not be read, the way the host says it. */
+export function ReadFailure(props: ReadFailureProps) {
+  const { ReadFailure: Drawn } = useHost("ReadFailure");
+  if (Drawn) return <Drawn {...props} />;
+  return (
+    <p role="alert">
+      {props.subject} could not be read. {props.children}
+    </p>
+  );
 }
