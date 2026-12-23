@@ -64,6 +64,37 @@ export interface ReadFailureProps {
   children?: ReactNode;
 }
 
+/** One tool an integration gives agents, as the host's Tools list shows it. */
+export interface ProvidedTool {
+  /** The name an agent calls it by. */
+  id: string;
+  name: string;
+  does: string;
+  access: "read" | "write";
+  /** Called by an agent that picks it, or run on every call. */
+  runs: "agent" | "every_call";
+  params: { name: string; type: string; does: string; required: boolean }[];
+  /** Listed, but not built yet. */
+  planned: boolean;
+  /** The service charges per use on the client's own account. */
+  billed: boolean;
+  /** Who uses it. */
+  agents: { id: string; name: string }[];
+}
+
+export interface ToolListProps {
+  tools: readonly ProvidedTool[];
+}
+
+export interface SignInAppProps {
+  /** Whose app: people sign in through one the host keeps for everyone. */
+  app: "google";
+  /** Whether people may sign in through it; null while that is not known. */
+  onReady: (ready: boolean | null) => void;
+  /** Draw nothing once it is set up. */
+  quietWhenReady?: boolean;
+}
+
 /** Everything the console gives an integration's page. */
 export interface Host {
   project: Project;
@@ -86,6 +117,10 @@ export interface Host {
   Link?: ComponentType<HostLinkProps>;
   /** How the host says a page could not be read. */
   ReadFailure?: ComponentType<ReadFailureProps>;
+  /** The host's list of tools, each as an agent sees it. */
+  ToolList?: ComponentType<ToolListProps>;
+  /** The host's step that sets up the app people sign in through. */
+  SignInApp?: ComponentType<SignInAppProps>;
   /** The host's header and tab strip around a page that draws all of itself. */
   Frame?: ComponentType<PageFrameProps>;
   /** A hook for such a page's open tab, kept in the host's address. */
@@ -219,4 +254,25 @@ export function ReadFailure(props: ReadFailureProps) {
       {props.subject} could not be read. {props.children}
     </p>
   );
+}
+
+/** The tools an integration gives agents, the way the host lists them. */
+export function ToolList({ tools }: ToolListProps) {
+  const { ToolList: Drawn } = useHost("ToolList");
+  if (Drawn) return <Drawn tools={tools} />;
+  return (
+    <ul>
+      {tools.map((t) => (
+        <li key={t.id}>
+          <code>{t.id}</code> {t.does}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The host's sign-in app, set up where people sign in; nothing on a host that keeps none. */
+export function SignInApp(props: SignInAppProps) {
+  const { SignInApp: Drawn } = useHost("SignInApp");
+  return Drawn ? <Drawn {...props} /> : null;
 }
