@@ -1,0 +1,33 @@
+# Two agent servers behind one address. Each server runs the same agent.py with:
+#
+#   PUBLIC_URL=https://agent.example.com        (this load balancer, the same on all)
+#   BOX_URL=https://agent.example.com/box1      (its own path here: box1, box2, ...)
+#   LOAD_THRESHOLD=0.7  DRAIN_TIMEOUT=3600
+#
+# Caddy gets the TLS certificate for agent.example.com by itself.
+
+agent.example.com {
+	# the rest of a call goes to the server that owns it: browser answer, stats and hang-up,
+	# Cloudflare's WebSocket adapters, and Twilio's callbacks about Daily phone calls
+	handle_path /box1/* {
+		reverse_proxy 10.0.0.11:8080
+	}
+	handle_path /box2/* {
+		reverse_proxy 10.0.0.12:8080
+	}
+
+	# a new call (the page, /api/publish, /api/call, the SIP webhook, the Twilio voice URL)
+	# goes to any server that is ready for one
+	handle {
+		reverse_proxy 10.0.0.11:8080 10.0.0.12:8080 {
+			lb_policy round_robin
+			# /readyz is 503 while a server is full or draining: it gets no new calls
+			health_uri /readyz
+			health_interval 2s
+			health_timeout 2s
+			health_status 200
+			# a server that went away between health checks: try the next one
+			lb_try_duration 5s
+		}
+	}
+}
