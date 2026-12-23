@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
@@ -9,7 +10,14 @@ from typing import Any
 import httpx
 
 from shipvoice.plugins.meta_leads import graph
-from shipvoice.sdk.plugins import FormLead, FormPage, LeadForm, Session
+from shipvoice.sdk.plugins import (
+    FormAnswer,
+    FormLead,
+    FormPage,
+    FormQuestion,
+    LeadForm,
+    Session,
+)
 
 
 def seconds(created: str) -> int:
@@ -20,25 +28,77 @@ def seconds(created: str) -> int:
         return 0
 
 
-def answers_of(lead: Mapping[str, Any]) -> dict[str, str]:
-    """The answers on the form, by field name, first value of each."""
-    found: dict[str, str] = {}
-    for field in lead.get("field_data") or []:
-        if not isinstance(field, dict):
+# What a lead's own name, phone and email come under.
+WHO = {"full_name", "first_name", "last_name", "email"}
+
+
+def _is_who(key: str) -> bool:
+    return key in WHO or "phone" in key.lower()
+
+
+def _slug(words: str) -> str:
+    return re.sub(r"[\W_]+", "_", words.casefold()).strip("_")
+
+
+def _words(key: str) -> str:
+    """A field name with no question to go by, as words: Meta makes it from
+    the question itself, 'what_do_you_need_help_with?'."""
+    said = key.replace("_", " ").strip()
+    return said[:1].upper() + said[1:]
+
+
+def questions_of(form: Mapping[str, Any]) -> tuple[FormQuestion, ...]:
+    """What a form asks besides name, phone and email."""
+    found: list[FormQuestion] = []
+    for asked in form.get("questions") or []:
+        if not isinstance(asked, dict) or not asked.get("key"):
             continue
-        values = field.get("values") or []
-        if field.get("name") and values:
-            found[str(field["name"])] = str(values[0]).strip()
+        key = str(asked["key"])
+        if _is_who(key):
+            continue
+        options = {
+            str(o.get("key") or o["value"]): str(o["value"]).strip()
+            for o in asked.get("options") or []
+            if isinstance(o, dict) and o.get("value")
+        }
+        label = str(asked.get("label") or "").strip() or _words(key)
+        found.append(FormQuestion(key, label, options))
+    return tuple(found)
+
+
+def values_of(lead: Mapping[str, Any]) -> dict[str, list[str]]:
+    """Everything answered on the form, by field name."""
+    found: dict[str, list[str]] = {}
+    for field in lead.get("field_data") or []:
+        if not isinstance(field, dict) or not field.get("name"):
+            continue
+        said = [str(v).strip() for v in field.get("values") or []]
+        if said := [v for v in said if v]:
+            found[str(field["name"])] = said
     return found
 
 
-def lead_of(lead: Mapping[str, Any]) -> FormLead:
-    """A lead with its name, phone and email read from the form's answers."""
-    answers = answers_of(lead)
-    phone = next((v for k, v in answers.items() if "phone" in k.lower() and v), "")
+def _choice(said: str, question: FormQuestion | None) -> str:
+    """A choice in the form's words. Meta sends its key, its words, or its
+    words made into a name."""
+    if question is None:
+        return said
+    if said in question.options:
+        return question.options[said]
+    slug = _slug(said)
+    return next((w for w in question.options.values() if _slug(w) == slug), said)
+
+
+def lead_of(lead: Mapping[str, Any], questions: tuple[FormQuestion, ...]) -> FormLead:
+    """A lead with its name, phone and email read from the form's answers, and
+    the rest in the form's words."""
+    values = values_of(lead)
+    answers = {k: v[0] for k, v in values.items()}
+    phone = next((v for k, v in answers.items() if "phone" in k.lower()), "")
     name = answers.get("full_name") or " ".join(
         x for x in (answers.get("first_name"), answers.get("last_name")) if x
     )
+    asked = {q.key: q for q in questions}
     return FormLead(
         id=str(lead.get("id") or ""),
         created_at=seconds(str(lead.get("created_time") or "")),
@@ -46,6 +106,14 @@ def lead_of(lead: Mapping[str, Any]) -> FormLead:
         name=name or None,
         phone=phone or None,
         email=answers.get("email") or None,
+        said=tuple(
+            FormAnswer(
+                asked[key].label if key in asked else _words(key),
+                tuple(_choice(v, asked.get(key)) for v in said),
+            )
+            for key, said in values.items()
+            if not _is_who(key)
+        ),
     )
 
 
@@ -84,7 +152,12 @@ class MetaLeadForms:
         self, client: httpx.AsyncClient, s: Session, page: FormPage
     ) -> list[LeadForm]:
         return [
-            LeadForm(id=str(f["id"]), name=str(f.get("name") or f["id"]), page=page)
+            LeadForm(
+                id=str(f["id"]),
+                name=str(f.get("name") or f["id"]),
+                page=page,
+                questions=questions_of(f),
+            )
             for f in await graph.forms(client, page.id, page.key)
         ]
 
@@ -92,5 +165,6 @@ class MetaLeadForms:
         self, client: httpx.AsyncClient, s: Session, form: LeadForm, after: int
     ) -> list[FormLead]:
         return [
-            lead_of(x) for x in await graph.leads_after(client, form.id, s.token, after)
+            lead_of(x, form.questions)
+            for x in await graph.leads_after(client, form.id, s.token, after)
         ]

@@ -35,6 +35,7 @@ class Meta:
     def __init__(self) -> None:
         self.tasks = ["ADVERTISE", "MANAGE_LEADS"]
         self.leads: list[dict[str, Any]] = []
+        self.questions: list[dict[str, Any]] = []
 
     def lead(self, lead_id: str, at: int, **answers: str) -> None:
         self.leads.append(
@@ -67,7 +68,12 @@ class Meta:
                 200,
                 json={
                     "data": [
-                        {"id": FORM, "name": "Consult", "status": "ACTIVE"},
+                        {
+                            "id": FORM,
+                            "name": "Consult",
+                            "status": "ACTIVE",
+                            "questions": self.questions,
+                        },
                         {"id": "old", "name": "Old", "status": "ARCHIVED"},
                     ]
                 },
@@ -186,3 +192,65 @@ def test_a_token_meta_refuses_is_refused_with_meta_s_words() -> None:
         return None
 
     assert _run(Meta(), body) == "Invalid OAuth access token."
+
+
+def _said(meta: Meta) -> Any:
+    async def body(client: httpx.AsyncClient) -> Any:
+        s = await LEAD_FORMS.open(client, {"access_token": SYSTEM})
+        (page,) = await LEAD_FORMS.pages(client, s)
+        (form,) = await LEAD_FORMS.forms(client, s, page)
+        return form, await LEAD_FORMS.leads(client, s, form, 0)
+
+    return _run(meta, body)
+
+
+def test_every_other_answer_comes_in_the_words_the_form_used() -> None:
+    meta = Meta()
+    meta.questions = [
+        {"key": "full_name", "label": "Full name", "type": "FULL_NAME"},
+        {"key": "phone_number", "label": "Phone number", "type": "PHONE"},
+        {
+            "key": "what_do_you_need?",
+            "label": "What do you need?",
+            "type": "CUSTOM",
+            "options": [
+                {"key": "k1", "value": "Whitening / Bleaching"},
+                {"key": "k2", "value": "An implant"},
+            ],
+        },
+        {"key": "city", "label": "City", "type": "CITY"},
+    ]
+    # Meta may send a choice as its key, its words or its words as a name.
+    for lead_id, choice in (
+        ("a", "k1"),
+        ("b", "Whitening / Bleaching"),
+        ("c", "whitening_/_bleaching"),
+    ):
+        answers = {"what_do_you_need?": choice, "city": "Ottawa"}
+        meta.lead(lead_id, 1_000, full_name="Ana Diaz", **answers)
+
+    form, leads = _said(meta)
+    assert [q.label for q in form.questions] == ["What do you need?", "City"]
+    assert list(form.questions[0].options.values()) == [
+        "Whitening / Bleaching",
+        "An implant",
+    ]
+    for lead in leads:
+        assert [(a.question, a.answers) for a in lead.said] == [
+            ("What do you need?", ("Whitening / Bleaching",)),
+            ("City", ("Ottawa",)),
+        ]
+
+
+def test_several_choices_are_all_kept_and_an_unknown_question_reads_as_words() -> None:
+    meta = Meta()
+    meta.leads.append(
+        {
+            "id": "a",
+            "created_time": _when(1_000),
+            "field_data": [{"name": "which_days_suit_you?", "values": ["Mon", "Tue"]}],
+        }
+    )
+    _, (lead,) = _said(meta)
+    ((question, answers),) = [(a.question, a.answers) for a in lead.said]
+    assert (question, answers) == ("Which days suit you?", ("Mon", "Tue"))

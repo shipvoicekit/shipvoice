@@ -67,13 +67,13 @@ def reads_leads(page: dict[str, Any]) -> bool:
 async def forms(
     client: httpx.AsyncClient, page_id: str, page_token: str
 ) -> list[dict[str, Any]]:
-    """The Page's lead forms that take leads now."""
+    """The Page's lead forms that take leads now, with what each one asks."""
     found = _rows(
         await _get(
             client,
             f"{page_id}/leadgen_forms",
             page_token,
-            {"fields": "id,name,status", "limit": "100"},
+            {"fields": "id,name,status,questions", "limit": "100"},
         )
     )
     return [f for f in found if f.get("status") == "ACTIVE"]

@@ -106,8 +106,10 @@ from shipvoice.sdk.plugins.events import (
     ContactChanged,
 )
 from shipvoice.sdk.plugins.forms import (
+    FormAnswer,
     FormLead,
     FormPage,
+    FormQuestion,
     FormsRefused,
     LeadForm,
     LeadForms,
@@ -230,8 +232,10 @@ __all__ = [
     "EventRefused",
     "Every",
     "Field",
+    "FormAnswer",
     "FormLead",
     "FormPage",
+    "FormQuestion",
     "FormsRefused",
     "Hook",
     "HookRequest",
