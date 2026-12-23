@@ -3,8 +3,8 @@
 Only what ShipVoice reads and changes: the sending mailboxes (Instantly calls
 them accounts), their sending in a day, the campaigns with their counts, a new
 campaign saved as a draft, pausing and starting one, adding leads, and the
-emails the workspace sent and received. Every
-call carries a 10 second timeout. A 429 is retried after its Retry-After, at
+emails the workspace sent and received, and answering one. Every
+call carries a 10 second timeout, a reply 30. A 429 is retried after its Retry-After, at
 most twice; anything else Instantly refuses is raised with its own words.
 """
 
@@ -21,6 +21,8 @@ from shipvoice.sdk.plugins import OutreachRefused, OutreachUnreachable
 
 BASE = "https://api.instantly.ai/api/v2"
 TIMEOUT_S = 10.0
+# Instantly sends a reply while we wait.
+REPLY_TIMEOUT_S = 30.0
 # Retries after a 429, and the longest wait between them.
 RETRIES = 2
 MOST_WAIT_S = 5.0
@@ -40,6 +42,16 @@ def _said(answer: httpx.Response) -> str:
             if isinstance(body.get(key), str):
                 return str(body[key])
     return ""
+
+
+def _unsure(answer: httpx.Response) -> bool:
+    """Instantly refused, but the email may have gone out all the same (its
+    docs, reply to an email, read 2026-12-23)."""
+    try:
+        body = answer.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("send_outcome_unknown") is True
 
 
 def _wait(answer: httpx.Response) -> float:
@@ -63,6 +75,7 @@ class InstantlyApi:
         *,
         params: dict[str, Any] | None = None,
         body: dict[str, Any] | None = None,
+        timeout: float = TIMEOUT_S,
     ) -> Any:
         for attempt in range(RETRIES + 1):
             try:
@@ -72,7 +85,7 @@ class InstantlyApi:
                     headers={"Authorization": f"Bearer {self._key}"},
                     params=params,
                     json=body,
-                    timeout=TIMEOUT_S,
+                    timeout=timeout,
                 )
             except httpx.HTTPError as error:
                 raise OutreachUnreachable(type(error).__name__) from error
@@ -81,6 +94,8 @@ class InstantlyApi:
                 continue
             break
         if answer.status_code >= 400:
+            if _unsure(answer):
+                raise OutreachUnreachable(_said(answer))
             raise OutreachRefused(answer.status_code, _said(answer))
         if not answer.content:
             return {}
@@ -223,3 +238,16 @@ class InstantlyApi:
                 return None
             raise
         return found if isinstance(found, dict) else None
+
+    async def reply(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Send an email as the answer to one already in the inbox. A server
+        that failed on the way may have sent it."""
+        try:
+            found = await self._call(
+                "POST", "/emails/reply", body=body, timeout=REPLY_TIMEOUT_S
+            )
+        except OutreachRefused as refused:
+            if refused.status >= 500:
+                raise OutreachUnreachable(refused.message) from refused
+            raise
+        return found if isinstance(found, dict) else {}

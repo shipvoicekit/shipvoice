@@ -1,7 +1,7 @@
 """Cold-email outreach an integration may offer (clean-Core step 6): sending
 mailboxes, campaigns with their steps and send window, and leads added to a
 campaign, and the emails the workspace sent and received, read for filing on
-contacts. The host keeps everything else: which person sends as a mailbox,
+contacts and answered. The host keeps everything else: which person sends as a mailbox,
 contacts, opt-outs, the values each lead's email names, and what a click
 means. The plugin maps its vendor's API to these shapes and back.
 
@@ -32,7 +32,8 @@ class OutreachRefused(Exception):
 
 
 class OutreachUnreachable(Exception):
-    """The service did not answer in time, or the network failed."""
+    """The service did not answer in time, or the network failed: what was
+    asked may have been done."""
 
 
 @dataclass(frozen=True)
@@ -284,4 +285,22 @@ class Outreach(Protocol):
         self, client: httpx.AsyncClient, s: Session, email_id: str
     ) -> Email | None:
         """One email; None when it is gone."""
+        ...
+
+    async def reply(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        email_id: str,
+        *,
+        mailbox: str,
+        subject: str,
+        text: str,
+        html: str = "",
+        cc: Sequence[str] = (),
+    ) -> Email:
+        """Answer one email of the inbox, from the mailbox it reached, to
+        whoever wrote it; the email as it was sent. OutreachRefused means
+        nothing went out. OutreachUnreachable means it may have: the host does
+        not send it again."""
         ...

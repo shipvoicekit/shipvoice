@@ -100,6 +100,20 @@ class Fake:
     async def email(self, client: Any, s: Session, email_id: str) -> Email | None:
         return None
 
+    async def reply(
+        self,
+        client: Any,
+        s: Session,
+        email_id: str,
+        *,
+        mailbox: str,
+        subject: str,
+        text: str,
+        html: str = "",
+        cc: Sequence[str] = (),
+    ) -> Email:
+        return Email("e2", "t1", "<m2@x.io>", mailbox, sent=True)
+
 
 async def _ok(ctx: Any) -> Outcome:
     return Outcome(ok=True, message="ok")
