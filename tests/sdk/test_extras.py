@@ -22,13 +22,19 @@ REQUIRES = [
 
 
 class _Metadata:
+    def __init__(self, name: str) -> None:
+        self.fields = {"Name": name, "Version": "0.3.0"}
+
+    def __getitem__(self, key: str) -> str:
+        return self.fields[key]
+
     def get_all(self, key: str) -> list[str]:
         return ["calcom", "mem0", "slack", "zep"] if key == "Provides-Extra" else []
 
 
 def _shipvoice(name: str = "shipvoice") -> SimpleNamespace:
     return SimpleNamespace(
-        name=name, version="0.3.0", requires=REQUIRES, metadata=_Metadata()
+        name=name, version="0.3.0", requires=REQUIRES, metadata=_Metadata(name)
     )
 
 

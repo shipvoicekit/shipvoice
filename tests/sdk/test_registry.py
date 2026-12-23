@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from importlib.metadata import Distribution, EntryPoint
+
 from shipvoice.sdk.check import check_package
 from shipvoice.sdk.contracts import SLOTS
 from shipvoice.sdk.registry import (
+    GROUP,
     PluginRegistry,
     contract_problem,
     discover,
@@ -68,3 +71,42 @@ def test_an_integration_and_a_voice_plugin_share_the_group(make_package):
     assert "acme4" not in voice
     assert check_package("acme-voice") == []
     assert check_package("acme-crm") == []
+
+
+class _CountingDistribution(Distribution):
+    """A 'shipvoice' distribution with five plugin extras that counts metadata reads."""
+
+    def __init__(self) -> None:
+        self.reads = 0
+
+    def read_text(self, filename: str) -> str | None:
+        if filename != "METADATA":
+            return None
+        self.reads += 1
+        lines = ["Metadata-Version: 2.1", "Name: shipvoice", "Version: 9.9.9"]
+        for n in range(5):
+            lines += [
+                f"Provides-Extra: p{n}",
+                f'Requires-Dist: shipvoice-no-such-package-{n}; extra == "p{n}"',
+            ]
+        return "\n".join(lines) + "\n"
+
+    def locate_file(self, path):  # pragma: no cover - never asked for
+        raise NotImplementedError
+
+
+def test_discover_reads_a_packages_metadata_once_for_all_its_plugins():
+    dist = _CountingDistribution()
+    eps = [
+        EntryPoint(f"memory.p{n}", f"shipvoice.plugins.p{n}:plugin", GROUP)._for(dist)
+        for n in range(5)
+    ]
+    found = discover(eps)
+    assert dist.reads <= 2  # the metadata, and the requirements it holds
+    assert [(item.id, item.package, item.version) for item in found] == [
+        (f"p{n}", "shipvoice", "9.9.9") for n in range(5)
+    ]
+    assert [item.missing for item in found] == [
+        (f"shipvoice-no-such-package-{n}",) for n in range(5)
+    ]
+    assert not any(item.ready for item in found)
