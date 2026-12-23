@@ -83,25 +83,56 @@ def extra_name(target: str) -> str:
     return target.partition(":")[0].rpartition(".")[2].replace("_", "-")
 
 
-def _unmet(dist: Distribution, extra: str) -> tuple[str, ...] | None:
-    """The requirements of 'extra' this environment does not meet, or None without it."""
-    if extra not in (dist.metadata.get_all("Provides-Extra") or []):
+@dataclass(frozen=True)
+class _Metadata:
+    """What a listing needs from one distribution's metadata, read once."""
+
+    name: str
+    version: str
+    extras: frozenset[str]
+    requirements: tuple[Requirement, ...]
+
+    @classmethod
+    def read(cls, dist: Distribution) -> _Metadata:
+        metadata = dist.metadata
+        requirements: list[Requirement] = []
+        for line in dist.requires or []:
+            try:
+                requirements.append(Requirement(line))
+            except InvalidRequirement:
+                continue
+        return cls(
+            name=metadata["Name"],
+            version=metadata["Version"],
+            extras=frozenset(metadata.get_all("Provides-Extra") or []),
+            requirements=tuple(requirements),
+        )
+
+
+def _unmet(
+    meta: _Metadata, extra: str, versions: dict[str, str | None]
+) -> tuple[str, ...] | None:
+    """The requirements of 'extra' this environment does not meet, or None without it.
+
+    'versions' caches each requirement's installed version (None: not installed)
+    across the plugins of one listing."""
+    if extra not in meta.extras:
         return None
     missing: list[str] = []
-    for line in dist.requires or []:
-        try:
-            requirement = Requirement(line)
-        except InvalidRequirement:
-            continue
+    for requirement in meta.requirements:
         marker = requirement.marker
         # Only what this extra adds: a base requirement holds without it too.
         if marker is None or not marker.evaluate({"extra": extra}):
             continue
         if marker.evaluate({"extra": ""}):
             continue
-        try:
-            found = version(requirement.name)
-        except PackageNotFoundError:
+        if requirement.name not in versions:
+            try:
+                versions[requirement.name] = version(requirement.name)
+            except PackageNotFoundError:
+                versions[requirement.name] = None
+        found = versions[requirement.name]
+        if found is None:
             missing.append(str(requirement).split(";")[0].strip())
             continue
         if requirement.specifier and not requirement.specifier.contains(
@@ -127,13 +158,22 @@ def discover(eps: Iterable[EntryPoint] | None = None) -> list[Listing]:
     """Every plugin installed in this environment. Imports nothing."""
     found = entry_points(group=GROUP) if eps is None else eps
     listings: list[Listing] = []
+    # Each distribution's metadata is read once, not once per plugin: the
+    # 'shipvoice' package alone carries dozens of entry points.
+    read: dict[int, tuple[Distribution, _Metadata]] = {}
+    versions: dict[str, str | None] = {}
     for ep in found:
         slot, _, plugin_id = ep.name.partition(".")
         dist = getattr(ep, "dist", None)
+        meta: _Metadata | None = None
+        if dist is not None:
+            if id(dist) not in read:
+                read[id(dist)] = (dist, _Metadata.read(dist))
+            meta = read[id(dist)][1]
         extra: str | None = None
         missing: tuple[str, ...] = ()
-        if dist is not None and dist.name == SDK_PACKAGE and plugin_id:
-            unmet = _unmet(dist, extra_name(ep.value))
+        if meta is not None and meta.name == SDK_PACKAGE and plugin_id:
+            unmet = _unmet(meta, extra_name(ep.value), versions)
             if unmet is not None:
                 extra, missing = extra_name(ep.value), unmet
         listings.append(
@@ -141,8 +181,8 @@ def discover(eps: Iterable[EntryPoint] | None = None) -> list[Listing]:
                 slot=slot,
                 id=plugin_id,
                 target=ep.value,
-                package=dist.name if dist is not None else "unknown",
-                version=dist.version if dist is not None else "unknown",
+                package=meta.name if meta is not None else "unknown",
+                version=meta.version if meta is not None else "unknown",
                 entry_point=ep,
                 extra=extra,
                 missing=missing,
