@@ -97,7 +97,9 @@ pip install "shipvoice[registers]"
 ```python
 from shipvoice.registers import Register
 
-session = AgentSession(stt="deepgram/nova-3", llm=Register("openai/gpt-4.1-mini"), tts="cartesia/sonic-3")
+session = AgentSession(
+    stt="deepgram/nova-3", llm=Register("openai/gpt-4.1-mini"), tts="cartesia/sonic-3"
+)
 ```
 
 `Register` wraps a LiveKit Inference model string or any LiveKit LLM, and starts with a small
@@ -113,8 +115,12 @@ llm = Register(
     topics=[Topic(id="billing", name="a bill", sounds="Calm and exact.")],
     moments=[
         Moment(id="upset", sounds="Slow down. Say what went wrong."),
-        Moment(id="price_objection", sounds="Acknowledge it, then show the value.",
-               phrases=["too expensive"], ask="The caller pushes back on price."),
+        Moment(
+            id="price_objection",
+            sounds="Acknowledge it, then show the value.",
+            phrases=["too expensive"],
+            ask="The caller pushes back on price.",
+        ),
     ],
 )
 ```
