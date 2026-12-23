@@ -137,6 +137,11 @@ class FakeInstantly:
                 for i, lead in enumerate(self.leads.get(body["campaign"], []))
             ]
             return httpx.Response(200, json={"items": rows})
+        if path.startswith("/leads/") and request.method == "DELETE":
+            gone = path.split("/")[2]
+            for cid, have in self.leads.items():
+                self.leads[cid] = [r for r in have if r.get("id") != gone]
+            return httpx.Response(200, json={})
         return httpx.Response(404, json={"message": "Not found"})
 
 
@@ -349,6 +354,67 @@ def test_a_step_shows_the_wait_instantly_keeps_on_the_step_before():
     assert [v.subject for v in steps[0].variants] == ["A"]
     (sequence,) = sequence_of(steps)
     assert [step["delay"] for step in sequence["steps"]] == [3, 7, 0]
+
+
+def test_a_wait_of_minutes_or_hours_is_kept_to_the_minute():
+    steps = (
+        Step(0, (Variant("A", "a"),)),
+        Step(0, (Variant("B", "b"),), wait_minutes=90),
+        Step(2, (Variant("C", "c"),), wait_minutes=60),
+        Step(3, (Variant("D", "d"),)),
+    )
+    sequences = sequence_of(steps)
+    assert [(s["delay"], s["delay_unit"]) for s in sequences[0]["steps"]] == [
+        (90, "minutes"),
+        (2940, "minutes"),
+        (3, "days"),
+        (0, "days"),
+    ]
+    assert steps_of({"sequences": sequences}) == steps
+    made_by_hand = {
+        "sequences": [
+            {
+                "steps": [
+                    {"delay": 5, "delay_unit": "hours", "variants": []},
+                    {"variants": []},
+                ]
+            }
+        ]
+    }
+    assert steps_of(made_by_hand)[1].wait_minutes == 300
+
+
+def test_one_person_is_taken_out_of_a_campaign_and_nobody_else():
+    fake = FakeInstantly()
+    fake.leads["c1"] = [
+        {"id": "l1", "email": "Ana@Lead.test"},
+        {"id": "l2", "email": "bo@lead.test"},
+    ]
+    fake.leads["c2"] = [{"id": "l3", "email": "ana@lead.test"}]
+
+    async def body(c: Any, s: Any) -> None:
+        # The stand-in ignores the email filter, as a changed API might.
+        await OUTREACH.remove_lead(c, s, "c1", "ana@lead.test")
+        await OUTREACH.remove_lead(c, s, "c1", "ana@lead.test")
+
+    _run(fake, body)
+    assert [r["id"] for r in fake.leads["c1"]] == ["l2"]
+    assert [r["id"] for r in fake.leads["c2"]] == ["l3"]
+    assert [p for m, p in fake.calls if m == "DELETE"] == ["/leads/l1"]
+
+
+def test_a_campaigns_sending_hours_change_and_nothing_else_does():
+    fake = FakeInstantly()
+
+    async def body(c: Any, s: Any) -> Any:
+        made = await OUTREACH.create_campaign(c, s, NEW)
+        hours = Window((5,), "10:00", "12:00", "America/Chicago")
+        await OUTREACH.set_window(c, s, made.id, hours)
+        return await OUTREACH.campaign(c, s, made.id)
+
+    read = _run(fake, body)
+    assert (read.window.days, read.window.start) == ((5,), "10:00")
+    assert read.steps == NEW.steps
 
 
 def test_a_busy_instantly_is_asked_again_after_its_wait():
