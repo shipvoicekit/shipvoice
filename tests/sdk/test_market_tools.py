@@ -192,3 +192,86 @@ def test_treg_is_called_with_the_cap_on_mocked_http() -> None:
     assert request.headers["X-Treg-Route-Max-Cost"] == "0.100000"
     assert json.loads(request.content) == {"domain": "maplestreet.example"}
     assert "Maple Street Clinic" in said
+
+
+class SlowMarket(FakeMarket):
+    """Each lookup waits, so two can be in flight at once."""
+
+    async def call(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        tool: str,
+        given: Mapping[str, Any],
+        *,
+        max_usd: float,
+        label: str = "",
+    ) -> Paid:
+        await asyncio.sleep(0.01)
+        return await super().call(client, s, tool, given, max_usd=max_usd, label=label)
+
+
+def test_lookups_at_the_same_time_share_the_cap() -> None:
+    fake = SlowMarket(cost=0.04, found={"name": "Kai"})
+    person = _tools(fake, ALL)["paid_person"]
+
+    async def both() -> list[str]:
+        args = {"linkedin_url": "https://linkedin.com/in/kai"}
+        return list(
+            await asyncio.gather(person.run(args, Call()), person.run(args, Call()))
+        )
+
+    asyncio.run(both())
+    # The first spends 0.04 of 0.05; the second may only go out under 0.01.
+    caps = sorted(c for _, _, c in fake.calls)
+    assert caps[-1] == pytest.approx(0.05)
+    assert len(caps) == 1 or caps[0] == pytest.approx(0.01)
+
+
+class BrokenMarket(FakeMarket):
+    def __init__(self, how: str) -> None:
+        super().__init__()
+        self.how = how
+
+    async def call(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        tool: str,
+        given: Mapping[str, Any],
+        *,
+        max_usd: float,
+        label: str = "",
+    ) -> Paid:
+        self.calls.append((tool, dict(given), max_usd))
+        if self.how == "raise":
+            raise httpx.ReadTimeout("slow")
+        return Paid(False, note="could not be reached")
+
+
+def test_a_lookup_whose_charge_is_unknown_counts_as_all_that_was_left() -> None:
+    for how in ("raise", "unreached"):
+        fake = BrokenMarket(how)
+        found = _tools(fake, ALL)
+        _run(found["paid_company"], {"domain": "maplestreet.example"})
+        said = _run(found["paid_company"], {"domain": "maplestreet.example"})
+        assert len(fake.calls) == 1
+        assert "spent" in said.lower()
+
+
+def test_an_endless_cap_is_no_cap() -> None:
+    for cap in ("inf", "nan", "-1"):
+        assert _tools(FakeMarket(), {**ALL, "max_usd_per_call": cap}) == {}
+
+
+def test_a_plain_miss_costs_only_what_it_says() -> None:
+    class Missing(FakeMarket):
+        async def call(self, *a: Any, max_usd: float, **k: Any) -> Paid:
+            self.calls.append(("m", {}, max_usd))
+            return Paid(False, note="Nothing found.")
+
+    fake = Missing()
+    found = _tools(fake, ALL)
+    for _ in range(2):
+        assert "nothing" in _run(found["paid_company"], {"domain": "a.example"}).lower()
+    assert len(fake.calls) == 2

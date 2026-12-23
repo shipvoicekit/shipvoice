@@ -16,7 +16,9 @@ never names a tool of the market's own. Build the tools once per call.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -38,6 +40,8 @@ LOOKUPS_PER_CALL = 5
 PEOPLE_SAID = 3
 COULD_NOT = "The lookup could not be made. Carry on without it."
 NOTHING = "Nothing was found. Carry on without it."
+# The note a market gives a lookup that was answered and found nothing.
+MISS = "Nothing found."
 
 # What the model gives for each use, the fields the market is given, and
 # what the tool does, in the tool's words.
@@ -107,7 +111,7 @@ def _cap(connection: Connection) -> float | None:
         cap = float(connection.setting("max_usd_per_call"))
     except ValueError:
         return None
-    return cap if cap > 0 else None
+    return cap if math.isfinite(cap) and cap > 0 else None
 
 
 def market_tools(market: Market, connection: Connection) -> list[AgentTool]:
@@ -135,6 +139,9 @@ def market_tools(market: Market, connection: Connection) -> list[AgentTool]:
         return []
     spent = 0.0
     lookups = 0
+    # Tools can run side by side: one lookup at a time reads and spends the
+    # budget, so two together cannot go over the cap.
+    budget = asyncio.Lock()
 
     def lookup(use: str) -> Any:
         does, fields, required, ask = _ASKS[use]
@@ -146,35 +153,47 @@ def market_tools(market: Market, connection: Connection) -> list[AgentTool]:
             }
             if not given or any(name not in given for name in required):
                 return ask
-            left = round(cap - spent, 6)
-            if left <= 0:
-                return (
-                    "This call has spent all it may on lookups. Carry on without one."
-                )
-            if lookups >= LOOKUPS_PER_CALL:
-                return (
-                    "This call has made all the lookups it may. Carry on without one."
-                )
             if use == PEOPLE:
                 given["limit"] = PEOPLE_SAID
-            lookups += 1
-            try:
-                client = connection.http()
-                session = await market.open(client, connection.values)
-                paid = await market.call(
-                    client,
-                    session,
-                    market.uses[use],
-                    given,
-                    max_usd=left,
-                    label=f"{plugin_id}_{use}",
-                )
-            except Exception:
-                logger.exception("[%s_%s] not looked up", plugin_id, use)
-                return COULD_NOT
-            spent += max(paid.cost_usd, 0.0)
+            async with budget:
+                left = round(cap - spent, 6)
+                if left <= 0:
+                    return (
+                        "This call has spent all it may on lookups. Carry on"
+                        " without one."
+                    )
+                if lookups >= LOOKUPS_PER_CALL:
+                    return (
+                        "This call has made all the lookups it may. Carry on"
+                        " without one."
+                    )
+                lookups += 1
+                try:
+                    client = connection.http()
+                    session = await market.open(client, connection.values)
+                    paid = await market.call(
+                        client,
+                        session,
+                        market.uses[use],
+                        given,
+                        max_usd=left,
+                        label=f"{plugin_id}_{use}",
+                    )
+                except Exception:
+                    # The request may have reached the market and been charged:
+                    # an unknown charge counts as all that was left.
+                    spent = cap
+                    logger.exception("[%s_%s] not looked up", plugin_id, use)
+                    return COULD_NOT
+                if not paid.found and paid.note != MISS and paid.cost_usd <= 0:
+                    # A failure with no charge named: the market may not have
+                    # said what it took, so it too counts as all that was left.
+                    # A plain miss is an answer, and costs what it says.
+                    spent = cap
+                else:
+                    spent += max(paid.cost_usd, 0.0)
             if not paid.found:
-                if paid.note and paid.note != "Nothing found.":
+                if paid.note and paid.note != MISS:
                     logger.warning("[%s_%s] %s", plugin_id, use, paid.note)
                     return COULD_NOT
                 return NOTHING

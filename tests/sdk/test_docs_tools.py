@@ -246,3 +246,82 @@ def test_one_call_adds_at_most_two_rows_and_two_comments() -> None:
         _run(found["wiki_add_row"], {"values": "Name: Kai"})
         _run(found["wiki_add_comment"], {"page": "Price list", "text": "Note."})
     assert len(fake.rows_added) == 2 and len(fake.comments) == 2
+
+
+class SlowDocs(FakeDocs):
+    async def add_row(self, *a: Any, **k: Any) -> str:
+        await asyncio.sleep(0.01)
+        return await super().add_row(*a, **k)
+
+    async def comment(self, *a: Any, **k: Any) -> None:
+        await asyncio.sleep(0.01)
+        await super().comment(*a, **k)
+
+
+def test_rows_and_comments_at_the_same_time_keep_to_the_limit() -> None:
+    fake = SlowDocs()
+    found = _tools(fake, SET)
+
+    async def many() -> None:
+        await asyncio.gather(
+            *(
+                found["wiki_add_row"].run({"values": "Name: Kai"}, Call())
+                for _ in range(3)
+            ),
+            *(
+                found["wiki_add_comment"].run(
+                    {"page": "Price list", "text": "x"}, Call()
+                )
+                for _ in range(3)
+            ),
+        )
+
+    asyncio.run(many())
+    assert len(fake.rows_added) == 2 and len(fake.comments) == 2
+
+
+class MoreRowsDocs(FakeDocs):
+    async def view_rows(
+        self, client: httpx.AsyncClient, s: Session, view: str
+    ) -> tuple[list[dict[str, Any]], bool]:
+        rows, _ = await super().view_rows(client, s, view)
+        return rows, True
+
+
+def test_no_match_on_a_first_page_with_more_says_there_may_be_more() -> None:
+    find = _tools(MoreRowsDocs(), SET)["wiki_find_rows"]
+    said = _run(find, {"database": "Free slots", "query": "sunday"})
+    assert "no row that matches" not in said
+    assert "may be" in said.lower()
+
+
+def test_a_value_with_a_semicolon_keeps_all_of_its_text() -> None:
+    fake = FakeDocs()
+    add = _tools(fake, SET)["wiki_add_row"]
+    _run(add, {"values": "Name: Kai; prefers mornings; Email: kai@example.com"})
+    assert fake.rows_added[0][1] == {
+        "Name": "Kai; prefers mornings",
+        "Email": "kai@example.com",
+    }
+
+
+class NotionLikeDocs(FakeDocs):
+    """Ids the way Notion gives them: dashed, from a link with or without."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.pages = {k: v for k, v in self.pages.items()}
+
+    def id_of(self, url_or_id: str) -> str | None:
+        from shipvoice.plugins.notion.workspace import page_id
+
+        return page_id(url_or_id)
+
+
+def test_a_dashed_and_an_undashed_link_name_the_same_listed_page() -> None:
+    undashed = PRICES.replace("-", "")
+    fake = NotionLikeDocs()
+    read = _tools(fake, {"access_token": "t", "pages": undashed})["wiki_read_page"]
+    assert "$80" in _run(read, {"page": f"https://example.test/Price-list-{undashed}"})
+    assert "$80" in _run(read, {"page": PRICES})
+    assert "Salaries" not in _run(read, {"page": SECRET.replace("-", "")})

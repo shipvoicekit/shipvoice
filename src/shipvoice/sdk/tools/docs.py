@@ -19,6 +19,7 @@ two comments: build the tools once per call.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping
 from typing import Any
@@ -42,12 +43,17 @@ CHOICE = ("select", "status")
 
 
 def _given(values: str) -> list[tuple[str, str]]:
-    """'Property: value' pairs, one a line or separated by semicolons."""
+    """'Property: value' pairs, one a line or separated by semicolons. A part
+    with no 'Property:' of its own belongs to the value before it."""
     pairs: list[tuple[str, str]] = []
-    for line in values.replace(";", "\n").splitlines():
-        name, sep, value = line.partition(":")
-        if sep and name.strip() and value.strip():
-            pairs.append((name.strip(), value.strip()))
+    for line in values.splitlines():
+        for part in line.split(";"):
+            name, sep, value = part.partition(":")
+            if sep and name.strip() and value.strip():
+                pairs.append((name.strip(), value.strip()))
+            elif part.strip() and pairs:
+                last, held = pairs[-1]
+                pairs[-1] = (last, f"{held}; {part.strip()}")
     return pairs
 
 
@@ -136,6 +142,8 @@ def docs_tools(docs: Docs, connection: Connection) -> list[AgentTool]:
     connection.values = {**connection.values, "access_token": token}
     found: list[AgentTool] = []
     written = {"rows": 0, "comments": 0}
+    # Tools can run side by side: one write at a time keeps the call's limits.
+    writing = asyncio.Lock()
 
     async def session() -> Session:
         return await docs.open(connection.http(), connection.values)
@@ -168,20 +176,23 @@ def docs_tools(docs: Docs, connection: Connection) -> list[AgentTool]:
             asked, text = _text(args, "page"), _text(args, "text")
             if not asked or not text:
                 return "Say which page, and what the comment says."
-            if written["comments"] >= WRITES_PER_CALL:
-                return "This call has left all the comments it may."
-            try:
-                page = await listed.named(asked)
-                if page is None:
-                    return (
-                        "That is not a page this agent may comment on. It may"
-                        f" comment on: {await listed.titles()}."
+            async with writing:
+                if written["comments"] >= WRITES_PER_CALL:
+                    return "This call has left all the comments it may."
+                try:
+                    page = await listed.named(asked)
+                    if page is None:
+                        return (
+                            "That is not a page this agent may comment on. It may"
+                            f" comment on: {await listed.titles()}."
+                        )
+                    await docs.comment(
+                        connection.http(), await session(), page.id, text
                     )
-                await docs.comment(connection.http(), await session(), page.id, text)
-            except Exception:
-                logger.exception("[%s_add_comment] not left", plugin_id)
-                return COULD_NOT
-            written["comments"] += 1
+                except Exception:
+                    logger.exception("[%s_add_comment] not left", plugin_id)
+                    return COULD_NOT
+                written["comments"] += 1
             return f"Left a comment on {page.title}."
 
         found.append(
@@ -243,6 +254,12 @@ def docs_tools(docs: Docs, connection: Connection) -> list[AgentTool]:
                 if all(w in said for w in words):
                     matching.append(shown)
             if not matching:
+                if more:
+                    return (
+                        f"No row matches among the first rows of {db.title}; there"
+                        " may be more. Ask the caller to narrow it, or offer to have"
+                        " the team check."
+                    )
                 return f"{db.title} has no row that matches."
             lines = [
                 "; ".join(f"{k}: {v}" for k, v in r.items())
@@ -280,35 +297,36 @@ def docs_tools(docs: Docs, connection: Connection) -> list[AgentTool]:
             given = _given(_text(args, "values"))
             if not given:
                 return "Say each value as 'Property: value', one a line."
-            if written["rows"] >= WRITES_PER_CALL:
-                return "This call has added all the rows it may."
-            try:
-                read = await target.all()
-            except Exception:
-                logger.exception("[%s_add_row] not added", plugin_id)
-                return COULD_NOT
-            db = read[0] if read else None
-            if db is None or db.data_source is None:
-                return f"New rows cannot be added. {COULD_NOT}"
-            columns = {n.lower(): (n, kind, opts) for n, kind, opts in db.columns}
-            row: dict[str, Any] = {}
-            for name, value in given:
-                column = columns.get(name.lower())
-                if column is None:
-                    names = ", ".join(n for n, _, _ in db.columns)
-                    return f"{db.title} has no {name}. Its columns are: {names}."
+            async with writing:
+                if written["rows"] >= WRITES_PER_CALL:
+                    return "This call has added all the rows it may."
                 try:
-                    row[column[0]] = _cell(*column, value)
-                except LookupError as error:
-                    return str(error)
-            try:
-                await docs.add_row(
-                    connection.http(), await session(), db.data_source, row
-                )
-            except Exception:
-                logger.exception("[%s_add_row] not added", plugin_id)
-                return COULD_NOT
-            written["rows"] += 1
+                    read = await target.all()
+                except Exception:
+                    logger.exception("[%s_add_row] not added", plugin_id)
+                    return COULD_NOT
+                db = read[0] if read else None
+                if db is None or db.data_source is None:
+                    return f"New rows cannot be added. {COULD_NOT}"
+                columns = {n.lower(): (n, kind, opts) for n, kind, opts in db.columns}
+                row: dict[str, Any] = {}
+                for name, value in given:
+                    column = columns.get(name.lower())
+                    if column is None:
+                        names = ", ".join(n for n, _, _ in db.columns)
+                        return f"{db.title} has no {name}. Its columns are: {names}."
+                    try:
+                        row[column[0]] = _cell(*column, value)
+                    except LookupError as error:
+                        return str(error)
+                try:
+                    await docs.add_row(
+                        connection.http(), await session(), db.data_source, row
+                    )
+                except Exception:
+                    logger.exception("[%s_add_row] not added", plugin_id)
+                    return COULD_NOT
+                written["rows"] += 1
             return f"Added to {db.title}: {', '.join(row)}."
 
         found.append(

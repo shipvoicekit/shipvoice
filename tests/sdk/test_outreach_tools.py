@@ -203,3 +203,42 @@ def test_instantly_adds_and_stops_through_its_api_on_mocked_http() -> None:
     assert body["campaign_id"] == "c1"
     assert body["leads"][0]["email"] == "john.doe@example.com"
     assert ("DELETE", "/api/v2/leads/l1", None) in seen
+
+
+class SlowOutreach(FakeOutreach):
+    async def add_leads(self, *a: Any, **k: Any) -> set[str]:
+        await asyncio.sleep(0.01)
+        return await super().add_leads(*a, **k)
+
+
+def test_adds_at_the_same_time_keep_to_the_limit() -> None:
+    fake = SlowOutreach()
+    add = _tools(fake, {"api_key": "k", "campaign": "c1"})["mailer_add_leads"]
+
+    async def three() -> None:
+        await asyncio.gather(
+            *(add.run({"email": f"{n}@example.com"}, Call()) for n in "abc")
+        )
+
+    asyncio.run(three())
+    assert len(fake.added) == 2
+
+
+def test_an_address_the_list_did_not_take_is_said_without_guessing_why() -> None:
+    fake = FakeOutreach()
+    fake.already = {"john.doe@example.com"}
+    found = _tools(fake, {"api_key": "k", "campaign": "c1"})
+    said = _run(found["mailer_add_leads"], {"email": "john.doe@example.com"})
+    assert "already get" not in said.lower()
+    assert "did not take" in said.lower()
+
+
+def test_stopping_says_it_leaves_this_list_only_and_a_later_add_is_tried() -> None:
+    fake = FakeOutreach()
+    found = _tools(fake, {"api_key": "k", "campaign": "c1"})
+    stop = found["mailer_stop_lead"]
+    assert "this" in stop.description.lower() and "only" in stop.description.lower()
+    said = _run(stop, {"email": "john.doe@example.com"})
+    assert "if they were on it" in said.lower()
+    _run(found["mailer_add_leads"], {"email": "john.doe@example.com"})
+    assert len(fake.added) == 1
