@@ -50,4 +50,4 @@ Stop and update one server at a time. `systemctl restart agent` sends SIGTERM:
 - Live calls finish, up to `DRAIN_TIMEOUT`.
 - Then the server stops and starts again on the new code.
 
-See [Production](https://docs.shipvoice.dev/anysfu/production) for what each setting does.
+See [Any SFU in production](https://docs.shipvoice.dev/anysfu/production) for what each setting does.

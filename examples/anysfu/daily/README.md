@@ -13,7 +13,7 @@ uv run agent.py
 ```
 
 It creates a private room, joins it as the agent and prints a link. Open the link in a
-browser and start talking. The agent talks to one person at a time in that room; phone calls ([Phone calls on Daily](https://docs.shipvoice.dev/anysfu/daily)) each get a room of their own.
+browser and start talking. The agent talks to one person at a time in that room; phone calls ([Phone calls on Daily](https://docs.shipvoice.dev/anysfu/daily/telephony)) each get a room of their own.
 
 No public URL is needed: the agent connects out to Daily. The room expires after two hours
 (`DAILY_ROOM_TTL`), and the agent exits when it does. Ctrl-C deletes the room; pass
