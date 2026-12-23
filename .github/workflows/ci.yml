@@ -104,7 +104,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [shipvoice-integration-bigin, shipvoice-integration-attio, shipvoice-integration-gmail, shipvoice-integration-instantly]
+        package: [shipvoice-integration-bigin, shipvoice-integration-attio, shipvoice-integration-gmail, shipvoice-integration-instantly, shipvoice-integration-notion, shipvoice-integration-meta-leads]
     defaults:
       run:
         working-directory: integrations/${{ matrix.package }}/ui
@@ -113,9 +113,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2.2.0
       - name: Build sdk-ui from this branch
         working-directory: shipvoice-sdk-ui
-        run: bun install --frozen-lockfile && bun run build
+        run: bun install --frozen-lockfile && bun run build && bun pm pack
+      # Packed, as npm serves it: a linked folder brings its own React.
       - name: Use it in place of the published one
-        run: npm pkg set "dependencies.@shipvoice/sdk-ui=file:../../../shipvoice-sdk-ui" && bun install
+        run: npm pkg set "dependencies.@shipvoice/sdk-ui=file:$(ls ../../../shipvoice-sdk-ui/*.tgz)" && bun install
       - name: Tsc
         run: bunx tsc --noEmit
       - name: Prettier

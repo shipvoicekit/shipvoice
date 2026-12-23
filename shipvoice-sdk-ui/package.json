@@ -1,6 +1,6 @@
 {
   "name": "@shipvoice/sdk-ui",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Build a ShipVoice integration's console page: the contract, the host hooks and the console's own components.",
   "license": "MIT",
   "repository": {
@@ -23,6 +23,10 @@
       "types": "./dist/kit/index.d.ts",
       "import": "./dist/kit/index.js"
     },
+    "./chart": {
+      "types": "./dist/chart.d.ts",
+      "import": "./dist/chart.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js"
@@ -42,7 +46,8 @@
   },
   "peerDependencies": {
     "react": "19.2.0",
-    "react-dom": "19.2.0"
+    "react-dom": "19.2.0",
+    "recharts": "3.8.0"
   },
   "devDependencies": {
     "@testing-library/react": "16.3.2",
@@ -53,6 +58,12 @@
     "react-dom": "19.2.0",
     "typescript": "5.9.3",
     "vitest": "2.1.9",
-    "prettier": "3.6.2"
+    "prettier": "3.6.2",
+    "recharts": "3.8.0"
+  },
+  "peerDependenciesMeta": {
+    "recharts": {
+      "optional": true
+    }
   }
 }

@@ -17,6 +17,9 @@ export interface FakeHostOptions {
   responses?: Record<string, unknown>;
   /** The host actions the page is given; none unless set. */
   actions?: HostActions;
+  canChange?: boolean;
+  timeZone?: string;
+  Link?: Host["Link"];
 }
 
 export interface FakeHost extends Host {
@@ -58,6 +61,9 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     connections: options.connections ?? (connection ? [connection] : []),
     api,
     ...(options.actions ? { actions: options.actions } : {}),
+    ...(options.canChange === undefined ? {} : { canChange: options.canChange }),
+    ...(options.timeZone ? { timeZone: options.timeZone } : {}),
+    ...(options.Link ? { Link: options.Link } : {}),
     toast: {
       success: (message) => toasts.push({ kind: "success", message }),
       error: (message) => toasts.push({ kind: "error", message }),

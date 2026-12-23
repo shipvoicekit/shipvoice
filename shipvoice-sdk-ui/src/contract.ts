@@ -30,6 +30,10 @@ export interface IntegrationTab {
   readonly icon?: ComponentType;
   /** What the tab shows, under the console's tab strip. */
   readonly Panel: ComponentType;
+  /** A wide table: the panel takes all the width there is. */
+  readonly wide?: boolean;
+  /** The console draws the saved account under this panel, and has no Account tab of its own. */
+  readonly account?: boolean;
 }
 
 /** What an integration's UI package default-exports. */
@@ -38,11 +42,15 @@ export interface IntegrationUI {
   readonly id: string;
   /** The integration's own tabs, between the console's Tools and Account. */
   readonly tabs?: readonly IntegrationTab[];
+  /** One sentence on what connecting brings, shown on the tabs before there is a connection. */
+  readonly beforeConnecting?: string;
   /**
    * The whole page under the console's header, replacing its tabs. Only for an
    * integration whose page cannot be tabs; prefer tabs.
    */
   readonly Page?: ComponentType;
+  /** Drawn under the saved account, on the console's Account tab. */
+  readonly Account?: ComponentType;
   /** Replaces the console's standard connect form when present. */
   readonly Connect?: ComponentType<ConnectProps>;
   /** Drawn on a contact's page when present. */

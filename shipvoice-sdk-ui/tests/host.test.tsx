@@ -1,11 +1,14 @@
 import { render, screen } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import {
+  HostLink,
   standaloneHost,
+  useCanChange,
   useConnection,
   useHostActions,
   useHostApi,
   useProject,
+  useTimeZone,
   useToast,
 } from "../src";
 import { WithHost, fakeHost } from "../src/testing";
@@ -135,4 +138,46 @@ test("a host with no actions gives the same empty actions every render", () => {
     </WithHost>,
   );
   expect(seen[0]).toBe(seen[1]);
+});
+
+function Record() {
+  return (
+    <p>
+      <HostLink to={{ contact: "c1" }}>Daniel Kim</HostLink>
+      <span>{useCanChange() ? "may change" : "may only read"}</span>
+      <span>{useTimeZone()}</span>
+    </p>
+  );
+}
+
+test("a page follows the host's links, zone and what the person may do", () => {
+  render(
+    <WithHost
+      host={fakeHost({
+        canChange: false,
+        timeZone: "America/Toronto",
+        Link: ({ to, children }) => (
+          <a href={typeof to === "object" && "contact" in to ? `/c/${to.contact}` : "/"}>
+            {children}
+          </a>
+        ),
+      })}
+    >
+      <Record />
+    </WithHost>,
+  );
+  expect(screen.getByRole("link", { name: "Daniel Kim" }).getAttribute("href")).toBe("/c/c1");
+  expect(screen.getByText("may only read")).toBeTruthy();
+  expect(screen.getByText("America/Toronto")).toBeTruthy();
+});
+
+test("a page on a host without records shows the words, not a dead link", () => {
+  render(
+    <WithHost host={fakeHost()}>
+      <Record />
+    </WithHost>,
+  );
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByText("Daniel Kim")).toBeTruthy();
+  expect(screen.getByText("may change")).toBeTruthy();
 });

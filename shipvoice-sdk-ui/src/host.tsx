@@ -1,4 +1,10 @@
-import { createContext, useContext, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  type ComponentType,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import type { HostActions } from "./actions.js";
 
 /** The project the console has open. */
@@ -31,6 +37,20 @@ export interface Toast {
   error(message: string): void;
 }
 
+/** One of the host's own records or pages, for a link to it. */
+export type HostPlace =
+  | { contact: string }
+  | { prospect: string }
+  | { agent: string }
+  | "knowledge";
+
+export interface HostLinkProps {
+  to: HostPlace;
+  className?: string;
+  onClick?: (e: MouseEvent) => void;
+  children: ReactNode;
+}
+
 /** Everything the console gives an integration's page. */
 export interface Host {
   project: Project;
@@ -43,6 +63,12 @@ export interface Host {
    */
   actions?: HostActions;
   toast: Toast;
+  /** Whether the signed-in person may change settings; true when the host does not say. */
+  canChange?: boolean;
+  /** The time zone the host shows times in; the browser's own when the host does not say. */
+  timeZone?: string;
+  /** How the host links to its own records; a page without one shows plain text. */
+  Link?: ComponentType<HostLinkProps>;
 }
 
 const HostContext = createContext<Host | null>(null);
@@ -89,4 +115,38 @@ export function useProject(): Project {
 
 export function useToast(): Toast {
   return useHost("useToast").toast;
+}
+
+/** Whether the signed-in person may change settings here. */
+export function useCanChange(): boolean {
+  return useHost("useCanChange").canChange ?? true;
+}
+
+/** The time zone to show times in. */
+export function useTimeZone(): string {
+  return useHost("useTimeZone").timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+const MOMENT: Intl.DateTimeFormatOptions = {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+};
+
+/** Writes an instant ('Dec 23, 3:00 PM') in the host's time zone. */
+export function useWhen(options: Intl.DateTimeFormatOptions = MOMENT): (iso: string) => string {
+  const timeZone = useTimeZone();
+  return (iso) => new Date(iso).toLocaleString(undefined, { timeZone, ...options });
+}
+
+/** Why a call failed, in the server's words; the fallback when it never answered. */
+export function reasonOf(error: unknown, fallback: string): string {
+  return error instanceof Error && "status" in error && error.message ? error.message : fallback;
+}
+
+/** A link to one of the host's records, or its words alone when the host has no such page. */
+export function HostLink(props: HostLinkProps) {
+  const { Link } = useHost("HostLink");
+  return Link ? <Link {...props} /> : <span className={props.className}>{props.children}</span>;
 }
