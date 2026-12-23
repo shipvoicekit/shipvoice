@@ -10,7 +10,9 @@ ours Monday 0 to Sunday 6; its time zones are a fixed list (zones.py).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime
+from html import escape
 from typing import Any
 
 import httpx
@@ -461,3 +463,31 @@ class InstantlyOutreach:
     ) -> Email | None:
         found = await InstantlyApi(client, s.token).email(email_id)
         return email_of(found) if found else None
+
+    async def reply(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        email_id: str,
+        *,
+        mailbox: str,
+        subject: str,
+        text: str,
+        html: str = "",
+        cc: Sequence[str] = (),
+    ) -> Email:
+        body: dict[str, Any] = {
+            "reply_to_uuid": email_id,
+            "eaccount": mailbox,
+            "subject": subject,
+            # Instantly keeps a line break only in HTML.
+            "body": {
+                "text": text,
+                "html": html or "<br/>".join(escape(text).splitlines()),
+            },
+        }
+        if cc:
+            body["cc_address_email_list"] = ",".join(cc)
+        sent = email_of(await InstantlyApi(client, s.token).reply(body))
+        # Instantly may leave out who sent it, and that it was sent.
+        return replace(sent, sent=True, sender=sent.sender or mailbox.lower())

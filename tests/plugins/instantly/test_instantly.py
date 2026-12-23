@@ -495,6 +495,80 @@ def test_an_email_instantly_no_longer_has_reads_as_none():
     assert _run(gone, lambda c, s: OUTREACH.email(c, s, "e-9")) is None  # type: ignore[arg-type]
 
 
+def _reply(answer: Any, **over: Any) -> Any:
+    asked = {"mailbox": "alex@getacme.test", "subject": "Re: A question", **over}
+    asked.setdefault("text", "Hi Ada,\n\nTuesday at 2 < 3 works.")
+    return _run(answer, lambda c, s: OUTREACH.reply(c, s, "e-3", **asked))
+
+
+def test_a_reply_goes_from_the_mailbox_it_reached_and_keeps_its_line_breaks():
+    asked: list[Any] = []
+
+    def inbox(request: httpx.Request) -> httpx.Response:
+        asked.append((request.method, request.url.path, json.loads(request.content)))
+        # Instantly promises neither who sent it nor its type.
+        made = _mail(4, thread_id="t-3")
+        del made["from_address_email"], made["ue_type"]
+        return httpx.Response(200, json=made)
+
+    sent = _reply(inbox, cc=["bo@lead.test", "cy@lead.test"])
+    assert asked == [
+        (
+            "POST",
+            "/api/v2/emails/reply",
+            {
+                "reply_to_uuid": "e-3",
+                "eaccount": "alex@getacme.test",
+                "subject": "Re: A question",
+                "body": {
+                    "text": "Hi Ada,\n\nTuesday at 2 < 3 works.",
+                    "html": "Hi Ada,<br/><br/>Tuesday at 2 &lt; 3 works.",
+                },
+                "cc_address_email_list": "bo@lead.test,cy@lead.test",
+            },
+        )
+    ]
+    assert (sent.id, sent.thread_id, sent.sent, sent.sender) == (
+        "e-4",
+        "t-3",
+        True,
+        "alex@getacme.test",
+    )
+
+
+def test_a_reply_written_in_html_goes_as_it_was_written():
+    bodies: list[Any] = []
+
+    def inbox(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content)["body"])
+        return httpx.Response(200, json=_mail(4))
+
+    _reply(inbox, text="Hello", html="<p>Hello</p>")
+    assert bodies == [{"text": "Hello", "html": "<p>Hello</p>"}]
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "raised"),
+    [
+        (400, {"message": "Bad mailbox"}, OutreachRefused),
+        (400, {"message": "Lost", "send_outcome_unknown": True}, OutreachUnreachable),
+        (502, {"message": "Bad gateway"}, OutreachUnreachable),
+    ],
+)
+def test_a_reply_that_may_have_gone_out_is_not_called_refused(
+    status: int, body: Any, raised: type[Exception]
+):
+    asked: list[int] = []
+
+    def fails(request: httpx.Request) -> httpx.Response:
+        asked.append(1)
+        return httpx.Response(status, json=body)
+
+    with pytest.raises(raised):
+        _reply(fails)
+    assert len(asked) == 1
+
+
 # The console page's own routes, run as any host runs them.
 
 
