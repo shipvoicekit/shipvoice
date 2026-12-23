@@ -101,7 +101,10 @@ models = ["shipvoice[anthropic]", "shipvoice[assemblyai]", "shipvoice[asyncai]",
 cloudflare = ["livekit-agents>=1.9.2,<1.10", "aiohttp>=3.10", "numpy>=1.26", "aiortc==1.17.2; python_version >= '3.12'", "aioice==0.15.1; python_version >= '3.12'", "av==19.1.0; python_version >= '3.12'", "pylibsrtp==1.2.0; python_version >= '3.12'", "pyee==16.1.1; python_version >= '3.12'", "google-crc32c==1.9.1; python_version >= '3.12'"]
 daily = ["livekit-agents>=1.9.2,<1.10", "aiohttp>=3.10", "numpy>=1.26", "daily-python==0.40.0"]
 transports = ["shipvoice[cloudflare,daily]"]
-all = ["shipvoice[livekit,serve,plugins,models,transports]"]
+# Registers: a LiveKit agent that speaks in the register the caller, the topic and
+# the moment call for. LiveKit Agents 1.9.1 brings the decision models it can use.
+registers = ["livekit-agents>=1.9.1,<2"]
+all = ["shipvoice[livekit,serve,plugins,models,transports,registers]"]
 
 [project.urls]
 Repository = "https://github.com/shipvoicekit/shipvoice"
@@ -224,6 +227,7 @@ packages = [
     "shipvoice.plugins.treg",
     "shipvoice.plugins.twilio",
     "shipvoice.plugins.x",
+    "shipvoice.registers",
 ]
 mypy_path = "src"
 namespace_packages = true

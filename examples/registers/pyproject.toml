@@ -1,0 +1,18 @@
+[project]
+name = "example-registers"
+version = "0.1.0"
+description = "A LiveKit agent that speaks in the register the caller, topic and moment call for, via ShipVoice registers"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+    "shipvoice[registers]",
+    "livekit-plugins-openai>=1.9,<2",
+    "livekit-plugins-silero>=1.9,<2",
+    "python-dotenv>=1.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+shipvoice = { path = "../..", editable = true }
