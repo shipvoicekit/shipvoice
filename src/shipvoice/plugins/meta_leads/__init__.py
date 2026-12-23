@@ -51,7 +51,8 @@ plugin = Integration(
     category="Leads",
     source="business.facebook.com, under Settings, System users",
     sign_in="System user token",
-    does="Call each new lead from the client's Facebook and Instagram lead ads.",
+    does="Bring in each new lead from the client's Facebook and Instagram lead"
+    " ads. Each form must ask for a phone number or an email.",
     fields=(
         Field(
             "access_token",
