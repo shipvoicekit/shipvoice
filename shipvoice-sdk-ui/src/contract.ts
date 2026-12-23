@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 /** The contract line this package implements; a console accepts plugins on its own line. */
 export const UI_CONTRACT_VERSION = "0.1";
@@ -7,6 +7,11 @@ const ID = /^[a-z][a-z0-9_]{1,39}$/;
 
 /** What a connect form is given when an integration draws its own. */
 export interface ConnectProps {
+  /** Whether the dialog is showing; the console opens it from Connect and Replace. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The integration's mark, as the console draws it. */
+  logo?: ReactNode;
   /** Call once the connection is saved; the console then shows the integration's page. */
   onConnected: () => void;
 }

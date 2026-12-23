@@ -29,6 +29,7 @@ export * from "./sheet.js";
 export * from "./skeleton.js";
 export * from "./sort-head.js";
 export * from "./spinner.js";
+export * from "./step.js";
 export * from "./switch.js";
 export * from "./table.js";
 export * from "./tabs.js";

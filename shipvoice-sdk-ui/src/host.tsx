@@ -42,6 +42,8 @@ export type HostPlace =
   | { contact: string }
   | { prospect: string }
   | { agent: string }
+  | { alert: string }
+  | "alerts"
   | "knowledge";
 
 export interface HostLinkProps {

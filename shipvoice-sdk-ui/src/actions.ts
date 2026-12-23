@@ -133,7 +133,44 @@ export interface TeamMailbox {
   private?: boolean;
 }
 
+/** One of the host's alerts that posts to a channel. */
+export interface PostingAlert {
+  id: string;
+  name: string;
+  /** What sets it off, in the host's words: "Above 5 calls in an hour, every agent". */
+  when: string;
+  last_fired_at: string | null;
+  on: boolean;
+}
+
+/** One message an alert posted to a channel, and whether it arrived. */
+export interface AlertDelivery {
+  at: string;
+  alert: string;
+  kind: "fired" | "repeat" | "resolved";
+  delivered: boolean;
+  /** Why it did not arrive, in the vendor's words. */
+  error: string | null;
+}
+
+/** A place the host's alerts post to, once connected. */
+export interface AlertChannel {
+  /** Where they post: the channel, or the workspace it belongs to. */
+  name: string;
+}
+
 export interface HostActions {
+  /**
+   * The host's alerts, for an integration they post to. 'channel' is the
+   * integration's id. The host keeps what connect is given sealed, after the
+   * vendor answers for it.
+   */
+  alerts?: {
+    /** The project's alerts that post there, and every message they sent, newest first. */
+    posting: (channel: string) => Promise<{ alerts: PostingAlert[]; deliveries: AlertDelivery[] }>;
+    turn: (alertId: string, on: boolean) => Promise<void>;
+    connect: (channel: string, values: Record<string, string>) => Promise<AlertChannel>;
+  };
   /** The team, for picking who something belongs to. */
   people?: () => Promise<Person[]>;
   /** Contacts that match the words, with an email when the host has one. */

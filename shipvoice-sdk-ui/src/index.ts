@@ -32,6 +32,8 @@ export {
 export { HostApiError, isOwnPath, scopedApi } from "./api.js";
 export { standaloneHost, type StandaloneHostOptions } from "./standalone.js";
 export type {
+  AlertChannel,
+  AlertDelivery,
   ContactRef,
   ContactsAdded,
   EmailStep,
@@ -43,6 +45,7 @@ export type {
   ListedProspect,
   Person,
   PersonLinks,
+  PostingAlert,
   ProspectList,
   ProspectsSent,
   TeamMailbox,
