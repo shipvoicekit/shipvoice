@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import type { HostActions } from "./actions.js";
+import type { PageFrameProps } from "./page.js";
 
 /** The project the console has open. */
 export interface Project {
@@ -71,6 +72,10 @@ export interface Host {
   timeZone?: string;
   /** How the host links to its own records; a page without one shows plain text. */
   Link?: ComponentType<HostLinkProps>;
+  /** The host's header and tab strip around a page that draws all of itself. */
+  Frame?: ComponentType<PageFrameProps>;
+  /** A hook for such a page's open tab, kept in the host's address. */
+  useTab?: (first: string) => [string, (id: string) => void];
   /** Opens the integration's connect dialog again, to replace the connection. */
   reconnect?: () => void;
   /** Tells the host the connection was made, replaced or removed on this page. */
@@ -136,6 +141,11 @@ export function useConnecting(): { reconnect: () => void; connectionChanged: () 
   return { reconnect, connectionChanged };
 }
 
+/** For PageFrame and usePageTab, which a page uses instead. */
+export function useFrame(): Pick<Host, "Frame" | "useTab"> {
+  return useHost("PageFrame");
+}
+
 /** The time zone to show times in. */
 export function useTimeZone(): string {
   return useHost("useTimeZone").timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -152,6 +162,21 @@ const MOMENT: Intl.DateTimeFormatOptions = {
 export function useWhen(options: Intl.DateTimeFormatOptions = MOMENT): (iso: string) => string {
   const timeZone = useTimeZone();
   return (iso) => new Date(iso).toLocaleString(undefined, { timeZone, ...options });
+}
+
+/** How long ago an instant was, in the browser's words ('2 hours ago', 'yesterday'). */
+export function ago(at: string, now = Date.now()): string {
+  const seconds = Math.round((new Date(at).getTime() - now) / 1000);
+  const fmt = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["day", 86_400],
+    ["hour", 3_600],
+    ["minute", 60],
+  ];
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size) return fmt.format(Math.round(seconds / size), unit);
+  }
+  return fmt.format(0, "minute");
 }
 
 /** Why a call failed, in the server's words; the fallback when it never answered. */

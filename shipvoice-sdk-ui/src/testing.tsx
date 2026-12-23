@@ -20,6 +20,8 @@ export interface FakeHostOptions {
   canChange?: boolean;
   timeZone?: string;
   Link?: Host["Link"];
+  Frame?: Host["Frame"];
+  useTab?: Host["useTab"];
   reconnect?: Host["reconnect"];
   connectionChanged?: Host["connectionChanged"];
 }
@@ -66,6 +68,8 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     ...(options.canChange === undefined ? {} : { canChange: options.canChange }),
     ...(options.timeZone ? { timeZone: options.timeZone } : {}),
     ...(options.Link ? { Link: options.Link } : {}),
+    ...(options.Frame ? { Frame: options.Frame } : {}),
+    ...(options.useTab ? { useTab: options.useTab } : {}),
     ...(options.reconnect ? { reconnect: options.reconnect } : {}),
     ...(options.connectionChanged ? { connectionChanged: options.connectionChanged } : {}),
     toast: {

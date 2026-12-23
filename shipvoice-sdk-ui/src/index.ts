@@ -20,6 +20,7 @@ export {
   useConnecting,
   useTimeZone,
   useWhen,
+  ago,
   reasonOf,
   HostLink,
   type HostLinkProps,
@@ -30,6 +31,7 @@ export {
   type Project,
   type Toast,
 } from "./host.js";
+export { PageFrame, usePageTab, type PageFrameProps, type PageTab } from "./page.js";
 export { HostApiError, isOwnPath, scopedApi } from "./api.js";
 export { standaloneHost, type StandaloneHostOptions } from "./standalone.js";
 export type {
