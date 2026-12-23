@@ -16,6 +16,7 @@ import {
   SelectContent,
   SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
   Skeleton,
@@ -31,22 +32,35 @@ export interface Settings {
   campaigns: string[];
   /** The one pipeline kept in step; null keeps every pipeline. */
   pipeline: string | null;
-  pipelines: { id: string; name: string }[];
+  /** Each with its stages, in Bigin's order. */
+  pipelines: { id: string; name: string; stages: string[] }[];
+  /** Where a new contact's deal starts; null starts none. */
+  deal: NewDeal | null;
   call_notes: boolean;
   /** Why the last change was not made, when it was not. */
   refused: string | null;
 }
 
-/** What '/settings' takes: any of the three, null to clear one. */
+/** A stage of a pipeline, the pipeline by id and the stage by name. */
+export interface NewDeal {
+  pipeline: string;
+  stage: string;
+}
+
+/** What '/settings' takes: any of the four, null to clear one. */
 export interface SettingsChange {
   campaign?: string | null;
   pipeline?: string | null;
+  deal?: NewDeal | null;
   call_notes?: boolean;
 }
 
 const EVERY = "every";
 
-/** Bigin's one tab: a line only when something needs attention, and three settings. */
+/** One value for the stage picker; an id has no slash. */
+const place = (d: NewDeal): string => `${d.pipeline}/${d.stage}`;
+
+/** Bigin's one tab: a line only when something needs attention, and four settings. */
 export function SyncPanel() {
   const api = useHostApi();
   const toast = useToast();
@@ -54,6 +68,8 @@ export function SyncPanel() {
   const [error, setError] = useState<string | null>(null);
   // On before a campaign is picked: the picker shows, nothing is saved yet.
   const [leads, setLeads] = useState(false);
+  // The same, before a stage is picked.
+  const [deals, setDeals] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -62,6 +78,7 @@ export function SyncPanel() {
         if (!live) return;
         setSettings(s);
         setLeads(s.campaign !== null);
+        setDeals(s.deal !== null);
       },
       (e: unknown) =>
         live && setError(e instanceof Error ? e.message : String(e)),
@@ -90,6 +107,7 @@ export function SyncPanel() {
       setLeads(
         saved.campaign !== null || (next.campaign === undefined && leads),
       );
+      setDeals(saved.deal !== null || (next.deal === undefined && deals));
       if (saved.refused) toast.error(saved.refused);
       else toast.success(said);
     } catch (e) {
@@ -103,6 +121,18 @@ export function SyncPanel() {
       void change({ campaign: null }, "New Bigin leads are not called.");
     else setLeads(false);
   }
+
+  function switchDeals(on: boolean): void {
+    if (on) setDeals(true);
+    else if (settings?.deal)
+      void change({ deal: null }, "New contacts start no deal.");
+    else setDeals(false);
+  }
+
+  // A deal starts on a board, so only in a pipeline kept in step.
+  const kept = settings.pipelines.filter(
+    (p) => settings.pipeline === null || p.id === settings.pipeline,
+  );
 
   const pipelineName = (id: string): string =>
     settings.pipelines.find((p) => p.id === id)?.name ?? "That pipeline";
@@ -187,6 +217,57 @@ export function SyncPanel() {
                 Its deals and stages become a board, kept in step both ways.
               </FieldDescription>
             </Field>
+            <FieldSeparator />
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="bigin-deals">
+                  Start a deal for new contacts
+                </FieldLabel>
+                <FieldDescription>
+                  Each new contact in ShipVoice gets a deal in Bigin.
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="bigin-deals"
+                checked={deals}
+                onCheckedChange={switchDeals}
+              />
+            </Field>
+            {deals && (
+              <Field className="max-w-sm">
+                <FieldLabel htmlFor="bigin-stage">Stage</FieldLabel>
+                <Select
+                  value={settings.deal ? place(settings.deal) : ""}
+                  onValueChange={(value) => {
+                    const at = value.indexOf("/");
+                    const stage = value.slice(at + 1);
+                    void change(
+                      { deal: { pipeline: value.slice(0, at), stage } },
+                      `New contacts start in ${stage}.`,
+                    );
+                  }}
+                >
+                  <SelectTrigger id="bigin-stage">
+                    <SelectValue placeholder="Pick a stage" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {kept.map((p) => (
+                      <SelectGroup key={p.id}>
+                        <SelectLabel>{p.name}</SelectLabel>
+                        {p.stages.map((stage) => (
+                          <SelectItem
+                            key={stage}
+                            value={place({ pipeline: p.id, stage })}
+                          >
+                            {stage}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
             <FieldSeparator />
             <Field orientation="horizontal">
               <FieldContent>
