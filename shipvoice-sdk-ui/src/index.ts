@@ -17,6 +17,7 @@ export {
   useHostActions,
   useToast,
   useCanChange,
+  useConnecting,
   useTimeZone,
   useWhen,
   reasonOf,

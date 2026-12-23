@@ -11,6 +11,7 @@ export * from "./card.js";
 export * from "./char-count.js";
 export * from "./checkbox.js";
 export * from "./chip.js";
+export * from "./copy-button.js";
 export * from "./dialog.js";
 export * from "./dropdown-menu.js";
 export * from "./empty.js";

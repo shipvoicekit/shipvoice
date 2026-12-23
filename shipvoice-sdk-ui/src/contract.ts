@@ -10,6 +10,8 @@ export interface ConnectProps {
   /** Whether the dialog is showing; the console opens it from Connect and Replace. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** A connection is there already: this replaces it. */
+  replacing?: boolean;
   /** The integration's mark, as the console draws it. */
   logo?: ReactNode;
   /** Call once the connection is saved; the console then shows the integration's page. */
@@ -54,7 +56,10 @@ export interface IntegrationUI {
    * integration whose page cannot be tabs; prefer tabs.
    */
   readonly Page?: ComponentType;
-  /** Drawn under the saved account, on the console's Account tab. */
+  /**
+   * Drawn under the saved account, on the console's Account tab. An integration that keeps its
+   * own connection, with no saved account, draws the whole tab.
+   */
   readonly Account?: ComponentType;
   /** Replaces the console's standard connect form when present. */
   readonly Connect?: ComponentType<ConnectProps>;

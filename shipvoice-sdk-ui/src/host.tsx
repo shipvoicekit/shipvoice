@@ -71,7 +71,13 @@ export interface Host {
   timeZone?: string;
   /** How the host links to its own records; a page without one shows plain text. */
   Link?: ComponentType<HostLinkProps>;
+  /** Opens the integration's connect dialog again, to replace the connection. */
+  reconnect?: () => void;
+  /** Tells the host the connection was made, replaced or removed on this page. */
+  connectionChanged?: () => void;
 }
+
+const noop = (): void => undefined;
 
 const HostContext = createContext<Host | null>(null);
 
@@ -122,6 +128,12 @@ export function useToast(): Toast {
 /** Whether the signed-in person may change settings here. */
 export function useCanChange(): boolean {
   return useHost("useCanChange").canChange ?? true;
+}
+
+/** The host's part of a connection this page keeps itself: its dialog, and word of a change. */
+export function useConnecting(): { reconnect: () => void; connectionChanged: () => void } {
+  const { reconnect = noop, connectionChanged = noop } = useHost("useConnecting");
+  return { reconnect, connectionChanged };
 }
 
 /** The time zone to show times in. */
