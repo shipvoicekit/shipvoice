@@ -6,8 +6,8 @@
 # pytest==9.1.1 (see .github/workflows/ci.yml).
 [project]
 name = "shipvoice"
-version = "0.3.0"
-description = "Open source plugins and models for LiveKit Agents voice agents, and the SDK to build your own"
+version = "0.4.0"
+description = "Open source plugins, models, transports and registers for LiveKit Agents voice agents, and the SDK to build your own"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
