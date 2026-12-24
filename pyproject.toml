@@ -6,7 +6,7 @@
 # pytest==9.1.1 (see .github/workflows/ci.yml).
 [project]
 name = "shipvoice"
-version = "0.7.0"
+version = "0.8.0"
 description = "Open source plugins, models, transports and registers for LiveKit Agents voice agents, and the SDK to build your own"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -101,7 +101,9 @@ models = ["shipvoice[anthropic]", "shipvoice[assemblyai]", "shipvoice[asyncai]",
 # than 'livekit': the transports lean on LiveKit Agents internals that
 # tests/anysfu/test_livekit_internals.py watches. Cloudflare's WebRTC mode needs
 # Python 3.12 or newer; on 3.11 its packages are left out and the WebSocket mode runs.
-cloudflare = ["livekit-agents>=1.9.2,<1.10", "aiohttp>=3.10", "numpy>=1.26", "aiortc==1.17.2; python_version >= '3.12'", "aioice==0.15.1; python_version >= '3.12'", "av==19.1.0; python_version >= '3.12'", "pylibsrtp==1.2.0; python_version >= '3.12'", "pyee==16.1.1; python_version >= '3.12'", "google-crc32c==1.9.1; python_version >= '3.12'"]
+# Its 'images' (Pillow) decodes the caller's video frames (session.input.video,
+# latest_frame, with_latest_frame).
+cloudflare = ["livekit-agents[images]>=1.9.2,<1.10", "aiohttp>=3.10", "numpy>=1.26", "aiortc==1.17.2; python_version >= '3.12'", "aioice==0.15.1; python_version >= '3.12'", "av==19.1.0; python_version >= '3.12'", "pylibsrtp==1.2.0; python_version >= '3.12'", "pyee==16.1.1; python_version >= '3.12'", "google-crc32c==1.9.1; python_version >= '3.12'"]
 daily = ["livekit-agents>=1.9.2,<1.10", "aiohttp>=3.10", "numpy>=1.26", "daily-python==0.40.0"]
 anysfu = ["shipvoice[cloudflare,daily]"]
 # Registers: a LiveKit agent that speaks in the register the caller, the topic and

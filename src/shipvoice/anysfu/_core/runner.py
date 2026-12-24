@@ -43,6 +43,8 @@ from typing import Any, Protocol
 from livekit import api, rtc
 from livekit.agents import AgentServer, AgentSession, JobContext, get_job_context
 from livekit.agents.ipc.mock_room import create_mock_room
+from livekit.agents.types import NOT_GIVEN
+from livekit.agents.voice.room_io import RoomOptions
 from livekit.agents.worker import JobExecutorType, ServerEnvOption
 
 from .capacity import Capacity
@@ -167,10 +169,15 @@ def install_session_hook() -> None:
         if call is None:
             return await original(self, *args, **kwargs)
         found = _input_filter(kwargs, ctx.room if ctx is not None else None)
+        options = RoomOptions._ensure_options(
+            kwargs.get("room_options", NOT_GIVEN),
+            room_input_options=kwargs.get("room_input_options", NOT_GIVEN),
+            room_output_options=kwargs.get("room_output_options", NOT_GIVEN),
+        )
         for key in _ROOM_KWARGS:
             kwargs.pop(key, None)
         kwargs.setdefault("record", False)
-        _bind(call, ctx, self, found)
+        _bind(call, ctx, self, found, options)
         return await original(self, *args, **kwargs)
 
     AgentSession.start = start  # type: ignore[method-assign]
@@ -375,8 +382,9 @@ def _bind(
     ctx: JobContext,
     session: AgentSession,
     found: tuple[Any, int, int] | None = None,
+    options: RoomOptions | None = None,
 ) -> None:
-    """On the job's loop: give the session the call's audio and tie their lifetimes."""
+    """On the job's loop: give the session the call's media and tie their lifetimes."""
     t = call.transport
     call.job = ctx
     call.job_loop = asyncio.get_running_loop()
@@ -389,7 +397,7 @@ def _bind(
             room=ctx.job.room.name,
             caller=call.caller.identity if call.caller is not None else "caller",
         )
-    attach(session, t)
+    attach(session, t, options)
     t.audio_input.start()
     t.audio_output.start()
 

@@ -3,9 +3,11 @@
 ``run_app(server)`` serves a LiveKit ``AgentServer`` here. ``create_app`` is the same server
 as an aiohttp app. ``CloudflareAdapters`` and ``CloudflareTransport`` are the lower-level
 pieces for running your own server. ``phone`` adds phone calls through SIP dial-in.
+``latest_frame`` and ``with_latest_frame`` hand the caller's video to the LLM.
 """
 
 import shipvoice.anysfu.transports.cloudflare._extra  # noqa: F401  (first: names the extra)
+from shipvoice.anysfu._core.video import latest_frame, with_latest_frame
 
 from .api import CloudflareError, RealtimeSFU
 from .phone import PhoneConfig, PhoneLine
@@ -21,5 +23,7 @@ __all__ = [
     "PhoneLine",
     "RealtimeSFU",
     "create_app",
+    "latest_frame",
     "run_app",
+    "with_latest_frame",
 ]

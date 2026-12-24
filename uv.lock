@@ -3848,7 +3848,7 @@ wheels = [
 
 [[package]]
 name = "shipvoice"
-version = "0.7.0"
+version = "0.8.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -3867,7 +3867,7 @@ all = [
     { name = "fastapi" },
     { name = "google-auth" },
     { name = "google-crc32c", marker = "python_full_version >= '3.12'" },
-    { name = "livekit-agents" },
+    { name = "livekit-agents", extra = ["images"] },
     { name = "livekit-plugins-ai-coustics" },
     { name = "livekit-plugins-anthropic" },
     { name = "livekit-plugins-assemblyai" },
@@ -3929,7 +3929,7 @@ anysfu = [
     { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "daily-python" },
     { name = "google-crc32c", marker = "python_full_version >= '3.12'" },
-    { name = "livekit-agents" },
+    { name = "livekit-agents", extra = ["images"] },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pyee", marker = "python_full_version >= '3.12'" },
@@ -3959,7 +3959,7 @@ cloudflare = [
     { name = "aiortc", marker = "python_full_version >= '3.12'" },
     { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "google-crc32c", marker = "python_full_version >= '3.12'" },
-    { name = "livekit-agents" },
+    { name = "livekit-agents", extra = ["images"] },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pyee", marker = "python_full_version >= '3.12'" },
@@ -4178,10 +4178,10 @@ requires-dist = [
     { name = "google-auth", marker = "extra == 'google-drive'", specifier = "==2.63.7" },
     { name = "google-crc32c", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==1.9.1" },
     { name = "httpx", specifier = ">=0.28.1,<1" },
-    { name = "livekit-agents", marker = "extra == 'cloudflare'", specifier = ">=1.9.2,<1.10" },
     { name = "livekit-agents", marker = "extra == 'daily'", specifier = ">=1.9.2,<1.10" },
     { name = "livekit-agents", marker = "extra == 'livekit'", specifier = ">=1.9.1,<2" },
     { name = "livekit-agents", marker = "extra == 'registers'", specifier = ">=1.9.1,<2" },
+    { name = "livekit-agents", extras = ["images"], marker = "extra == 'cloudflare'", specifier = ">=1.9.2,<1.10" },
     { name = "livekit-plugins-ai-coustics", marker = "extra == 'livekit-cloud'", specifier = "==0.3.1" },
     { name = "livekit-plugins-anthropic", marker = "extra == 'anthropic'", specifier = "==1.9.6" },
     { name = "livekit-plugins-assemblyai", marker = "extra == 'assemblyai'", specifier = "==1.9.6" },

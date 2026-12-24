@@ -109,12 +109,13 @@ class RealtimeSFU:
     # -- WebSocket adapters --------------------------------------------------------------
 
     async def adapter_egress(
-        self, session_id: str, track_name: str, endpoint: str
+        self, session_id: str, track_name: str, endpoint: str, *, codec: str = "pcm"
     ) -> str:
         """Stream an existing publication to ``endpoint``.
 
         An Opus publication arrives as 48 kHz stereo PCM. A G.711 publication (a SIP caller)
-        arrives as its raw 8 kHz G.711 bytes, 160 per 20 ms, with no word on which law.
+        arrives as its raw 8 kHz G.711 bytes, 160 per 20 ms, with no word on which law. With
+        ``codec="jpeg"`` a video publication arrives as JPEG frames (about 1 per second).
         """
         data = await self._call(
             "POST",
@@ -126,7 +127,7 @@ class RealtimeSFU:
                         "sessionId": session_id,
                         "trackName": track_name,
                         "endpoint": endpoint,
-                        "outputCodec": "pcm",
+                        "outputCodec": codec,
                     }
                 ]
             },

@@ -161,11 +161,12 @@ if __name__ == "__main__":
 | Cloudflare | [Guide](https://docs.shipvoice.dev/anysfu/cloudflare/web-browser) | [Guide](https://docs.shipvoice.dev/anysfu/cloudflare/telephony) | [Code](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/cloudflare) |
 | Daily | [Guide](https://docs.shipvoice.dev/anysfu/daily/web-browser) | [Guide](https://docs.shipvoice.dev/anysfu/daily/telephony) | [Code](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/daily) |
 
+On Cloudflare the agent can also see the caller's camera or screen, send live captions and take
+typed chat: see [video, captions and chat](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/cloudflare#video-captions-and-chat).
+
 Going live? Read [Any SFU in production](https://docs.shipvoice.dev/anysfu/production).
 
 ## Memory
-
-> Early version: tested in code, not yet against real Mem0 and Zep accounts.
 
 Your agent remembers each caller between calls: they prefer mornings, they're waiting on a quote. Swap
 LiveKit's `Agent` for `Mem0Agent` or `ZepAgent`:
@@ -184,8 +185,6 @@ Set `SHIPVOICE_MEM0_KEY`. Memories belong to the caller's phone number, and a hi
 Read more: [Mem0](https://docs.shipvoice.dev/memory/mem0), [Zep](https://docs.shipvoice.dev/memory/zep).
 
 ## Knowledge
-
-> Early version: tested in code, not yet against real accounts.
 
 Your agent answers from your own documents: a price list, opening hours, a policy. `Knowledge` copies a
 source into a vector database and gives the agent one search tool:
