@@ -1,12 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import type { HostActions } from "@shipvoice/sdk-ui";
 import { WithHost, fakeHost } from "@shipvoice/sdk-ui/testing";
-import instantly, {
-  CampaignsPanel,
-  MailboxesPanel,
-  type InstantlyCampaign,
-} from "../src";
-import { CampaignPeople } from "../src/CampaignPeople";
+import instantly, { MailboxesPanel } from "../src";
 
 const boxes = [
   {
@@ -32,15 +27,6 @@ const team: HostActions = {
   searchContacts: () => Promise.resolve([]),
 };
 
-const campaign: InstantlyCampaign = {
-  id: "c1",
-  name: "Dentists in Ohio",
-  status: "paused",
-  leads: 40,
-  sent: 200,
-  replies: 10,
-};
-
 function shown(
   page: React.ReactNode,
   responses: Record<string, unknown>,
@@ -51,12 +37,9 @@ function shown(
   return host;
 }
 
-test("Instantly's page adds a Mailboxes and a Campaigns tab", () => {
+test("Instantly's page adds a Mailboxes tab", () => {
   expect(instantly.id).toBe("instantly");
-  expect(instantly.tabs?.map((t) => t.label)).toEqual([
-    "Mailboxes",
-    "Campaigns",
-  ]);
+  expect(instantly.tabs?.map((t) => t.label)).toEqual(["Mailboxes"]);
 });
 
 test("each mailbox shows how much it sent today, from Instantly alone", async () => {
@@ -71,59 +54,4 @@ test("a host that keeps the team shows who each mailbox sends as", async () => {
   shown(<MailboxesPanel />, { "GET /mailboxes": boxes }, team);
   expect(await screen.findByText("Sends as")).toBeTruthy();
   expect(await screen.findByText("Dana")).toBeTruthy();
-});
-
-test("campaigns are listed with their reply rate", async () => {
-  shown(<CampaignsPanel />, {
-    "GET /mailboxes": boxes,
-    "GET /campaigns": [campaign],
-  });
-  expect(await screen.findByText("Dentists in Ohio")).toBeTruthy();
-  expect(screen.getByText("5.0%")).toBeTruthy();
-  expect(screen.getByText("Paused")).toBeTruthy();
-  expect(screen.queryByText("Links per person")).toBeNull();
-});
-
-test("a campaign starts only after it is confirmed", async () => {
-  const host = shown(<CampaignsPanel />, {
-    "GET /mailboxes": boxes,
-    "GET /campaigns": [campaign],
-    "POST /campaign/start": { ...campaign, status: "active" },
-  });
-  fireEvent.click(await screen.findByRole("button", { name: "Start" }));
-  expect(host.calls.some((c) => c.method === "POST")).toBe(false);
-  fireEvent.click(await screen.findByRole("button", { name: "Start" }));
-  await waitFor(() =>
-    expect(host.calls).toContainEqual({
-      method: "POST",
-      path: "/campaign/start",
-      body: { id: "c1" },
-    }),
-  );
-  expect(await screen.findByText("Active")).toBeTruthy();
-});
-
-test("without a host's contacts, people are added by email", async () => {
-  const added: number[] = [];
-  const host = shown(
-    <CampaignPeople
-      projectId="proj_1"
-      campaignId="c1"
-      campaignName="Dentists in Ohio"
-      open
-      onOpenChange={() => undefined}
-      onAdded={(n) => added.push(n)}
-    />,
-    { "POST /campaign/leads": { added: 2, skipped: [] } },
-  );
-  fireEvent.change(screen.getByLabelText("Emails"), {
-    target: { value: "a@x.io\nb@x.io, a@x.io" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Add 2" }));
-  await waitFor(() => expect(added).toEqual([2]));
-  expect(host.calls).toContainEqual({
-    method: "POST",
-    path: "/campaign/leads",
-    body: { id: "c1", leads: [{ email: "a@x.io" }, { email: "b@x.io" }] },
-  });
 });

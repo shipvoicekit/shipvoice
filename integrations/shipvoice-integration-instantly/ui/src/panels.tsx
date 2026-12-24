@@ -1,21 +1,11 @@
 /**
- * Instantly's own tabs: its mailboxes, and its campaigns. The connection, the
- * key, Sync now and Tools stay in the console's header and tabs; everything
- * here is read and changed through Pro's own routes.
+ * Instantly's own tab: its mailboxes. The connection, the key, Sync now and
+ * Tools stay in the console's header and tabs.
  */
 import { useProject, useToast } from "@shipvoice/sdk-ui";
 import {
   Alert,
   AlertDescription,
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Button,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -28,7 +18,6 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
-  Spinner,
   Table,
   TableBody,
   TableCell,
@@ -39,14 +28,10 @@ import {
 } from "@shipvoice/sdk-ui/kit";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { CampaignLinks } from "./CampaignLinks.js";
 import { Chip, type ChipColor } from "./chip.js";
-import { InstantlyCampaignSheet } from "./InstantlyCampaignSheet.js";
-import { NewInstantlyCampaign } from "./NewInstantlyCampaign.js";
 import {
   useOffers,
   usePro,
-  type InstantlyCampaign,
   type InstantlyMailbox,
   type InstantlyState,
 } from "./pro.js";
@@ -62,20 +47,6 @@ const WARMUP: Record<
   paused: { label: "Paused", color: "soft" },
   problem: { label: "Low", color: "warning" },
 };
-
-const CAMPAIGN: Record<
-  InstantlyCampaign["status"],
-  { label: string; color: ChipColor }
-> = {
-  active: { label: "Active", color: "success" },
-  paused: { label: "Paused", color: "neutral" },
-  draft: { label: "Draft", color: "soft" },
-  completed: { label: "Completed", color: "soft" },
-};
-
-function rate(c: InstantlyCampaign): string {
-  return c.sent ? `${((c.replies / c.sent) * 100).toFixed(1)}%` : "—";
-}
 
 /** The workspace as Pro reads it, and a way to change the copy shown. */
 function useInstantly(): {
@@ -141,8 +112,8 @@ function Waiting({
         <EmptyHeader>
           <EmptyTitle>Instantly is not connected</EmptyTitle>
           <EmptyDescription>
-            Connect it with an API key. Its mailboxes and campaigns show here,
-            and replies land in the Inbox within two minutes.
+            Connect it with an API key. Its mailboxes show here, and replies
+            land in the Inbox within two minutes.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -210,239 +181,6 @@ export function MailboxesPanel() {
           busy={busy}
           onPick={(box, id) => void pick(current, box, id)}
         />
-      )}
-    </Waiting>
-  );
-}
-
-/** The Campaigns tab: every campaign, and making, opening, starting and pausing one. */
-export function CampaignsPanel() {
-  const { listInstantlyCampaigns, runInstantlyCampaign } = usePro();
-  const offers = useOffers();
-  const project = useProject();
-  const toast = useToast();
-  const { state, put, problem } = useInstantly();
-  const connected = state?.connected ?? false;
-  const [listed, setListed] = useState<InstantlyCampaign[] | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [running, setRunning] = useState<InstantlyCampaign | null>(null);
-  const [making, setMaking] = useState(false);
-  const [linking, setLinking] = useState(false);
-  const [opened, setOpened] = useState<InstantlyCampaign | null>(null);
-
-  useEffect(() => {
-    if (!connected) return;
-    let live = true;
-    listInstantlyCampaigns(project.id)
-      .then((list) => live && setListed(list))
-      .catch(() => live && setFailed("The campaigns could not be read."));
-    return () => {
-      live = false;
-    };
-  }, [listInstantlyCampaigns, project.id, connected]);
-
-  async function run(c: InstantlyCampaign): Promise<void> {
-    setBusy(`run-${c.id}`);
-    try {
-      const next = await runInstantlyCampaign(
-        project.id,
-        c.id,
-        c.status === "active" ? "pause" : "start",
-      );
-      setListed((list) =>
-        (list ?? []).map((x) => (x.id === next.id ? next : x)),
-      );
-      setRunning(null);
-    } catch (e) {
-      toast.error(
-        e instanceof Error ? e.message : "Instantly did not take that.",
-      );
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  return (
-    <Waiting state={state} problem={problem ?? failed}>
-      {(current) => (
-        <>
-          {listed === null ? (
-            <div
-              aria-busy="true"
-              aria-label="Loading campaigns"
-              className="flex flex-col gap-2"
-            >
-              <Skeleton className="h-10 w-full rounded-[10px]" />
-              <Skeleton className="h-10 w-full rounded-[10px]" />
-            </div>
-          ) : listed.length === 0 ? (
-            <Empty className="border border-dashed">
-              <EmptyHeader>
-                <EmptyTitle>No campaigns yet</EmptyTitle>
-                <EmptyDescription>
-                  Start one here, or in Instantly. Either shows here.
-                </EmptyDescription>
-              </EmptyHeader>
-              <Button onClick={() => setMaking(true)}>New campaign</Button>
-            </Empty>
-          ) : (
-            <>
-              <div className="flex items-center justify-between gap-4">
-                <p className="text-[13px] text-muted-foreground">
-                  Open a campaign to pick its mailboxes, add people, write its
-                  steps and start it.
-                </p>
-                <div className="flex items-center gap-2">
-                  {offers.links && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setLinking(true)}
-                    >
-                      {current.links
-                        ? `Links: ${current.links.variable}`
-                        : "Links per person"}
-                    </Button>
-                  )}
-                  <Button size="sm" onClick={() => setMaking(true)}>
-                    New campaign
-                  </Button>
-                </div>
-              </div>
-              <div className="overflow-hidden rounded-[18px] ring-1 ring-black/[.06]">
-                <Table aria-label="Instantly campaigns">
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="pl-5">Campaign</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Leads</TableHead>
-                      <TableHead className="text-right">Sent</TableHead>
-                      <TableHead className="text-right">Replies</TableHead>
-                      <TableHead className="text-right">Reply rate</TableHead>
-                      <TableHead />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {listed.map((c) => (
-                      <TableRow key={c.id} className="h-14">
-                        <TableCell className="pl-5 font-medium">
-                          <Button
-                            variant="link"
-                            className="h-auto p-0 text-foreground"
-                            onClick={() => setOpened(c)}
-                          >
-                            {c.name}
-                          </Button>
-                        </TableCell>
-                        <TableCell>
-                          <Chip
-                            variant="caption"
-                            color={CAMPAIGN[c.status].color}
-                          >
-                            {CAMPAIGN[c.status].label}
-                          </Chip>
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {c.leads.toLocaleString()}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {c.sent.toLocaleString()}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {c.replies.toLocaleString()}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {rate(c)}
-                        </TableCell>
-                        <TableCell className="pr-4 text-right">
-                          {c.status !== "completed" && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={busy !== null}
-                              onClick={() => setRunning(c)}
-                            >
-                              {c.status === "active" ? "Pause" : "Start"}
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </>
-          )}
-          <NewInstantlyCampaign
-            projectId={project.id}
-            mailboxes={current.mailboxes}
-            open={making}
-            onOpenChange={setMaking}
-            onCreated={(made) => {
-              setListed((list) => [...(list ?? []), made]);
-              setOpened(made);
-            }}
-          />
-          <CampaignLinks
-            key={linking ? "open" : "shut"}
-            projectId={project.id}
-            links={current.links ?? null}
-            open={linking}
-            onOpenChange={setLinking}
-            onSaved={put}
-          />
-          <InstantlyCampaignSheet
-            key={opened?.id ?? "none"}
-            projectId={project.id}
-            campaign={opened}
-            mailboxes={current.mailboxes}
-            onOpenChange={(o) => !o && setOpened(null)}
-            onChanged={(c) =>
-              setListed(
-                (list) =>
-                  list &&
-                  list.map((x) =>
-                    x.id === c.id
-                      ? { ...x, status: c.status, leads: c.leads }
-                      : x,
-                  ),
-              )
-            }
-          />
-          <AlertDialog
-            open={running !== null}
-            onOpenChange={(o) => !o && busy === null && setRunning(null)}
-          >
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  {running?.status === "active" ? "Pause" : "Start"}{" "}
-                  {running?.name}?
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  {running?.status === "active"
-                    ? "Instantly stops sending its steps until it is started again. Replies are still read."
-                    : "Instantly sends its steps to its leads from the mailboxes it names, starting at its next send window."}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (running) void run(running);
-                  }}
-                >
-                  {busy?.startsWith("run-") && (
-                    <Spinner data-icon="inline-start" />
-                  )}
-                  {running?.status === "active" ? "Pause" : "Start"}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </>
       )}
     </Waiting>
   );

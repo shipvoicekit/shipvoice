@@ -20,7 +20,6 @@ const ON: InstantlyAccount = { ...OFF, connected: true, key_last4: "abcd" };
 const api = {
   read: vi.fn<InstantlyActions["read"]>(),
   tools: vi.fn<InstantlyActions["tools"]>(),
-  campaigns: vi.fn<InstantlyActions["campaigns"]>(),
   sync: vi.fn<InstantlyActions["sync"]>(),
   test: vi.fn<InstantlyActions["test"]>(),
   saveKey: vi.fn<InstantlyActions["saveKey"]>(),
@@ -31,7 +30,7 @@ function page() {
   const host = fakeHost({
     connection: null,
     actions: { instantly: api },
-    responses: { "GET /mailboxes": [], "GET /campaigns": [] },
+    responses: { "GET /mailboxes": [] },
   });
   render(
     <WithHost host={host}>
@@ -45,7 +44,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.read.mockResolvedValue(ON);
   api.tools.mockResolvedValue([]);
-  api.campaigns.mockResolvedValue([]);
 });
 
 test("Instantly draws its whole page", () => {

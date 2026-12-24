@@ -1,7 +1,6 @@
 /**
- * Instantly's whole page: Tools, what an agent can do with the workspace;
- * Mailboxes, who each sends as, its warm-up and today's sending; and
- * Campaigns. The host keeps the API key; the page connects, reads and
+ * Instantly's whole page: Tools, what an agent can do with the workspace; and
+ * Mailboxes, who each sends as, its warm-up and today's sending. The host keeps the API key; the page connects, reads and
  * disconnects through its 'instantly' action.
  */
 import {
@@ -38,18 +37,12 @@ import {
   Skeleton,
   Spinner,
 } from "@shipvoice/sdk-ui/kit";
-import {
-  Inbox,
-  Megaphone,
-  MoreHorizontal,
-  RefreshCw,
-  Wrench,
-} from "lucide-react";
+import { Inbox, MoreHorizontal, RefreshCw, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ConnectDialog } from "./connect.js";
 import type { InstantlyAccount } from "./host.js";
-import { CampaignsPanel, MailboxesPanel } from "./panels.js";
+import { MailboxesPanel } from "./panels.js";
 
 /** A signed-out person is told by the host itself, so the page says nothing. */
 const signedOut = (e: unknown): boolean =>
@@ -58,10 +51,9 @@ const signedOut = (e: unknown): boolean =>
 export function Instantly() {
   const api = useHostActions().instantly;
   const toast = useToast();
-  const [tab, setTab] = usePageTab(["tools", "mailboxes", "campaigns"]);
+  const [tab, setTab] = usePageTab(["tools", "mailboxes"]);
   const [current, setCurrent] = useState<InstantlyAccount | null>(null);
   const [offered, setOffered] = useState<ProvidedTool[] | null>(null);
-  const [campaigns, setCampaigns] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -94,21 +86,6 @@ export function Instantly() {
       live = false;
     };
   }, [api, tab]);
-
-  useEffect(() => {
-    if (!connected) return;
-    let live = true;
-    api
-      ?.campaigns()
-      .then((list) => live && setCampaigns(list.length))
-      .catch((e: unknown) => {
-        if (live && !signedOut(e))
-          setProblem("The campaigns could not be read.");
-      });
-    return () => {
-      live = false;
-    };
-  }, [api, connected]);
 
   async function act(
     key: string,
@@ -150,7 +127,6 @@ export function Instantly() {
           key_last4: null,
           mailboxes: [],
         });
-        setCampaigns(null);
         setLeaving(false);
       },
       "Instantly could not be disconnected.",
@@ -264,12 +240,6 @@ export function Instantly() {
           icon: Inbox,
           count: connected ? (current?.mailboxes.length ?? null) : null,
         },
-        {
-          id: "campaigns",
-          label: "Campaigns",
-          icon: Megaphone,
-          count: campaigns,
-        },
       ]}
       tab={tab}
       onTab={(id) => setTab(id)}
@@ -311,18 +281,16 @@ export function Instantly() {
           <EmptyHeader>
             <EmptyTitle>Instantly is not connected</EmptyTitle>
             <EmptyDescription>
-              Connect it with an API key. Its mailboxes and campaigns show here,
-              and replies land in the Inbox within two minutes.
+              Connect it with an API key. Its mailboxes show here, and replies
+              land in the Inbox within two minutes.
             </EmptyDescription>
           </EmptyHeader>
           <Button disabled={busy !== null} onClick={() => setConnecting(true)}>
             Connect Instantly
           </Button>
         </Empty>
-      ) : tab === "mailboxes" ? (
-        <MailboxesPanel />
       ) : (
-        <CampaignsPanel />
+        <MailboxesPanel />
       )}
     </PageFrame>
   );
