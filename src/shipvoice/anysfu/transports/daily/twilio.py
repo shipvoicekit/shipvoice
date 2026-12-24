@@ -11,11 +11,16 @@ Docs: https://www.twilio.com/docs/voice/api/call-resource
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
+import re
 from typing import Any
+from xml.sax.saxutils import escape
 
 import aiohttp
 
 API_URL = "https://api.twilio.com/2010-04-01"
+E164 = re.compile(r"^\+[1-9]\d{6,14}$")
 
 
 class TwilioError(RuntimeError):
@@ -65,20 +70,36 @@ class TwilioREST:
         url: str,
         timeout_s: int = 30,
         time_limit_s: int = 3600,
+        status_callback: str = "",
+        sip_auth_username: str = "",
+        sip_auth_password: str = "",
     ) -> str:
         """Ring ``to`` from ``from_``; when answered, Twilio fetches TwiML from ``url``.
-        Returns the CallSid."""
-        data = await self._post(
-            "/Calls.json",
-            {
-                "To": to,
-                "From": from_,
-                "Url": url,
-                "Method": "POST",
-                "Timeout": str(timeout_s),
-                "TimeLimit": str(time_limit_s),
-            },
-        )
+
+        With ``status_callback``, Twilio posts the call's final status there (completed,
+        busy, no-answer, failed or canceled). ``to`` may be a SIP URI
+        (``sip:...;transport=tls``), with ``sip_auth_*`` for digest auth. Returns the
+        CallSid."""
+        form = {
+            "To": to,
+            "From": from_,
+            "Url": url,
+            "Method": "POST",
+            "Timeout": str(timeout_s),
+            "TimeLimit": str(time_limit_s),
+        }
+        if status_callback:
+            form |= {
+                "StatusCallback": status_callback,
+                "StatusCallbackMethod": "POST",
+                "StatusCallbackEvent": "completed",
+            }
+        if sip_auth_username:
+            form |= {
+                "SipAuthUsername": sip_auth_username,
+                "SipAuthPassword": sip_auth_password,
+            }
+        data = await self._post("/Calls.json", form)
         return str(data["sid"])
 
     async def update_call(self, sid: str, *, twiml: str = "", status: str = "") -> None:
@@ -91,3 +112,38 @@ class TwilioREST:
     async def aclose(self) -> None:
         if self._http is not None:
             await self._http.close()
+
+
+# -- helpers both transports use --------------------------------------------------------
+
+
+def twilio_signature(url: str, params: dict[str, str], auth_token: str) -> str:
+    """Twilio's ``X-Twilio-Signature`` for a form POST: HMAC-SHA1 over the full URL followed
+    by each parameter name and value, sorted by name, base64-encoded."""
+    data = url + "".join(k + params[k] for k in sorted(params))
+    digest = hmac.new(auth_token.encode(), data.encode(), hashlib.sha1).digest()
+    return base64.b64encode(digest).decode()
+
+
+def transfer_target(to: str) -> str:
+    """``+1...``, ``tel:+1...`` or ``sip:...`` as a phone number or a SIP URI; raises
+    ValueError for anything else."""
+    to = to.strip()
+    if to.startswith("tel:"):
+        to = to[4:]
+    if E164.match(to) or to.startswith("sip:"):
+        return to
+    raise ValueError(
+        f"transfer target must be +<country><number>, tel: or sip:, not {to!r}"
+    )
+
+
+def transfer_twiml(target: str, action_url: str = "") -> str:
+    """TwiML that connects the call to ``target`` (a number or a SIP URI). With
+    ``action_url``, Twilio reports how the transfer went there when it ends."""
+    noun = "Sip" if target.startswith("sip:") else "Number"
+    action = f' action="{escape(action_url)}"' if action_url else ""
+    return (
+        f'<?xml version="1.0" encoding="UTF-8"?><Response><Dial{action}>'
+        f"<{noun}>{escape(target)}</{noun}></Dial></Response>"
+    )

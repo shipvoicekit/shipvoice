@@ -51,6 +51,7 @@ import os
 import sys
 from importlib import resources
 from pathlib import Path
+from typing import Any
 
 import aiohttp
 from aiohttp import web
@@ -62,7 +63,7 @@ from shipvoice.anysfu._core.serve import CAPACITY, serve
 
 from . import phone as _phone
 from .api import CloudflareError, RealtimeSFU
-from .phone import PhoneConfig, PhoneLine
+from .phone import DialConfig, PhoneConfig, PhoneLine
 from .transport import CloudflareAdapters, CloudflareTransport
 
 logger = logging.getLogger("shipvoice.anysfu.cloudflare")
@@ -123,7 +124,10 @@ def run_app(
             )
         )
         return
+    if command == "dial":
+        raise SystemExit(_dial(sys.argv[2:], port))
     phone = PhoneConfig.from_env()
+    dial = DialConfig.from_env() if phone is not None else None
     if os.environ.get("CF_TRANSPORT") == "webrtc":
         # the agent dials Cloudflare itself, so browser calls need no public URL; phone calls
         # still do, for the webhook that announces each call
@@ -144,6 +148,7 @@ def run_app(
             box_url=box_url or None,
             playground=playground,
             phone=phone,
+            dial=dial,
         )
 
     serve(
@@ -156,6 +161,49 @@ def run_app(
     )
 
 
+def _dial(args: list[str], port: int) -> int:
+    """``dial +1... [--metadata JSON]``: ask the running server (``start`` or ``dev``) to
+    place a call, as on Daily. Returns the exit code."""
+    import urllib.error
+    import urllib.request
+
+    token = os.environ.get("CF_SIP_TWIML_TOKEN", "")
+    meta_raw = None
+    if "--metadata" in args:
+        i = args.index("--metadata")
+        meta_raw = args[i + 1] if i + 1 < len(args) else ""
+        args = args[:i] + args[i + 2 :]
+    numbers = [a for a in args if not a.startswith("--")]
+    if not token or not numbers:
+        print(
+            "usage: dial +15551234567 [--metadata '{...}'] (needs CF_SIP_TWIML_TOKEN)"
+        )
+        return 2
+    body: dict = {"phone_number": numbers[0]}
+    if meta_raw:
+        try:
+            body["metadata"] = json.loads(meta_raw)
+        except ValueError:
+            body["metadata"] = meta_raw
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}{_phone.DIAL_PATH}/{token}",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            out = json.load(resp)
+    except urllib.error.HTTPError as e:
+        print(f"not placed: {json.loads(e.read() or b'{}').get('error', e.reason)}")
+        return 1
+    except OSError as e:
+        print(f"no agent server on port {port} (run start or dev first): {e}")
+        return 1
+    print(f"ringing {out['to']}: call {out['call_sid']}")
+    return 0
+
+
 async def _phone_setup(
     app_id: str, app_secret: str, public_url: str, *, rotate: bool
 ) -> None:
@@ -165,6 +213,7 @@ async def _phone_setup(
             env_path=Path.cwd() / ".env",
             public_url=public_url,
             rotate=rotate,
+            settle_s=_phone.NEW_ADDRESS_WAIT_S,
         )
 
 
@@ -206,6 +255,8 @@ def create_app(
     phone: PhoneConfig | None = None,
     sync_webhook: bool = True,
     transport: str | None = None,
+    dial: DialConfig | None = None,
+    twilio: Any = None,
 ) -> web.Application:
     """The aiohttp app ``run_app`` serves. Use it to mount the agent in your own app, or to
     test with a stand-in ``sfu``. With ``phone``, it also answers that SIP address's calls
@@ -250,7 +301,18 @@ def create_app(
                 app_id=app_id,
                 config=phone,
                 shared=st.shared,
+                dial_config=dial,
+                twilio=twilio,
+                public_url=st.public_url,
             )
+            if dial is not None:
+                if twilio is None:
+                    st.phone.twilio = dial.twilio_rest()
+                logger.info(
+                    "phone: calling out from %s (python %s dial +1...)",
+                    dial.from_number,
+                    os.path.basename(sys.argv[0]),
+                )
             if sync_webhook:
                 await _phone.sync_webhook(st.sfu, phone, st.public_url)
             logger.info(
@@ -266,13 +328,20 @@ def create_app(
     async def shutdown(_: web.Application) -> None:
         if st.phone is not None:
             await st.phone.aclose()
+            if st.phone.twilio is not None and twilio is None:
+                await st.phone.twilio.aclose()
         await st.runner.aclose()
         if st.adapters is not None:
             await st.adapters.close_all()
         if st.http is not None:
             await st.http.close()
 
+    async def stopping(_: web.Application) -> None:
+        if st.phone is not None:
+            await st.phone.drop_dials()
+
     app.on_startup.append(startup)
+    app.on_shutdown.append(stopping)  # before aiohttp waits for open sockets
     app.on_cleanup.append(shutdown)
     if playground:
         app.router.add_get("/", _index)
@@ -293,13 +362,25 @@ def create_app(
             # With one server, a full one says so here: Twilio then tries the number's
             # fallback URL. With many, this answer does not pick the server (the SIP webhook
             # that follows does), so any server answers it, full or not.
-            reason = None if st.shared else await st.runner.capacity.reason_full()
-            if reason is not None:
-                st.runner.capacity.refused[reason] += 1
-                return st.runner.capacity.full_response(reason)
-            return await _phone.twiml(request, phone)
+            # An outbound call (?dial=) took its place before ringing.
+            if not request.query.get("dial"):
+                reason = None if st.shared else await st.runner.capacity.reason_full()
+                if reason is not None:
+                    st.runner.capacity.refused[reason] += 1
+                    return st.runner.capacity.full_response(reason)
+            return await _phone.twiml(request, phone, st.phone)
+
+        async def status(request: web.Request) -> web.Response:
+            return await _phone.twilio_status(request, phone, st.phone)
+
+        async def dial_call(request: web.Request) -> web.Response:
+            if st.phone is None:
+                raise web.HTTPServiceUnavailable()
+            return await st.phone.dial_request(request)
 
         app.router.add_route("*", _phone.TWIML_PATH + "/{token}", twiml)
+        app.router.add_post(_phone.STATUS_PATH + "/{token}", status)
+        app.router.add_post(_phone.DIAL_PATH + "/{token}", dial_call)
     return app
 
 
@@ -489,7 +570,7 @@ async def _errors(request: web.Request, handler):  # type: ignore[no-untyped-def
         return web.json_response({"error": str(e)}, status=502)
 
 
-_HELP = """usage: python {prog} [start | dev | phone-setup [--rotate]]
+_HELP = """usage: python {prog} [start | dev | phone-setup [--rotate] | dial +1...]
 
 Serves your LiveKit Agents entrypoint on Cloudflare Realtime SFU.
 Open the printed URL in a browser and press Start call.
@@ -497,6 +578,8 @@ Open the printed URL in a browser and press Start call.
   start, dev    serve browser calls, and phone calls once phone-setup has run
   phone-setup   create a Cloudflare SIP dial-in address for phone calls (beta) and save
                 it to .env; prints the SIP URI to send a number's calls to
+  dial +1...    ask the running agent to call this number (--metadata JSON sets the
+                job's metadata); needs TWILIO_* and a stable PUBLIC_URL
 
 environment:
   CF_APP_ID, CF_APP_SECRET   Cloudflare Realtime SFU app (dashboard > Realtime > Serverless SFU)
@@ -506,6 +589,11 @@ environment:
   CF_TRANSPORT               ws (default) or webrtc
   BOX_URL                    with many servers behind PUBLIC_URL: this server's own https URL
   CF_SIP_*                   phone calls: written by phone-setup
+  TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER
+                             calling out (dial): Twilio places calls from that number
+  CF_PHONE_ALLOW             number prefixes calls and transfers may go to (+1,+44); unset
+                             allows any
+  CF_PHONE_MAX_CALL_S        the longest outbound call, in seconds (default 3600)
   MAX_CALLS                  most live calls on this box (default: no limit)
   LOAD_THRESHOLD             refuse calls above this load_fnc value (default: off)
   DRAIN_TIMEOUT              seconds a stopping box waits for live calls (default 3600)

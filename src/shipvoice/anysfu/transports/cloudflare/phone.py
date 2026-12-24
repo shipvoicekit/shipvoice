@@ -21,8 +21,14 @@ The egress adapter does not decode a G.711 publication to 48 kHz PCM as it does 
 it forwards the raw 8 kHz G.711 bytes (160 per 20 ms) and does not say which law.
 ``G711AudioInput`` decodes them and tells A-law from mu-law by which decode is smoother.
 
-Limits of the beta: inbound calls only, no DTMF (SIP INFO returns 405), no transfer (REFER
-returns 405), no dial-out, and an SFU update can drop a live call.
+Calling out (``dial``): Cloudflare SIP only receives calls, so Twilio places them, agent
+first. Twilio calls this SIP address with ``destination=out-<dial id>``; the webhook answers
+it with the agent's track, and that leg's TwiML then dials the customer. The agent starts
+when Twilio says the customer answered, so it can speak at once. Hang-up and transfer go
+through Twilio. One server only: Cloudflare's webhook must reach the server that dialed.
+
+Limits of the beta: no DTMF (SIP INFO returns 405), no SIP transfer (REFER returns 405),
+no dial-out from Cloudflare itself, and an SFU update can drop a live call.
 
 Docs: https://developers.cloudflare.com/realtime/sfu/features/sip/
 """
@@ -40,7 +46,7 @@ import os
 import re
 import secrets
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape, quoteattr
@@ -54,6 +60,13 @@ from shipvoice.anysfu._core.capacity import RETRY_AFTER_S, Full, Reservation
 from shipvoice.anysfu._core.runner import Caller, CallRunner
 from shipvoice.anysfu._core.serve import update_env_file
 
+from ..daily.twilio import (
+    E164,
+    TwilioREST,
+    transfer_target,
+    transfer_twiml,
+    twilio_signature,
+)
 from .api import CloudflareError, RealtimeSFU
 from .transport import CloudflareAdapters, CloudflareTransport
 from .webrtc import CloudflareWebRTC, WebRTCTransport
@@ -62,6 +75,10 @@ logger = logging.getLogger("shipvoice.anysfu.cloudflare.phone")
 
 WEBHOOK_PATH = "/sip/webhook"
 TWIML_PATH = "/sip/twiml"
+STATUS_PATH = "/sip/status"  # Twilio status callbacks of outbound calls
+DIAL_PATH = "/sip/dial"  # POST here, with the TwiML token, to place a call
+# after the ring timeout, how long a picked-up call may take to reach the webhook
+ANSWER_GRACE_S = 20.0
 PHONE_FORMAT = PcmFormat(sample_rate=8000, channels=1, frame_ms=20)
 CONNECT_TIMEOUT = 35.0  # Cloudflare ends a call the provider never ACKs after 32 s
 # Cloudflare retries a webhook that gets 5xx: up to three attempts in 20 s. A call nobody
@@ -173,10 +190,28 @@ class _PhoneCall:
         self.marks.setdefault(name, time.monotonic())
 
     def setup_ms(self) -> dict[str, int]:
-        t0 = self.marks["webhook"]
+        """Each step's time in ms after the webhook, or for an outbound call after the
+        customer picked up (Twilio asking for the call's TwiML)."""
+        base = next(
+            (k for k in ("answered", "webhook") if k in self.marks), min(self.marks)
+        )
+        t0 = self.marks[base]
         return {
-            k: round((v - t0) * 1000) for k, v in self.marks.items() if k != "webhook"
+            k: round((v - t0) * 1000)
+            for k, v in sorted(self.marks.items(), key=lambda kv: kv[1])
+            if k != base
         }
+
+    def mark_first_audio(self) -> None:
+        """Mark ``first_audio`` when the agent hands over its first frame of speech."""
+        out = self.audio_output  # type: ignore[attr-defined]
+        capture = out.capture_frame
+
+        async def capture_frame(frame: Any) -> None:
+            self.mark("first_audio")
+            await capture(frame)
+
+        out.capture_frame = capture_frame
 
 
 class PhoneTransport(_PhoneCall, CloudflareTransport):
@@ -324,6 +359,127 @@ class PhoneConfig:
         )
 
 
+# -- outbound calls --------------------------------------------------------------------------
+
+OUT_PREFIX = "out-"
+BRIDGE_TIMEOUT_S = 15  # Twilio -> Cloudflare SIP; Cloudflare answers in about 2 s
+RING_S = 30  # how long the customer's phone rings, as on Daily
+MAX_CALL_S = 3600  # the longest call, unless CF_PHONE_MAX_CALL_S says otherwise
+# a new SIP address can turn calls away for a while (Twilio error 32011): phone-setup waits
+NEW_ADDRESS_WAIT_S = 90
+_TERMINAL = frozenset({"completed", "busy", "no-answer", "failed", "canceled"})
+
+
+@dataclass
+class DialConfig:
+    """Outbound calls through Twilio, the same settings as Daily's. ``from_env`` reads
+    ``TWILIO_ACCOUNT_SID`` and ``TWILIO_AUTH_TOKEN`` (the token also checks every Twilio
+    request's signature), ``TWILIO_PHONE_NUMBER`` (calls go out from it),
+    ``CF_PHONE_ALLOW`` (comma-separated number prefixes, ``+1,+44``, that calls and
+    transfers may go to; unset allows any) and ``CF_PHONE_MAX_CALL_S`` (the longest call,
+    default 3600)."""
+
+    account_sid: str
+    auth_token: str
+    from_number: str
+    allow: tuple[str, ...] = ()
+    max_call_s: int = MAX_CALL_S
+
+    @classmethod
+    def from_env(cls, environ: Any = None) -> DialConfig | None:
+        env = os.environ if environ is None else environ
+        sid, token = env.get("TWILIO_ACCOUNT_SID", ""), env.get("TWILIO_AUTH_TOKEN", "")
+        from_number = env.get("TWILIO_PHONE_NUMBER", "").strip()
+        if not (sid and token and E164.match(from_number)):
+            return None
+        allow = tuple(
+            a.strip() for a in env.get("CF_PHONE_ALLOW", "").split(",") if a.strip()
+        )
+        return cls(
+            account_sid=sid,
+            auth_token=token,
+            from_number=from_number,
+            allow=allow,
+            max_call_s=int(env.get("CF_PHONE_MAX_CALL_S", "") or MAX_CALL_S),
+        )
+
+    def allows(self, number: str) -> bool:
+        return not self.allow or any(number.startswith(p) for p in self.allow)
+
+    def twilio_rest(self) -> TwilioREST:
+        return TwilioREST(self.account_sid, auth_token=self.auth_token)
+
+
+class DialRefused(Exception):
+    """An outbound call was not placed; ``status`` is the HTTP status to answer with."""
+
+    def __init__(self, reason: str, status: int = 403) -> None:
+        super().__init__(reason)
+        self.status = status
+
+
+@dataclass
+class _Dial:
+    id: str
+    number: str
+    metadata: str
+    t: Any
+    held: Reservation | None
+    track: dict[str, str] = field(default_factory=dict)
+    sid: str = ""  # Twilio CallSid of the call we created: the leg to Cloudflare
+    customer_sid: str = ""  # the customer's leg, the <Dial> child, once it answers
+    call_id: str = ""  # Cloudflare callId, once bridged
+    # bridging -> taken -> calling -> talking -> done
+    state: str = "bridging"
+    timer: asyncio.Task[None] | None = None
+    twilio_done: bool = False
+    transferred: bool = False
+    picked_up: asyncio.Event = field(default_factory=asyncio.Event)
+    gone: asyncio.Event = field(default_factory=asyncio.Event)
+
+    @property
+    def waiting(self) -> bool:
+        """Not talking yet: no answer, a hang-up or a timeout lets it go."""
+        return self.state in ("bridging", "taken", "calling")
+
+
+class DialControl:
+    """An outbound call's controls (``runner.CallControl``): Twilio holds the customer's leg."""
+
+    def __init__(self, line: PhoneLine, d: _Dial) -> None:
+        self.line, self.d = line, d
+
+    async def transfer(self, to: str) -> None:
+        """New TwiML on the customer's leg: it leaves the <Dial> (whose action then hangs
+        up the Cloudflare leg, so the agent's call ends) and Twilio dials ``to``."""
+        target = transfer_target(to)
+        cfg = self.line.dial_config
+        if not target.startswith("sip:") and (cfg is None or not cfg.allows(target)):
+            raise PermissionError(f"{target} is not in CF_PHONE_ALLOW")
+        if not self.d.customer_sid:
+            raise RuntimeError("the customer has not answered yet")
+        self.d.transferred = True
+        await self.line.twilio.update_call(
+            self.d.customer_sid, twiml=transfer_twiml(target)
+        )
+
+    async def hangup(self) -> None:
+        await self.line.hangup_dial(self.d)
+
+    async def send_dtmf(self, digits: str) -> None:
+        raise NotImplementedError("Cloudflare SIP does not carry keypad digits")
+
+    async def sip_participant(self, call_to: str) -> str:
+        to = call_to.strip().removeprefix("tel:")
+        if to != self.d.number:
+            raise ValueError(
+                "on the Cloudflare transport a phone call has one phone participant: place "
+                "calls with `dial` (or POST " + DIAL_PATH + "), and the job gets the "
+                "answered call"
+            )
+        return self.d.call_id
+
+
 # -- the phone line --------------------------------------------------------------------------
 
 
@@ -339,6 +495,9 @@ class PhoneLine:
         app_id: str,
         config: PhoneConfig,
         shared: bool = False,
+        dial_config: DialConfig | None = None,
+        twilio: Any = None,
+        public_url: str = "",
     ) -> None:
         """``shared``: the webhook reaches many boxes through one address (``BOX_URL`` differs
         from ``PUBLIC_URL``). A full box then answers the webhook 503, so Cloudflare retries
@@ -355,6 +514,11 @@ class PhoneLine:
         self._seen: collections.OrderedDict[str, None] = collections.OrderedDict()
         self._connected: dict[str, asyncio.Event] = {}
         self._tasks: set[asyncio.Task[None]] = set()
+        # outbound calls (see ``dial``)
+        self.dial_config = dial_config
+        self.twilio = twilio
+        self.public_url = public_url.rstrip("/")
+        self.dials: dict[str, _Dial] = {}  # dial id -> call, from dial() until it ends
 
     # webhook -------------------------------------------------------------------------------
 
@@ -382,7 +546,22 @@ class PhoneLine:
             self._seen.popitem(last=False)
         call_id, kind = event["callId"], event.get("type")
         logger.info("sip %s: %s", call_id[:8], kind)
-        if kind == "sip.incoming_call":
+        destination = str(event.get("destination") or "")
+        if kind == "sip.incoming_call" and destination.startswith(OUT_PREFIX):
+            d = self.dials.get(destination[len(OUT_PREFIX) :])
+            if d is None or d.state != "bridging":
+                logger.warning(
+                    "sip %s: outbound id %s is %s, rejected",
+                    call_id[:8],
+                    destination[len(OUT_PREFIX) :][:8],
+                    "unknown" if d is None else f"already {d.state}",
+                )
+                self._spawn(self._reject(call_id, 404, "Not Found"))
+            else:
+                d.state = "taken"
+                d.t.mark("webhook")
+                self._spawn(self._answer(call_id, d.held, dial=d))
+        elif kind == "sip.incoming_call":
             try:
                 held = await self.runner.capacity.reserve()
             except Full as e:
@@ -441,22 +620,40 @@ class PhoneLine:
                     t.sip_ended.set()
                     await t.aclose()
 
+    async def _reject(self, call_id: str, code: int, reason: str) -> None:
+        with contextlib.suppress(CloudflareError):
+            await self.sfu.sip_reject(call_id, code, reason)
+
     async def _turn_away(self, call_id: str, reason: str) -> None:
         logger.warning("sip %s: turned away, %s", call_id[:8], reason)
         with contextlib.suppress(CloudflareError):
             await self.sfu.sip_reject(call_id, 503, "Service Unavailable")
 
-    async def _answer(self, call_id: str, held: Reservation | None = None) -> None:
-        t: Any = (
-            WebRTCPhoneTransport(self.sfu, call_id)
-            if isinstance(self.adapters, CloudflareWebRTC)
-            else PhoneTransport(self.sfu, call_id, law=self.config.law)
-        )
-        self.adapters.track(t)
+    async def _answer(
+        self, call_id: str, held: Reservation | None = None, dial: _Dial | None = None
+    ) -> None:
+        t: Any
+        if dial is not None:
+            t = dial.t
+            t.sip_call_id = call_id
+            dial.call_id = call_id
+            dial.held = None  # this call's place is ours now
+        else:
+            t = (
+                WebRTCPhoneTransport(self.sfu, call_id)
+                if isinstance(self.adapters, CloudflareWebRTC)
+                else PhoneTransport(self.sfu, call_id, law=self.config.law)
+            )
+            self.adapters.track(t)
         self.calls[call_id] = t
         try:
-            # 1. the agent's track, and who is calling, at the same time
-            if isinstance(t, WebRTCPhoneTransport):
+            # 1. the agent's track, and who is calling, at the same time (an outbound call
+            # made its track before ringing, and knows whom it called)
+            if dial is not None:
+                agent_session = dial.track["sessionId"]
+                track = dial.track["trackName"]
+                caller = self._dial_caller(call_id, dial)
+            elif isinstance(t, WebRTCPhoneTransport):
                 agent, state = await asyncio.gather(
                     t.publish(), self.sfu.sip_call(call_id)
                 )
@@ -468,10 +665,11 @@ class PhoneLine:
                     self.sfu.sip_call(call_id),
                 )
                 t.adapters.append(ingest_id)
-            t.mark("ingest")
-            if state.get("status") in _DECIDED:
-                raise _Taken(state.get("status"))
-            caller = caller_from_state(call_id, state)
+            if dial is None:
+                t.mark("ingest")
+                if state.get("status") in _DECIDED:
+                    raise _Taken(state.get("status"))
+                caller = caller_from_state(call_id, state)
             # 2. answer, mixing the agent's track to the caller
             state = await self.sfu.sip_accept(
                 call_id, [{"sessionId": agent_session, "trackName": track}]
@@ -511,20 +709,47 @@ class PhoneLine:
             self._forget(call_id)
             if held is not None:
                 held.release()
+            if dial is not None:
+                await self._finish_dial(dial, "could not answer")
             return
         logger.info(
             "sip %s: answered %s (to %s), setup_ms=%s",
             call_id[:8],
-            caller.attributes.get("sip.phoneNumber", "unknown caller"),
+            # an outbound call logs its dial id, not the number it rang
+            f"dial {dial.id[:8]}"
+            if dial is not None
+            else caller.attributes.get("sip.phoneNumber", "unknown caller"),
             caller.attributes.get("sip.trunkPhoneNumber", "?"),
             t.setup_ms(),
         )
+        if dial is not None:
+            # The audio path is open both ways, but the agent does not run (so hears and
+            # says nothing: no ringback reaches it) until the customer picks up.
+            if not await self._wait_pickup(dial, t):
+                with contextlib.suppress(CloudflareError):
+                    if not t.sip_ended.is_set():
+                        await self.sfu.sip_terminate(call_id, "agent_hangup")
+                await t.aclose()
+                self._forget(call_id)
+                if held is not None:
+                    held.release()
+                await self._finish_dial(dial, "not picked up")
+                return
         # 4. the entrypoint; 5. hang up when it ends
         if held is not None:
             held.release()  # run_call counts the call from here
         watch = asyncio.create_task(self._watch(call_id, t)) if self.shared else None
         try:
-            await self.runner.run_call(f"sip-{t.id}", t, caller=caller)
+            if dial is not None:
+                await self.runner.run_call(
+                    f"sip-{t.id}",
+                    t,
+                    caller=caller,
+                    metadata=dial.metadata,
+                    control=DialControl(self, dial),
+                )
+            else:
+                await self.runner.run_call(f"sip-{t.id}", t, caller=caller)
         finally:
             if watch is not None:
                 watch.cancel()
@@ -532,6 +757,8 @@ class PhoneLine:
                 with contextlib.suppress(CloudflareError):
                     await self.sfu.sip_terminate(call_id, "agent_hangup")
             self._forget(call_id)
+            if dial is not None:
+                await self._finish_dial(dial, "ended")
             logger.info(
                 "sip %s: ended, law=%s setup_ms=%s stats=%s",
                 call_id[:8],
@@ -539,6 +766,305 @@ class PhoneLine:
                 t.setup_ms(),
                 json.dumps(t.stats.as_dict()),
             )
+
+    # outbound calls -------------------------------------------------------------------------
+    #
+    # Cloudflare SIP only receives calls, so Twilio places them, agent first: dial() makes
+    # the agent's track and asks Twilio to call this SIP address with
+    # ``destination=out-<dial id>``. The webhook matches that id to the waiting dial and
+    # answers with the track. Twilio then asks for the leg's TwiML (step=bridged), which
+    # dials the customer; when Twilio reports the customer's leg in progress, the agent
+    # starts. Every Twilio request is signed: one with a bad signature changes nothing.
+
+    async def dial(self, number: str, metadata: Any = None) -> _Dial:
+        """Ring ``number`` from ``TWILIO_PHONE_NUMBER``; the job starts when they answer.
+
+        ``metadata`` becomes the job's metadata: a dict is merged into
+        ``{"phone_number": number}``, a string is used as it is (as on Daily). Raises
+        ``DialRefused`` or ``Full``."""
+        cfg = self.dial_config
+        if cfg is None or self.twilio is None:
+            raise DialRefused(
+                "calling out needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and "
+                "TWILIO_PHONE_NUMBER",
+                503,
+            )
+        if self.shared:
+            raise DialRefused(
+                "calling out works on one server only: Cloudflare's webhook must reach the "
+                "server that dialed (unset BOX_URL)",
+                503,
+            )
+        if not (self.config.twiml_token and self.config.password and self.public_url):
+            raise DialRefused(
+                "calling out needs CF_SIP_TWIML_TOKEN, CF_SIP_PASSWORD and a public URL",
+                503,
+            )
+        number = number.strip().removeprefix("tel:")
+        if not E164.match(number):
+            raise DialRefused(f"not a +<country><number> phone number: {number!r}", 400)
+        if not cfg.allows(number):
+            raise DialRefused(f"{number} is not in CF_PHONE_ALLOW", 403)
+        if isinstance(metadata, str) and metadata:
+            meta = metadata
+        else:
+            meta = json.dumps({"phone_number": number, **(metadata or {})})
+        held = await self.runner.capacity.reserve()  # Full goes to the caller
+        t: Any = (
+            WebRTCPhoneTransport(self.sfu, "")
+            if isinstance(self.adapters, CloudflareWebRTC)
+            else PhoneTransport(self.sfu, "", law=self.config.law)
+        )
+        t.marks = {"dial": time.monotonic()}
+        t.mark_first_audio()
+        self.adapters.track(t)
+        # 128 random bits, and only good while this call waits for its next step
+        d = _Dial(
+            id=secrets.token_hex(16), number=number, metadata=meta, t=t, held=held
+        )
+        self.dials[d.id] = d
+        try:
+            # the agent's track first, so the customer hears it from the first frame
+            if isinstance(t, WebRTCPhoneTransport):
+                agent = await t.publish()
+                d.track = {
+                    "sessionId": agent["sessionId"],
+                    "trackName": agent["trackName"],
+                }
+            else:
+                track = f"agent-{t.id}"
+                ingest_id, session = await self.sfu.adapter_ingest(
+                    track, self.adapters.endpoint(t, "out")
+                )
+                t.adapters.append(ingest_id)
+                d.track = {"sessionId": session, "trackName": track}
+            t.mark("prepared")
+            # Twilio calls the SIP address first; its TwiML then dials the customer
+            d.sid = await self.twilio.create_call(
+                to=self._sip_target(d),
+                from_=cfg.from_number,
+                url=self._url(TWIML_PATH, d, step="bridged"),
+                timeout_s=BRIDGE_TIMEOUT_S,
+                time_limit_s=cfg.max_call_s + RING_S + BRIDGE_TIMEOUT_S,
+                status_callback=self._url(STATUS_PATH, d, leg="bridge"),
+                sip_auth_username=self.config.username,
+                sip_auth_password=self.config.password,
+            )
+        except BaseException as e:
+            logger.error("dial %s: could not start: %s", d.id[:8], e)
+            await self._finish_dial(d, "could not start")
+            raise
+        t.mark("bridging")
+        d.timer = asyncio.create_task(
+            self._dial_timeout(d, BRIDGE_TIMEOUT_S + RING_S + ANSWER_GRACE_S)
+        )
+        logger.info("dial %s: call %s, bridging, then ringing", d.id[:8], d.sid[:12])
+        return d
+
+    async def dial_request(self, request: web.Request) -> web.Response:
+        """``POST /sip/dial/<CF_SIP_TWIML_TOKEN>`` with ``{"phone_number": "+1...",
+        "metadata": ...}``: place a call (Daily's ``dial`` request, same body and answer)."""
+        token = request.match_info.get("token", "")
+        if not (
+            self.config.twiml_token
+            and hmac.compare_digest(token, self.config.twiml_token)
+        ):
+            raise web.HTTPNotFound()
+        try:
+            body = await request.json()
+            number = str(body["phone_number"])
+        except Exception:
+            return web.json_response(
+                {"error": 'send {"phone_number": "+1..."}'}, status=400
+            )
+        try:
+            d = await self.dial(number, body.get("metadata"))
+        except Full as e:
+            return self.runner.capacity.full_response(e.reason)
+        except DialRefused as e:
+            return web.json_response({"error": str(e)}, status=e.status)
+        except Exception as e:
+            logger.error("dial: could not place the call: %s", e)
+            return web.json_response(
+                {"error": f"could not place the call: {e}"}, status=502
+            )
+        return web.json_response({"call_sid": d.sid, "dial": d.id, "to": d.number})
+
+    def _url(self, path: str, d: _Dial, **query: str) -> str:
+        q = "".join(f"&{k}={v}" for k, v in query.items())
+        return f"{self.public_url}{path}/{self.config.twiml_token}?dial={d.id}{q}"
+
+    def _sip_target(self, d: _Dial) -> str:
+        uri = self.config.sip_uri.replace("sips:", "sip:", 1)
+        if "transport=tls" not in uri:
+            uri += ";transport=tls"
+        return f"{uri};destination={OUT_PREFIX}{d.id}"
+
+    def check_twilio(self, request: web.Request, params: dict[str, str]) -> bool:
+        """Twilio's ``X-Twilio-Signature`` on a request about an outbound call: it signs
+        the URL it was given, which ``dial`` built on the public URL."""
+        cfg = self.dial_config
+        if cfg is None or request.method != "POST":
+            return False
+        want = twilio_signature(
+            self.public_url + request.path_qs, params, cfg.auth_token
+        )
+        return hmac.compare_digest(want, request.headers.get("X-Twilio-Signature", ""))
+
+    async def _wait_pickup(self, d: _Dial, t: Any) -> bool:
+        """Wait, bridged, until the customer answers. False if they never do (no answer,
+        busy, failed, a hang-up on either side, or the timeout)."""
+        waits = [
+            asyncio.create_task(e.wait()) for e in (d.picked_up, d.gone, t.sip_ended)
+        ]
+        try:
+            await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for w in waits:
+                w.cancel()
+        return d.picked_up.is_set() and not d.gone.is_set() and not t.sip_ended.is_set()
+
+    def _customer_twiml(self, d: _Dial) -> str:
+        """The bridged Cloudflare leg dials the customer."""
+        cfg = self.dial_config
+        assert cfg is not None
+        action = self._url(TWIML_PATH, d, step="result")
+        status = self._url(STATUS_PATH, d, leg="customer")
+        return (
+            '<?xml version="1.0" encoding="UTF-8"?><Response>'
+            f'<Dial answerOnBridge="true" callerId={quoteattr(cfg.from_number)}'
+            f' timeout="{RING_S}" timeLimit="{cfg.max_call_s}"'
+            f' action={quoteattr(action)} method="POST">'
+            '<Number statusCallbackEvent="answered completed"'
+            f' statusCallback={quoteattr(status)} statusCallbackMethod="POST">'
+            f"{escape(d.number)}</Number></Dial></Response>"
+        )
+
+    def twiml_for_dial(
+        self, dial_id: str, step: str, form: dict[str, str]
+    ) -> str | None:
+        """The TwiML for an outbound call's leg to Cloudflare, or None (hang up).
+
+        ``step=bridged``: Cloudflare answered, dial the customer (once). ``step=result``:
+        that <Dial> ended, with ``DialCallStatus``."""
+        d = self.dials.get(dial_id)
+        if d is None or form.get("CallSid") != d.sid:
+            logger.warning("dial %s: TwiML for an unknown call", dial_id[:8])
+            return None
+        if step == "bridged":
+            if d.state != "taken":
+                logger.warning("dial %s: bridged TwiML while %s", d.id[:8], d.state)
+                return None
+            d.state = "calling"
+            d.t.mark("bridged")
+            logger.info("dial %s: bridged, ringing the customer", d.id[:8])
+            return self._customer_twiml(d)
+        if step == "result":
+            status = form.get("DialCallStatus", "") or "ended"
+            logger.info("dial %s: customer leg %s", d.id[:8], status)
+            self._spawn(self._dial_over(d, status))
+        return None  # hang up the Cloudflare leg
+
+    async def dial_status(self, dial_id: str, leg: str, form: dict[str, str]) -> None:
+        """Twilio's status callbacks. The customer's leg reports answered (the agent
+        starts, once) and completed; the leg to Cloudflare reports its final status: let
+        go of a call that never connected, and end the Cloudflare side of one that did."""
+        d = self.dials.get(dial_id)
+        status, sid = form.get("CallStatus", ""), form.get("CallSid", "")
+        if d is None:
+            return
+        if leg == "customer":
+            if form.get("ParentCallSid") != d.sid:
+                return
+            if status == "in-progress" and d.state == "calling":
+                d.customer_sid = sid
+                d.state = "talking"
+                d.t.mark("answered")
+                logger.info("dial %s: picked up", d.id[:8])
+                d.picked_up.set()
+            return  # its end comes as the <Dial> action
+        if leg != "bridge" or sid != d.sid or status not in _TERMINAL:
+            return
+        d.twilio_done = True
+        logger.info("dial %s: Twilio says %s (%s)", d.id[:8], status, d.state)
+        if d.waiting:
+            await self._finish_dial(d, status)
+        elif d.call_id and not d.t.sip_ended.is_set():
+            with contextlib.suppress(CloudflareError):
+                await self.sfu.sip_terminate(d.call_id, "agent_hangup")
+
+    async def _dial_over(self, d: _Dial, status: str) -> None:
+        """The customer's leg ended (never answered, hung up, or moved by a transfer). The
+        <Dial> action hangs up the Cloudflare leg on Twilio; end it on Cloudflare too, so
+        the agent stops."""
+        if d.waiting:
+            await self._finish_dial(d, status)
+        if d.call_id and not d.t.sip_ended.is_set():
+            with contextlib.suppress(CloudflareError):
+                await self.sfu.sip_terminate(d.call_id, "agent_hangup")
+
+    async def _dial_timeout(self, d: _Dial, after: float) -> None:
+        await asyncio.sleep(after)
+        if d.waiting:
+            logger.warning("dial %s: no answer in %.0f s, giving up", d.id[:8], after)
+            await self._finish_dial(d, "timeout")
+
+    async def hangup_dial(self, d: _Dial) -> None:
+        """End an outbound call on both sides: Cloudflare and Twilio."""
+        if d.call_id and not d.t.sip_ended.is_set():
+            with contextlib.suppress(CloudflareError):
+                await self.sfu.sip_terminate(d.call_id, "agent_hangup")
+        await self._end_twilio(d)
+        if d.waiting:
+            await self._finish_dial(d, "hung up")
+        await d.t.aclose()
+
+    async def _end_twilio(self, d: _Dial) -> None:
+        """Hang up the leg we created. Twilio cancels it if it is still ringing Cloudflare
+        ("canceled") and ends it if it is up ("completed"); the customer's <Dial> ends with
+        it. After a transfer the customer's leg is theirs: leave it."""
+        if not d.sid or d.twilio_done or d.transferred or self.twilio is None:
+            return
+        d.twilio_done = True
+        for status in ("canceled", "completed") if d.waiting else ("completed",):
+            try:
+                await self.twilio.update_call(d.sid, status=status)
+            except Exception as e:  # already over, or not in that state: fine
+                logger.info("dial %s: Twilio %s: %s", d.id[:8], status, e)
+
+    async def _finish_dial(self, d: _Dial, why: str) -> None:
+        if d.state == "done":
+            return
+        d.gone.set()
+        if d.timer is not None and d.timer is not asyncio.current_task():
+            d.timer.cancel()
+        await self._end_twilio(d)
+        d.state = "done"
+        self.dials.pop(d.id, None)
+        if d.held is not None:
+            d.held.release()
+            d.held = None
+        if not d.call_id:  # never bridged: its transport never ran
+            await d.t.aclose()
+        logger.info(
+            "dial %s: done (%s), setup_ms=%s", d.id[:8], why, json.dumps(d.t.setup_ms())
+        )
+
+    def _dial_caller(self, call_id: str, d: _Dial) -> Caller:
+        """The customer as Daily's outbound calls show one."""
+        attrs = {
+            "sip.callID": call_id,
+            "sip.callStatus": "active",
+            "sip.phoneNumber": d.number,
+        }
+        if self.dial_config is not None:
+            attrs["sip.trunkPhoneNumber"] = self.dial_config.from_number
+        return Caller(
+            identity=f"sip_{d.number}",
+            name=f"Phone {d.number}",
+            kind=rtc.ParticipantKind.PARTICIPANT_KIND_SIP,
+            attributes=attrs,
+        )
 
     def _forget(self, call_id: str) -> None:
         self.calls.pop(call_id, None)
@@ -568,7 +1094,14 @@ class PhoneLine:
             for cid, t in self.calls.items()
         }
 
+    async def drop_dials(self) -> None:
+        """Hang up every outbound call (the server is stopping): on Twilio, so no phone
+        keeps ringing or stays connected to nobody, and on Cloudflare."""
+        for d in list(self.dials.values()):
+            await self.hangup_dial(d)
+
     async def aclose(self) -> None:
+        await self.drop_dials()
         for t in list(self.calls.values()):
             await t.aclose()
         for task in list(self._tasks):
@@ -612,24 +1145,61 @@ def dial_sip_twiml(
     )
 
 
-async def twiml(request: web.Request, config: PhoneConfig) -> web.Response:
-    """Twilio's voice URL for a number: answer with ``<Dial><Sip>`` to the SIP address.
-
-    Served at ``/sip/twiml/<CF_SIP_TWIML_TOKEN>``; the token keeps the SIP password in the
-    response away from anyone who doesn't know it.
-    """
+def _check_token(request: web.Request, config: PhoneConfig) -> None:
     token = request.match_info.get("token", "")
     if not (config.twiml_token and config.password) or not hmac.compare_digest(
         token, config.twiml_token
     ):
         raise web.HTTPNotFound()
-    params = await request.post() if request.method == "POST" else request.query
-    to = re.sub(r"\D", "", str(params.get("To", "")))
-    logger.info(
-        "twilio: call %s -> Cloudflare SIP", str(params.get("CallSid", ""))[:12]
-    )
+
+
+_HANGUP = '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>'
+
+
+async def twiml(
+    request: web.Request, config: PhoneConfig, line: PhoneLine | None = None
+) -> web.Response:
+    """Twilio's voice URL for a number: answer with ``<Dial><Sip>`` to the SIP address.
+
+    Served at ``/sip/twiml/<CF_SIP_TWIML_TOKEN>``; the token keeps the SIP password in the
+    response away from anyone who doesn't know it. With ``?dial=<id>`` it is a step of an
+    outbound call (see ``PhoneLine.dial``): Twilio must sign it, and an unknown, used or
+    unsigned one hangs up.
+    """
+    _check_token(request, config)
+    params = {
+        k: str(v)
+        for k, v in (
+            await request.post() if request.method == "POST" else request.query
+        ).items()
+    }
+    dial_id = request.query.get("dial", "")
+    if dial_id:
+        body = None
+        if line is not None and line.check_twilio(request, params):
+            body = line.twiml_for_dial(dial_id, request.query.get("step", ""), params)
+        elif line is not None:
+            logger.warning("twilio: bad signature on dial %s, hung up", dial_id[:8])
+        return web.Response(text=body or _HANGUP, content_type="text/xml")
+    to = re.sub(r"\D", "", params.get("To", ""))
+    logger.info("twilio: call %s -> Cloudflare SIP", params.get("CallSid", "")[:12])
     body = dial_sip_twiml(config.sip_uri, config.username, config.password, to)
     return web.Response(text=body, content_type="text/xml")
+
+
+async def twilio_status(
+    request: web.Request, config: PhoneConfig, line: PhoneLine | None
+) -> web.Response:
+    """Twilio's status callbacks of an outbound call: ``/sip/status/<token>?dial=``."""
+    _check_token(request, config)
+    params = {k: str(v) for k, v in (await request.post()).items()}
+    if line is None or not line.check_twilio(request, params):
+        logger.warning("twilio: bad signature on a status callback, rejected")
+        raise web.HTTPForbidden()
+    await line.dial_status(
+        request.query.get("dial", ""), request.query.get("leg", ""), params
+    )
+    return web.Response(status=204)
 
 
 # -- phone-setup -----------------------------------------------------------------------------
@@ -644,15 +1214,18 @@ async def phone_setup(
     name: str = CONFIG_NAME,
     rotate: bool = False,
     out: Any = print,
+    settle_s: float = 0.0,
 ) -> dict[str, str]:
     """Create (or reuse) the Cloudflare SIP dial-in address and save it to ``env_path``.
 
     Prints the SIP URI and where the secrets went; never prints a secret. Returns what it
-    wrote to the .env file.
+    wrote to the .env file. With ``settle_s``, waits that long after creating a new address
+    (it is saved first), since a new address can turn calls away for a while.
     """
     env = os.environ if environ is None else environ
     webhook = (public_url or "https://placeholder.invalid").rstrip("/") + WEBHOOK_PATH
     saved: dict[str, str] = {}
+    created = False
     known = env.get("CF_SIP_CONFIG_ID", "")
     cfg: dict[str, Any] | None = None
     if known:
@@ -669,6 +1242,7 @@ async def phone_setup(
         cfg = await sfu.sip_create_config(name, webhook, signing)
         saved |= {"CF_SIP_SIGNING_SECRET": signing, "CF_SIP_PASSWORD": cfg["password"]}
         out(f"Cloudflare SIP dial-in: created {cfg['id']}")
+        created = True
     else:
         out(f"Cloudflare SIP dial-in: reusing {cfg['id']}")
         if not env.get("CF_SIP_SIGNING_SECRET"):
@@ -704,6 +1278,13 @@ async def phone_setup(
             keys=", ".join(sorted(saved)),
         )
     )
+    if created and settle_s:
+        out(
+            f"A new SIP address can turn calls away for a while: waiting {settle_s:.0f} s "
+            "so the first call gets through (it is saved, so Ctrl-C is safe)."
+        )
+        await asyncio.sleep(settle_s)
+        out("The SIP address should take calls now.")
     return saved
 
 

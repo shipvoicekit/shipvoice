@@ -38,9 +38,7 @@ https://www.twilio.com/docs/voice/api/refer-to-twilio
 from __future__ import annotations
 
 import asyncio
-import base64
 import contextlib
-import hashlib
 import hmac
 import json
 import logging
@@ -63,7 +61,13 @@ from shipvoice.anysfu._core.serve import update_env_file
 
 from .api import DailyREST
 from .transport import DailyBot, DailyTransport
-from .twilio import TwilioREST
+from .twilio import (
+    E164,
+    TwilioREST,
+    transfer_target,
+    transfer_twiml,
+    twilio_signature,
+)
 
 logger = logging.getLogger("shipvoice.anysfu.daily.phone")
 
@@ -77,7 +81,6 @@ ROOM_TTL_S = (
     3600  # the longest phone call, unless DAILY_PHONE_MAX_CALL_S says otherwise
 )
 RING_S = 30  # how long an outgoing call rings
-E164 = re.compile(r"^\+[1-9]\d{6,14}$")
 
 _SORRY = (
     '<?xml version="1.0" encoding="UTF-8"?><Response>'
@@ -149,14 +152,6 @@ class PhoneConfig:
 # -- Twilio ------------------------------------------------------------------------------------
 
 
-def twilio_signature(url: str, params: dict[str, str], auth_token: str) -> str:
-    """Twilio's ``X-Twilio-Signature`` for a form POST: HMAC-SHA1 over the full URL followed
-    by each parameter name and value, sorted by name, base64-encoded."""
-    data = url + "".join(k + params[k] for k in sorted(params))
-    digest = hmac.new(auth_token.encode(), data.encode(), hashlib.sha1).digest()
-    return base64.b64encode(digest).decode()
-
-
 def caller_from_twilio(params: dict[str, str]) -> Caller:
     """The caller as LiveKit SIP shows one: kind SIP, identity ``sip_<number>``, with
     ``sip.phoneNumber``, ``sip.trunkPhoneNumber`` and ``sip.callID`` attributes.
@@ -193,30 +188,6 @@ def dial_twiml(sip_endpoint: str, refer_url: str = "") -> str:
     return (
         f'<?xml version="1.0" encoding="UTF-8"?><Response><Dial answerOnBridge="true"{refer}>'
         f"<Sip>{escape(uri)}</Sip></Dial></Response>"
-    )
-
-
-def transfer_target(to: str) -> str:
-    """``+1...``, ``tel:+1...`` or ``sip:...`` as a phone number or a SIP URI; raises
-    ValueError for anything else."""
-    to = to.strip()
-    if to.startswith("tel:"):
-        to = to[4:]
-    if E164.match(to) or to.startswith("sip:"):
-        return to
-    raise ValueError(
-        f"transfer target must be +<country><number>, tel: or sip:, not {to!r}"
-    )
-
-
-def transfer_twiml(target: str, action_url: str = "") -> str:
-    """TwiML that connects the call to ``target`` (a number or a SIP URI). With
-    ``action_url``, Twilio reports how the transfer went there when it ends."""
-    noun = "Sip" if target.startswith("sip:") else "Number"
-    action = f' action="{escape(action_url)}"' if action_url else ""
-    return (
-        f'<?xml version="1.0" encoding="UTF-8"?><Response><Dial{action}>'
-        f"<{noun}>{escape(target)}</{noun}></Dial></Response>"
     )
 
 
