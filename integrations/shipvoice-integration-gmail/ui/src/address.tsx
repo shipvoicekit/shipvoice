@@ -2,7 +2,7 @@
 export function Address({ of }: { of: string }) {
   const [name, host] = of.split("@");
   return (
-    <span className="[overflow-wrap:anywhere]">
+    <span className="max-sm:[overflow-wrap:anywhere] sm:break-words">
       {name}
       {host !== undefined && (
         <>

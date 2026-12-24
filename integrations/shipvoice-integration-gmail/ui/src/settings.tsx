@@ -151,7 +151,7 @@ export function SettingsPanel() {
                 <TableHead className="max-sm:hidden">Status</TableHead>
                 <TableHead className="max-md:hidden">Mail</TableHead>
                 <TableHead className="max-md:hidden">Agents</TableHead>
-                <TableHead className="max-md:hidden">Last read</TableHead>
+                <TableHead className="max-lg:hidden">Last read</TableHead>
                 <TableHead>
                   <span className="sr-only">Actions</span>
                 </TableHead>
@@ -189,7 +189,7 @@ export function SettingsPanel() {
                     <TableCell className="max-md:hidden">
                       {box.agents ? "Allowed" : "Not allowed"}
                     </TableCell>
-                    <TableCell className="text-muted-foreground tabular-nums max-md:hidden">
+                    <TableCell className="text-muted-foreground tabular-nums max-lg:hidden">
                       {box.last_read_at ? when(box.last_read_at) : "Not yet"}
                     </TableCell>
                     <TableCell className="text-right">
