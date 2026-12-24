@@ -1,0 +1,50 @@
+{
+  "name": "@shipvoice/integration-x",
+  "version": "0.1.0",
+  "description": "X's page in the ShipVoice Pro console: the account's posts, the people who write to it, and the brief it posts from.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shipvoicekit/shipvoice.git",
+    "directory": "integrations/shipvoice-integration-x/ui"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "format": "prettier --check ."
+  },
+  "dependencies": {
+    "@shipvoice/sdk-ui": "0.1.3",
+    "lucide-react": "1.52.0"
+  },
+  "peerDependencies": {
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.2",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "jsdom": "25.0.1",
+    "prettier": "3.6.2",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "typescript": "5.9.3",
+    "vitest": "2.1.9",
+    "@testing-library/user-event": "14.6.10",
+    "@testing-library/jest-dom": "6.9.1"
+  }
+}

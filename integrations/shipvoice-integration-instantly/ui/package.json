@@ -1,6 +1,6 @@
 {
   "name": "@shipvoice/integration-instantly",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Instantly's page in the ShipVoice Pro console: its mailboxes and who each sends as, and its campaigns with their steps, people and send windows.",
   "license": "MIT",
   "repository": {
@@ -27,7 +27,7 @@
     "format": "prettier --check ."
   },
   "dependencies": {
-    "@shipvoice/sdk-ui": "0.1.2",
+    "@shipvoice/sdk-ui": "0.1.3",
     "@xyflow/react": "12.11.5",
     "lucide-react": "1.52.0"
   },

@@ -17,11 +17,21 @@ export interface FakeHostOptions {
   responses?: Record<string, unknown>;
   /** The host actions the page is given; none unless set. */
   actions?: HostActions;
+  canChange?: boolean;
+  canAnswer?: boolean;
+  timeZone?: string;
+  Link?: Host["Link"];
+  Frame?: Host["Frame"];
+  ToolList?: Host["ToolList"];
+  SignInApp?: Host["SignInApp"];
+  useTab?: Host["useTab"];
+  reconnect?: Host["reconnect"];
+  connectionChanged?: Host["connectionChanged"];
 }
 
 export interface FakeHost extends Host {
   calls: FakeCall[];
-  toasts: { kind: "success" | "error"; message: string }[];
+  toasts: { kind: "success" | "error"; message: string; detail?: string }[];
 }
 
 export const sampleConnection: Connection = {
@@ -58,9 +68,20 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     connections: options.connections ?? (connection ? [connection] : []),
     api,
     ...(options.actions ? { actions: options.actions } : {}),
+    ...(options.canChange === undefined ? {} : { canChange: options.canChange }),
+    ...(options.canAnswer === undefined ? {} : { canAnswer: options.canAnswer }),
+    ...(options.timeZone ? { timeZone: options.timeZone } : {}),
+    ...(options.Link ? { Link: options.Link } : {}),
+    ...(options.ToolList ? { ToolList: options.ToolList } : {}),
+    ...(options.SignInApp ? { SignInApp: options.SignInApp } : {}),
+    ...(options.Frame ? { Frame: options.Frame } : {}),
+    ...(options.useTab ? { useTab: options.useTab } : {}),
+    ...(options.reconnect ? { reconnect: options.reconnect } : {}),
+    ...(options.connectionChanged ? { connectionChanged: options.connectionChanged } : {}),
     toast: {
       success: (message) => toasts.push({ kind: "success", message }),
-      error: (message) => toasts.push({ kind: "error", message }),
+      error: (message, detail) =>
+        toasts.push({ kind: "error", message, ...(detail ? { detail } : {}) }),
     },
     calls,
     toasts,

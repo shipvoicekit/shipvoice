@@ -1,3 +1,7 @@
+import type { ComponentType } from "react";
+
+import type { ProvidedTool } from "./host.js";
+
 /**
  * What a page may ask its host for beyond the integration's own routes: the
  * host's own records, such as its team, contacts and email templates. Every
@@ -133,7 +137,91 @@ export interface TeamMailbox {
   private?: boolean;
 }
 
+/** One of the host's alerts that posts to a channel. */
+export interface PostingAlert {
+  id: string;
+  name: string;
+  /** What sets it off, in the host's words: "Above 5 calls in an hour, every agent". */
+  when: string;
+  last_fired_at: string | null;
+  on: boolean;
+}
+
+/** One message an alert posted to a channel, and whether it arrived. */
+export interface AlertDelivery {
+  at: string;
+  alert: string;
+  kind: "fired" | "repeat" | "resolved";
+  delivered: boolean;
+  /** Why it did not arrive, in the vendor's words. */
+  error: string | null;
+}
+
+/** A place the host's alerts post to, once connected. */
+export interface AlertChannel {
+  /** Where they post: the channel, or the workspace it belongs to. */
+  name: string;
+}
+
+/** An image or GIF from the host's library. */
+export interface Media {
+  id: string;
+  name: string;
+  kind: "image" | "gif";
+  url: string;
+}
+
+/** The host's library of images. */
+export interface MediaActions {
+  /** A hook: an address an img tag can load for a media url, or null until there is one. */
+  useSrc: (url: string | null | undefined) => string | null;
+  /** The host's dialog to pick one, upload one, or take the current one off. */
+  Picker: ComponentType<{
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    /** The id of the one picked now. */
+    current: string | null;
+    onPick: (id: string | null) => Promise<void>;
+  }>;
+}
+
+/** A draft outreach campaign to make, with its whole sequence. */
+export interface OutreachCampaignNew {
+  name: string;
+  /** The addresses it sends from. */
+  mailbox_ids: string[];
+  days: number[];
+  from: string;
+  to: string;
+  steps?: EmailStep[];
+  /** The host's template it started from, so the host can say when it was last used. */
+  template_id?: string;
+}
+
+/** An outreach campaign as a list shows it. */
+export interface OutreachCampaign {
+  id: string;
+  name: string;
+  status: "active" | "paused" | "draft" | "completed";
+  leads: number;
+  sent: number;
+  replies: number;
+}
+
 export interface HostActions {
+  /** Images a page may attach to what it sends. */
+  media?: MediaActions;
+  /**
+   * The host's alerts, for an integration they post to. 'channel' is the
+   * integration's id. The host keeps what connect is given sealed, after the
+   * vendor answers for it.
+   */
+  alerts?: {
+    /** The project's alerts that post there, and every message they sent, newest first. */
+    posting: (channel: string) => Promise<{ alerts: PostingAlert[]; deliveries: AlertDelivery[] }>;
+    turn: (alertId: string, on: boolean) => Promise<void>;
+    connect: (channel: string, values: Record<string, string>) => Promise<AlertChannel>;
+  };
   /** The team, for picking who something belongs to. */
   people?: () => Promise<Person[]>;
   /** Contacts that match the words, with an email when the host has one. */
@@ -156,6 +244,8 @@ export interface HostActions {
       contactIds: string[],
       options?: { variables?: Record<string, Record<string, string>>; check?: boolean },
     ) => Promise<ContactsAdded>;
+    /** Makes a draft campaign through the host, which keeps the template it came from. */
+    createCampaign?: (campaign: OutreachCampaignNew) => Promise<OutreachCampaign>;
     links?: {
       read: () => Promise<PersonLinks | null>;
       save: (links: PersonLinks | null) => Promise<void>;
@@ -177,5 +267,11 @@ export interface HostActions {
     remove: (id: string) => Promise<void>;
     setPrivate: (id: string, on: boolean) => Promise<void>;
     setAgentUse: (id: string, on: boolean) => Promise<void>;
+    /** Starts a sign-in to one more mailbox; answers the page to open. */
+    connect?: () => Promise<string>;
+    /** What an agent can do through a mailbox its owner lets agents use. */
+    tools?: () => Promise<ProvidedTool[]>;
+    /** How a sign-in that just came back went; null when none did. */
+    returned?: { result: string; why?: string } | null;
   };
 }

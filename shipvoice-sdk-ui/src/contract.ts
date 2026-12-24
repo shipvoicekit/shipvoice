@@ -1,12 +1,19 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 /** The contract line this package implements; a console accepts plugins on its own line. */
 export const UI_CONTRACT_VERSION = "0.1";
 
-const ID = /^[a-z][a-z0-9_]{1,39}$/;
+const ID = /^[a-z][a-z0-9_]{0,39}$/;
 
 /** What a connect form is given when an integration draws its own. */
 export interface ConnectProps {
+  /** Whether the dialog is showing; the console opens it from Connect and Replace. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** A connection is there already: this replaces it. */
+  replacing?: boolean;
+  /** The integration's mark, as the console draws it. */
+  logo?: ReactNode;
   /** Call once the connection is saved; the console then shows the integration's page. */
   onConnected: () => void;
 }
@@ -30,6 +37,10 @@ export interface IntegrationTab {
   readonly icon?: ComponentType;
   /** What the tab shows, under the console's tab strip. */
   readonly Panel: ComponentType;
+  /** A wide table: the panel takes all the width there is. */
+  readonly wide?: boolean;
+  /** The console draws the saved account under this panel, and has no Account tab of its own. */
+  readonly account?: boolean;
 }
 
 /** What an integration's UI package default-exports. */
@@ -38,11 +49,18 @@ export interface IntegrationUI {
   readonly id: string;
   /** The integration's own tabs, between the console's Tools and Account. */
   readonly tabs?: readonly IntegrationTab[];
+  /** One sentence on what connecting brings, shown on the tabs before there is a connection. */
+  readonly beforeConnecting?: string;
   /**
    * The whole page under the console's header, replacing its tabs. Only for an
    * integration whose page cannot be tabs; prefer tabs.
    */
   readonly Page?: ComponentType;
+  /**
+   * Drawn under the saved account, on the console's Account tab. An integration that keeps its
+   * own connection, with no saved account, draws the whole tab.
+   */
+  readonly Account?: ComponentType;
   /** Replaces the console's standard connect form when present. */
   readonly Connect?: ComponentType<ConnectProps>;
   /** Drawn on a contact's page when present. */
@@ -67,12 +85,12 @@ export class IntegrationUIError extends Error {
 export function defineIntegrationUI(ui: IntegrationUIInput): IntegrationUI {
   if (!ID.test(ui.id)) {
     throw new IntegrationUIError(
-      `Integration id '${ui.id}' must be 2 to 40 lowercase letters, digits or underscores, starting with a letter.`,
+      `Integration id '${ui.id}' must be up to 40 lowercase letters, digits or underscores, starting with a letter.`,
     );
   }
   const tabs = ui.tabs ?? [];
-  if (tabs.length === 0 && ui.Page === undefined) {
-    throw new IntegrationUIError(`Integration '${ui.id}' needs tabs or a Page.`);
+  if (tabs.length === 0 && ui.Page === undefined && ui.Account === undefined) {
+    throw new IntegrationUIError(`Integration '${ui.id}' needs tabs, a Page or an Account.`);
   }
   const seen = new Set<string>(["tools", "account"]);
   for (const tab of tabs) {

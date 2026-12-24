@@ -10,7 +10,11 @@ test("an integration's UI carries its id, page and the contract line", () => {
   expect(Object.isFrozen(ui)).toBe(true);
 });
 
-test.each(["Bigin", "b", "1crm", "big-in", ""])("an id like '%s' is refused", (id) => {
+test("a name of one letter is an id, as X's is", () => {
+  expect(defineIntegrationUI({ id: "x", Page: () => null }).id).toBe("x");
+});
+
+test.each(["Bigin", "1crm", "big-in", "", "a".repeat(41)])("an id like '%s' is refused", (id) => {
   expect(() => defineIntegrationUI({ id, Page })).toThrow(IntegrationUIError);
 });
 
