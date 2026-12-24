@@ -1,7 +1,8 @@
 /**
  * Gmail under Connectors: each person signs in to their own mailbox with one
- * click, and what is theirs to decide about it is in its menu. The Google app
- * and everyone's mailboxes are on the integration's page.
+ * click, and has one. What is theirs to decide about it opens under
+ * Configure. The Google app and everyone's mailboxes are on the
+ * integration's page.
  */
 import { Address } from "./address.js";
 import { useHostActions, type ConnectorProps } from "@shipvoice/sdk-ui";
@@ -17,13 +18,17 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
   Item,
   ItemActions,
   ItemContent,
@@ -33,13 +38,18 @@ import {
   ItemTitle,
   Skeleton,
   Spinner,
+  Switch,
 } from "@shipvoice/sdk-ui/kit";
-import { Ellipsis } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useConnect } from "./connect.js";
 import { Returned } from "./returned.js";
 import type { Mailbox } from "./settings.js";
+
+const said = (box: Mailbox): string =>
+  `${box.status === "connected" && box.can_send ? "Connected" : "Not being read"}, ${
+    box.private ? "private to you" : "shared with the team"
+  }`;
 
 export function Connector({ logo }: ConnectorProps) {
   const boxes = useHostActions().teamMailboxes;
@@ -47,6 +57,8 @@ export function Connector({ logo }: ConnectorProps) {
   const [mine, setMine] = useState<Mailbox[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<Mailbox | null>(null);
+  // The mailbox whose pop-up is open, by id, so a change shows in it at once.
+  const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -75,19 +87,8 @@ export function Connector({ logo }: ConnectorProps) {
   const set = (box: Mailbox, now: Partial<Mailbox>) => (list: Mailbox[]) =>
     list.map((b) => (b.id === box.id ? { ...b, ...now } : b));
 
-  const connectButton = (label: string) => (
-    <Button
-      variant={label === "Connect" ? "default" : "outline"}
-      size="sm"
-      className={label === "Connect" ? undefined : "self-start"}
-      disabled={busy}
-      onClick={() => void connect()}
-    >
-      {busy && <Spinner data-icon="inline-start" />}
-      {label}
-    </Button>
-  );
   const wrong = problem ?? failed;
+  const shown = mine?.find((b) => b.id === open);
 
   return (
     <div className="flex flex-col gap-3">
@@ -108,90 +109,104 @@ export function Connector({ logo }: ConnectorProps) {
               Your email with this client's contacts shows on their records.
             </ItemDescription>
           </ItemContent>
-          <ItemActions>{connectButton("Connect")}</ItemActions>
+          <ItemActions>
+            <Button size="sm" disabled={busy} onClick={() => void connect()}>
+              {busy && <Spinner data-icon="inline-start" />}
+              Connect
+            </Button>
+          </ItemActions>
         </Item>
       ) : (
-        <>
-          <ItemGroup aria-label="Your mailboxes" className="gap-2">
-            {mine.map((box) => {
-              const connected = box.status === "connected" && box.can_send;
-              return (
-                <Item key={box.id} variant="outline" role="listitem">
-                  <ItemMedia>{logo}</ItemMedia>
-                  <ItemContent className="min-w-0">
-                    <ItemTitle>
-                      <Address of={box.address} />
-                    </ItemTitle>
-                    <ItemDescription>
-                      {connected ? "Connected, " : "Not being read, "}
-                      {box.private ? "private to you" : "shared with the team"}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    {!connected && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => void connect()}
-                      >
-                        Sign in again
-                      </Button>
-                    )}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Options for ${box.address}`}
-                        >
-                          <Ellipsis />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-60">
-                        <DropdownMenuGroup>
-                          <DropdownMenuCheckboxItem
-                            checked={box.private ?? false}
-                            onCheckedChange={(on) =>
-                              void change(
-                                boxes.setPrivate(box.id, on),
-                                set(box, { private: on }),
-                              )
-                            }
-                          >
-                            Keep my mail private
-                          </DropdownMenuCheckboxItem>
-                          <DropdownMenuCheckboxItem
-                            checked={box.agents ?? false}
-                            onCheckedChange={(on) =>
-                              void change(
-                                boxes.setAgentUse(box.id, on),
-                                set(box, { agents: on }),
-                              )
-                            }
-                          >
-                            Agents may use this mailbox
-                          </DropdownMenuCheckboxItem>
-                        </DropdownMenuGroup>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => setLeaving(box)}
-                          >
-                            Disconnect
-                          </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </ItemActions>
-                </Item>
-              );
-            })}
-          </ItemGroup>
-          {connectButton("Connect another Gmail")}
-        </>
+        <ItemGroup aria-label="Your mailbox" className="gap-2">
+          {mine.map((box) => (
+            <Item key={box.id} variant="outline" role="listitem">
+              <ItemMedia>{logo}</ItemMedia>
+              <ItemContent className="min-w-0">
+                <ItemTitle>
+                  <Address of={box.address} />
+                </ItemTitle>
+                <ItemDescription>{said(box)}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={`Configure ${box.address}`}
+                  onClick={() => setOpen(box.id)}
+                >
+                  Configure
+                </Button>
+              </ItemActions>
+            </Item>
+          ))}
+        </ItemGroup>
       )}
+      <Dialog
+        open={shown !== undefined}
+        onOpenChange={(o) => !o && setOpen(null)}
+      >
+        {shown && (
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>
+                <Address of={shown.address} />
+              </DialogTitle>
+              <DialogDescription>{said(shown)}</DialogDescription>
+            </DialogHeader>
+            <FieldGroup>
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="gmail-private">
+                    Keep my mail private
+                  </FieldLabel>
+                  <FieldDescription>Only you see its emails.</FieldDescription>
+                </FieldContent>
+                <Switch
+                  id="gmail-private"
+                  checked={shown.private ?? false}
+                  onCheckedChange={(on) =>
+                    void change(
+                      boxes.setPrivate(shown.id, on),
+                      set(shown, { private: on }),
+                    )
+                  }
+                />
+              </Field>
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="gmail-agents">
+                    Agents may use this mailbox
+                  </FieldLabel>
+                  <FieldDescription>
+                    An agent can send email from it.
+                  </FieldDescription>
+                </FieldContent>
+                <Switch
+                  id="gmail-agents"
+                  checked={shown.agents ?? false}
+                  onCheckedChange={(on) =>
+                    void change(
+                      boxes.setAgentUse(shown.id, on),
+                      set(shown, { agents: on }),
+                    )
+                  }
+                />
+              </Field>
+            </FieldGroup>
+            <DialogFooter className="sm:justify-between">
+              <Button variant="ghost" onClick={() => setLeaving(shown)}>
+                Disconnect
+              </Button>
+              {!(shown.status === "connected" && shown.can_send) && (
+                <Button disabled={busy} onClick={() => void connect()}>
+                  {busy && <Spinner data-icon="inline-start" />}
+                  Sign in again
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
       <AlertDialog
         open={leaving !== null}
         onOpenChange={(open) => !open && setLeaving(null)}
@@ -210,6 +225,7 @@ export function Connector({ logo }: ConnectorProps) {
               variant="destructive"
               onClick={() => {
                 const box = leaving;
+                setOpen(null);
                 if (box)
                   void change(boxes.remove(box.id), (list) =>
                     list.filter((b) => b.id !== box.id),

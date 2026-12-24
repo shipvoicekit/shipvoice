@@ -48,10 +48,9 @@ function shown(list: Mailbox[], connect = vi.fn(() => Promise.resolve("#go"))) {
   return { connect, setPrivate, remove };
 }
 
-const menu = (address: string) =>
-  fireEvent.keyDown(
-    screen.getByRole("button", { name: `Options for ${address}` }),
-    { key: "Enter" },
+const configure = async (address: string) =>
+  fireEvent.click(
+    await screen.findByRole("button", { name: `Configure ${address}` }),
   );
 
 test("someone with no mailbox connects theirs with one click", async () => {
@@ -70,6 +69,15 @@ test("a sign-in that cannot start says why", async () => {
   expect(await screen.findByText("Ask an owner to set it up.")).toBeTruthy();
 });
 
+test("a connected mailbox is one bar with Configure, and no second mailbox to add", async () => {
+  // The founder, 2026-12-24: one person, one Gmail.
+  shown([box("a", "dana@agency.test", true), theirs]);
+  const bar = await screen.findByRole("listitem");
+  expect(within(bar).getAllByRole("button")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: /Connect/ })).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 test("a person keeps their own mailbox private, or takes it away", async () => {
   const { setPrivate, remove } = shown([
     box("a", "dana@agency.test", true),
@@ -79,17 +87,17 @@ test("a person keeps their own mailbox private, or takes it away", async () => {
     await screen.findByText("Connected, shared with the team"),
   ).toBeTruthy();
   expect(screen.queryByText("sam@agency.test")).toBeNull();
-  menu("dana@agency.test");
+  await configure("dana@agency.test");
+  const popup = await screen.findByRole("dialog");
   fireEvent.click(
-    await screen.findByRole("menuitemcheckbox", {
-      name: "Keep my mail private",
-    }),
+    within(popup).getByRole("switch", { name: "Keep my mail private" }),
   );
-  expect(await screen.findByText("Connected, private to you")).toBeTruthy();
+  expect(
+    await within(popup).findByText("Connected, private to you"),
+  ).toBeTruthy();
   expect(setPrivate).toHaveBeenCalledWith("a", true);
 
-  menu("dana@agency.test");
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
+  fireEvent.click(within(popup).getByRole("button", { name: "Disconnect" }));
   const confirm = await screen.findByRole("alertdialog");
   expect(remove).not.toHaveBeenCalled();
   fireEvent.click(within(confirm).getByRole("button", { name: "Disconnect" }));
