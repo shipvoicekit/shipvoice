@@ -1,7 +1,7 @@
 /**
- * Gmail's whole page: Tools, what an agent can do through a mailbox its owner
- * lets agents use, and Mailboxes, whose each is and when it was last read.
- * Each person on the team signs in to their own.
+ * Gmail's whole page: Overview, the mail of each day; Tools, what an agent
+ * can do through a mailbox its owner lets agents use; and Settings, each
+ * mailbox and what its owner allows. Each person signs in to their own.
  */
 import {
   PageFrame,
@@ -21,13 +21,18 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
   Skeleton,
   Spinner,
 } from "@shipvoice/sdk-ui/kit";
-import { Inbox, Wrench } from "lucide-react";
+import { LayoutDashboard, Settings2, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { MailboxesPanel } from "./mailboxes.js";
+import { OverviewPanel } from "./overview.js";
+import { SettingsPanel } from "./settings.js";
 
 /** A signed-out person is told by the host itself, so the page says nothing. */
 const signedOut = (e: unknown): boolean =>
@@ -38,9 +43,10 @@ export function Gmail() {
   const signIn = api?.returned;
   // Back from Google's sign-in, the new mailbox is what the person looks for.
   const [tab, setTab] = usePageTab(
-    signIn ? ["mailboxes", "tools"] : ["tools", "mailboxes"],
+    signIn
+      ? ["settings", "overview", "tools"]
+      : ["overview", "tools", "settings"],
   );
-  const [count, setCount] = useState<number | null>(null);
   const [offered, setOffered] = useState<ProvidedTool[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -50,21 +56,6 @@ export function Gmail() {
 
   useEffect(() => {
     let live = true;
-    api
-      ?.list()
-      .then((list) => live && setCount(list.length))
-      .catch((e: unknown) => {
-        if (live && !signedOut(e))
-          setProblem("The mailboxes could not be read.");
-      });
-    return () => {
-      live = false;
-    };
-  }, [api]);
-
-  useEffect(() => {
-    if (tab !== "tools") return;
-    let live = true;
     (api?.tools?.() ?? Promise.resolve([]))
       .then((list) => live && setOffered(list))
       .catch((e: unknown) => {
@@ -73,7 +64,7 @@ export function Gmail() {
     return () => {
       live = false;
     };
-  }, [api, tab]);
+  }, [api]);
 
   async function connect(): Promise<void> {
     if (!api?.connect) return;
@@ -132,8 +123,14 @@ export function Gmail() {
         </>
       }
       tabs={[
-        { id: "tools", label: "Tools", icon: Wrench },
-        { id: "mailboxes", label: "Mailboxes", icon: Inbox, count },
+        { id: "overview", label: "Overview", icon: LayoutDashboard },
+        {
+          id: "tools",
+          label: "Tools",
+          icon: Wrench,
+          count: offered?.length ?? null,
+        },
+        { id: "settings", label: "Settings", icon: Settings2 },
       ]}
       tab={tab}
       onTab={(id) => setTab(id)}
@@ -154,14 +151,26 @@ export function Gmail() {
           </AlertDescription>
         </Alert>
       )}
-      {problem && !connecting && (
+      {problem && !connecting && tab === "tools" && (
         <Alert variant="destructive">
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
       )}
 
-      {tab === "mailboxes" ? (
-        <MailboxesPanel />
+      {!api ? (
+        <Empty className="border border-dashed">
+          <EmptyHeader>
+            <EmptyTitle>Mailboxes live in ShipVoice</EmptyTitle>
+            <EmptyDescription>
+              Each person connects their own Gmail in ShipVoice Pro, and their
+              mailboxes show here.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : tab === "overview" ? (
+        <OverviewPanel />
+      ) : tab === "settings" ? (
+        <SettingsPanel />
       ) : offered === null ? (
         !problem && (
           <div

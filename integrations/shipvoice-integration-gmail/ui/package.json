@@ -1,7 +1,7 @@
 {
   "name": "@shipvoice/integration-gmail",
   "version": "0.2.0",
-  "description": "Gmail's page in the ShipVoice Pro console: each person's mailboxes, who keeps their mail private, and which ones agents may use.",
+  "description": "Gmail's page in the ShipVoice Pro console: the mail of each day, each person's mailboxes, who keeps their mail private, and which ones agents may use.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -28,7 +28,8 @@
   },
   "dependencies": {
     "@shipvoice/sdk-ui": "0.1.3",
-    "lucide-react": "1.52.0"
+    "lucide-react": "1.52.0",
+    "recharts": "3.8.0"
   },
   "peerDependencies": {
     "react": "19.2.0",

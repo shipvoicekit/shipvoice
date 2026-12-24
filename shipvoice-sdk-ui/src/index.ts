@@ -63,5 +63,6 @@ export type {
   PostingAlert,
   ProspectList,
   ProspectsSent,
+  MailOverview,
   TeamMailbox,
 } from "./actions.js";

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { WithHost, fakeHost } from "@shipvoice/sdk-ui/testing";
-import gmail, { MailboxesPanel, type Mailbox } from "../src";
+import { SettingsPanel } from "../src/settings.js";
+import type { Mailbox } from "../src";
 
 const mine: Mailbox = {
   id: "mb_1",
@@ -34,6 +35,8 @@ function shown(list: Promise<Mailbox[]>) {
     actions: {
       teamMailboxes: {
         list: () => list,
+        overview: () => Promise.reject(new Error("unused")),
+        readNow: () => Promise.resolve(),
         remove: (id) => (changes.push(`remove ${id}`), Promise.resolve()),
         setPrivate: (id, on) => (
           changes.push(`private ${id} ${on}`),
@@ -48,23 +51,21 @@ function shown(list: Promise<Mailbox[]>) {
   });
   render(
     <WithHost host={host}>
-      <MailboxesPanel />
+      <SettingsPanel />
     </WithHost>,
   );
   return changes;
 }
 
-test("Gmail's page is one Mailboxes tab", () => {
-  expect(gmail.id).toBe("gmail");
-  expect(gmail.tabs?.map((t) => t.label)).toEqual(["Mailboxes"]);
-});
-
 test("each person's mailboxes are listed from the host", async () => {
   shown(Promise.resolve([mine, theirs]));
   expect(await screen.findByText("dana@agency.test")).toBeTruthy();
   expect(screen.getByText("You")).toBeTruthy();
+  expect(screen.getByText("Sam")).toBeTruthy();
   expect(screen.getByText("Private")).toBeTruthy();
-  expect(screen.getByText(/Sam\. Not read yet/)).toBeTruthy();
+  expect(screen.getAllByText("Not yet")).toHaveLength(2);
+  // Only the owner decides who sees a mailbox and whether agents use it.
+  expect(screen.getAllByRole("switch")).toHaveLength(2);
 });
 
 test("the owner keeps their mail private with one switch", async () => {
@@ -92,11 +93,14 @@ test("a list that cannot be read says so", async () => {
   ).toBeTruthy();
 });
 
-test("outside ShipVoice the tab says where mailboxes live", () => {
-  render(
-    <WithHost host={fakeHost({ connection: null })}>
-      <MailboxesPanel />
-    </WithHost>,
+test("a mailbox that has to be signed in to again says why", async () => {
+  shown(
+    Promise.resolve([
+      { ...mine, status: "error", problem: "Google signed this mailbox out." },
+    ]),
   );
-  expect(screen.getByText("Mailboxes live in ShipVoice")).toBeTruthy();
+  expect(
+    await screen.findByText("Google signed this mailbox out."),
+  ).toBeTruthy();
+  expect(screen.getByText("Sign in again")).toBeTruthy();
 });

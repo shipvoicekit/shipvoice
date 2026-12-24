@@ -137,6 +137,17 @@ export interface TeamMailbox {
   private?: boolean;
 }
 
+/** The mail of a period with this client's contacts, on every mailbox. */
+export interface MailOverview {
+  /** When a mailbox was last read; null when none was. */
+  read_at: string | null;
+  received: number;
+  sent: number;
+  days: { day: string; received: number; sent: number }[];
+  /** Each mailbox's part; null counts are a teammate's private mail. */
+  mailboxes: (TeamMailbox & { received: number | null; sent: number | null })[];
+}
+
 /** One of the host's alerts that posts to a channel. */
 export interface PostingAlert {
   id: string;
@@ -264,6 +275,10 @@ export interface HostActions {
   /** Mailboxes each person signed in to the host themselves (Gmail). */
   teamMailboxes?: {
     list: () => Promise<TeamMailbox[]>;
+    /** The mail of the last 'days' days, today with them. */
+    overview: (days: number) => Promise<MailOverview>;
+    /** Reads every mailbox now instead of at the next round. */
+    readNow: () => Promise<void>;
     remove: (id: string) => Promise<void>;
     setPrivate: (id: string, on: boolean) => Promise<void>;
     setAgentUse: (id: string, on: boolean) => Promise<void>;
