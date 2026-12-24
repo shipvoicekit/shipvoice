@@ -27,7 +27,7 @@ pip install "shipvoice[calcom,slack,mem0,deepgram,livekit]"
 
 Every plugin and model vendor has an extra named after it, even when it needs nothing more, plus
 `livekit` (LiveKit Agents), `serve` (the standalone host), `plugins` (every plugin), `models`
-(every model vendor), one per transport (`cloudflare`, `daily`), `transports` (both),
+(every model vendor), one per Any SFU transport (`cloudflare`, `daily`), `anysfu` (both),
 `registers` and `all`.
 A plugin or transport used without its extra says which one to install.
 
@@ -57,17 +57,18 @@ The keys come from the environment, `SHIPVOICE_<ID>_<FIELD>`, or as a second arg
 | Twilio | `send_sms`, `get_message_status` |
 | Gmail | `send_email` |
 
-## Transports
+## Any SFU
 
-A transport carries your LiveKit agent's calls over another SFU. The agent's code stays as it is;
-only how it starts changes.
+Cloudflare Realtime SFU and Daily are other companies' services. Any SFU connects a LiveKit
+agent to them: a transport carries the agent's calls over that SFU. The agent's code stays as
+it is; only how it starts changes.
 
 ```sh
 pip install "shipvoice[cloudflare]"
 ```
 
 ```python
-from shipvoice.transports import cloudflare
+from shipvoice.anysfu.transports import cloudflare
 
 # Your AgentServer, as it is today.
 
@@ -77,12 +78,12 @@ if __name__ == "__main__":
 
 | Transport | Extra | Keys | Example |
 | --- | --- | --- | --- |
-| Cloudflare Realtime SFU | `cloudflare` | `CF_APP_ID`, `CF_APP_SECRET` | [`examples/transports/cloudflare`](https://github.com/shipvoicekit/shipvoice/tree/main/examples/transports/cloudflare) |
-| Daily | `daily` | `DAILY_API_KEY` | [`examples/transports/daily`](https://github.com/shipvoicekit/shipvoice/tree/main/examples/transports/daily) |
+| Cloudflare Realtime SFU | `cloudflare` | `CF_APP_ID`, `CF_APP_SECRET` | [`examples/anysfu/cloudflare`](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/cloudflare) |
+| Daily | `daily` | `DAILY_API_KEY` | [`examples/anysfu/daily`](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/daily) |
 
 Each serves browser calls and answers phone calls. Cloudflare runs over WebSockets by default;
 its WebRTC mode, `CF_TRANSPORT=webrtc`, needs Python 3.12 or newer. To run several servers behind one address, see
-[`examples/transports/many-servers`](https://github.com/shipvoicekit/shipvoice/tree/main/examples/transports/many-servers).
+[`examples/anysfu/many-servers`](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/many-servers).
 
 ## Registers
 
@@ -138,7 +139,7 @@ upset callers, so a decision model (`decision_model=`) is recommended. An agent 
 | [`src/shipvoice/sdk/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/sdk) | The contract a plugin fits, a fake host to test it on, and two commands: `new` and `check`. |
 | [`src/shipvoice/plugins/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/plugins) | Integrations, memory, knowledge and noise, one folder each. |
 | [`src/shipvoice/models/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/models) | Speech-to-text, LLM, text-to-speech and realtime vendors, over LiveKit's own plugins. |
-| [`src/shipvoice/transports/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/transports) | Cloudflare and Daily, one folder each, on a shared internal core. |
+| [`src/shipvoice/anysfu/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/anysfu) | Any SFU: the Cloudflare and Daily transports, one folder each, on a shared internal core. |
 | [`src/shipvoice/registers/`](https://github.com/shipvoicekit/shipvoice/tree/main/src/shipvoice/registers) | `Register`, a LiveKit LLM that speaks in your register, and its engine. |
 | [`tests/`](https://github.com/shipvoicekit/shipvoice/tree/main/tests) | The tests, in the same five folders. |
 | [`docs/`](https://github.com/shipvoicekit/shipvoice/tree/main/docs) | One page per plugin, the models page and the SDK page. |

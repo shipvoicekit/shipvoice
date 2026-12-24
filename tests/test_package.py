@@ -74,9 +74,10 @@ def test_the_source_tree_leaves_the_namespace_open_and_clear_of_pros_names():
     assert not (SRC / "__init__.py").exists()
     assert not (SRC / "plugins" / "__init__.py").exists()
     assert not (SRC / "models" / "__init__.py").exists()
-    assert not (SRC / "transports" / "__init__.py").exists()
+    assert not (SRC / "anysfu" / "__init__.py").exists()
+    assert not (SRC / "anysfu" / "transports" / "__init__.py").exists()
     children = {p.name.removesuffix(".py") for p in SRC.iterdir()}
-    assert children == {"sdk", "plugins", "models", "transports", "registers"}
+    assert children == {"sdk", "plugins", "models", "anysfu", "registers"}
     assert children & PRO_NAMES == set()
 
 
@@ -100,23 +101,28 @@ def test_the_wheel_holds_the_sdk_every_plugin_model_and_transport(wheel):
         if n.startswith("shipvoice/models/") and n.count("/") == 3
     }
     assert len(models) == 37
+    anysfu = {n.split("/")[2] for n in code if n.startswith("shipvoice/anysfu/")}
+    assert anysfu == {"_core", "transports"}
     transports = {
-        n.split("/")[2] for n in code if n.startswith("shipvoice/transports/")
+        n.split("/")[3]
+        for n in code
+        if n.startswith("shipvoice/anysfu/transports/") and n.count("/") > 3
     }
-    assert transports == {"_core", "cloudflare", "daily"}
-    assert "shipvoice/transports/cloudflare/static/index.html" in code
-    for typed in ("_core", "cloudflare", "daily"):
-        assert f"shipvoice/transports/{typed}/py.typed" in code
+    assert transports == {"cloudflare", "daily"}
+    assert "shipvoice/anysfu/transports/cloudflare/static/index.html" in code
+    for typed in ("_core", "transports/cloudflare", "transports/daily"):
+        assert f"shipvoice/anysfu/{typed}/py.typed" in code
     for empty in (
         "shipvoice/",
         "shipvoice/plugins/",
         "shipvoice/models/",
-        "shipvoice/transports/",
+        "shipvoice/anysfu/",
+        "shipvoice/anysfu/transports/",
     ):
         assert f"{empty}__init__.py" not in names
     assert [n for n in names if n.endswith(".md") or "/tests/" in n] == []
     top = {n.split("/")[1].removesuffix(".py") for n in code}
-    assert top == {"sdk", "plugins", "models", "transports", "registers"}
+    assert top == {"sdk", "plugins", "models", "anysfu", "registers"}
     assert top & PRO_NAMES == set()
 
 

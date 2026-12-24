@@ -173,11 +173,11 @@ jobs:
       - name: Pytest
         run: uv run --no-sync --with pytest==9.1.1 pytest -q tests/models
 
-  # Each transport with only its own extra, on the lowest and the newest
+  # Each Any SFU transport with only its own extra, on the lowest and the newest
   # livekit-agents the transports accept (>=1.9.2,<1.10). They lean on LiveKit
   # Agents internals, so a LiveKit patch that moves them fails here first.
   # Python 3.13, so Cloudflare's WebRTC mode (aiortc, 3.12+) is tested too.
-  transports:
+  anysfu:
     name: ${{ matrix.transport }} on livekit-agents ${{ matrix.livekit }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -202,9 +202,9 @@ jobs:
           fi
           uv run --no-sync python -c "from importlib.metadata import version; print('livekit-agents', version('livekit-agents'))"
       - name: LiveKit internals the transports use
-        run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/transports/test_livekit_internals.py
+        run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/anysfu/test_livekit_internals.py
       - name: Pytest
-        run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/transports
+        run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/anysfu
 
   # Every extra at once: they install together, every plugin is ready, and
   # the built wheel holds what it should.
