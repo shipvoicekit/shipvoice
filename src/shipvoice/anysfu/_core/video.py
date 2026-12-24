@@ -9,7 +9,7 @@ It keeps only the newest frame: a model that reads slower than frames arrive see
 latest picture, never a backlog. ``latest_frame(session)`` returns that frame for agents
 that are not realtime models, for example to attach it to the user's next turn.
 
-Decoding JPEG needs Pillow: ``pip install "shipvoice[video]"``.
+Decoding JPEG needs Pillow: ``pip install "shipvoice[cloudflare]"``.
 """
 
 from __future__ import annotations
@@ -32,7 +32,9 @@ def decode_jpeg(data: bytes) -> rtc.VideoFrame:
     try:
         from PIL import Image
     except ImportError as e:  # pragma: no cover - depends on the install
-        raise RuntimeError('video needs Pillow: pip install "shipvoice[video]"') from e
+        raise RuntimeError(
+            'video needs Pillow: pip install "shipvoice[cloudflare]"'
+        ) from e
     with Image.open(_io.BytesIO(data)) as img:
         rgba = img.convert("RGBA")
         return rtc.VideoFrame(
@@ -71,7 +73,9 @@ class JpegVideoInput(io.VideoInput):
         except RuntimeError:
             if not self._warned:
                 self._warned = True
-                logger.warning('video frames dropped: pip install "shipvoice[video]"')
+                logger.warning(
+                    'video frames dropped: pip install "shipvoice[cloudflare]"'
+                )
             return
         except Exception:
             logger.debug("bad JPEG frame dropped", exc_info=True)

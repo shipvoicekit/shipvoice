@@ -5,7 +5,7 @@ description = "Browser voice call: LiveKit Agents on Cloudflare Realtime SFU via
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
-    "shipvoice[cloudflare,video]",
+    "shipvoice[cloudflare]",
     "livekit-plugins-openai>=1.9,<2",
     "livekit-plugins-silero>=1.9,<2",
     "python-dotenv>=1.0",

@@ -6,14 +6,25 @@ and chat work the same as in agent.py: the page shows both sides as they talk.
 LiveKit sends video only to realtime models, so this STT-LLM-TTS agent attaches the newest
 frame to the user's last message before each reply itself. With a realtime model (Gemini
 Live, OpenAI realtime) ``room_options=RoomOptions(video_input=True)`` alone is enough.
+
+STT, LLM and TTS run on LiveKit Inference, so the only keys are Cloudflare's and your
+LiveKit project's (LIVEKIT_API_KEY, LIVEKIT_API_SECRET). The LLM has to take images.
 """
 
 import logging
 import os
 
 from dotenv import load_dotenv
-from livekit.agents import Agent, AgentServer, AgentSession, JobContext, JobProcess, llm
-from livekit.plugins import openai, silero
+from livekit.agents import (
+    Agent,
+    AgentServer,
+    AgentSession,
+    JobContext,
+    JobProcess,
+    inference,
+    llm,
+)
+from livekit.plugins import silero
 
 from shipvoice.anysfu.transports import cloudflare
 
@@ -25,6 +36,8 @@ load_dotenv()
 # ("low" is cheapest but can't read small text; "auto" lets the model choose).
 IMAGE_MAX_SIZE = int(os.environ.get("VISION_IMAGE_MAX_SIZE", "768"))
 IMAGE_DETAIL = os.environ.get("VISION_IMAGE_DETAIL", "auto")
+# A LiveKit Inference LLM that takes images.
+VISION_LLM = os.environ.get("VISION_LLM", "openai/gpt-4.1-mini")
 
 
 class Assistant(Agent):
@@ -64,9 +77,9 @@ server.setup_fnc = prewarm
 @server.rtc_session(agent_name="vision-agent")
 async def vision_agent(ctx: JobContext):
     session = AgentSession(
-        stt=openai.STT(model="gpt-4o-mini-transcribe"),
-        llm=openai.LLM(model="gpt-4.1-mini"),
-        tts=openai.TTS(model="gpt-4o-mini-tts", voice="ash"),
+        stt=inference.STT("deepgram/nova-3"),
+        llm=inference.LLM(VISION_LLM),
+        tts=inference.TTS("cartesia/sonic-3"),
         vad=ctx.proc.userdata["vad"],
     )
 

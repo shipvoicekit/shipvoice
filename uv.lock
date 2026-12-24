@@ -3959,7 +3959,7 @@ cloudflare = [
     { name = "aiortc", marker = "python_full_version >= '3.12'" },
     { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "google-crc32c", marker = "python_full_version >= '3.12'" },
-    { name = "livekit-agents" },
+    { name = "livekit-agents", extra = ["images"] },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pyee", marker = "python_full_version >= '3.12'" },
@@ -4153,9 +4153,6 @@ twilio = [
 ultravox = [
     { name = "livekit-plugins-ultravox" },
 ]
-video = [
-    { name = "livekit-agents", extra = ["images"] },
-]
 x = [
     { name = "requests" },
     { name = "xdk" },
@@ -4181,11 +4178,10 @@ requires-dist = [
     { name = "google-auth", marker = "extra == 'google-drive'", specifier = "==2.63.7" },
     { name = "google-crc32c", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==1.9.1" },
     { name = "httpx", specifier = ">=0.28.1,<1" },
-    { name = "livekit-agents", marker = "extra == 'cloudflare'", specifier = ">=1.9.2,<1.10" },
     { name = "livekit-agents", marker = "extra == 'daily'", specifier = ">=1.9.2,<1.10" },
     { name = "livekit-agents", marker = "extra == 'livekit'", specifier = ">=1.9.1,<2" },
     { name = "livekit-agents", marker = "extra == 'registers'", specifier = ">=1.9.1,<2" },
-    { name = "livekit-agents", extras = ["images"], marker = "extra == 'video'", specifier = ">=1.9.2,<1.10" },
+    { name = "livekit-agents", extras = ["images"], marker = "extra == 'cloudflare'", specifier = ">=1.9.2,<1.10" },
     { name = "livekit-plugins-ai-coustics", marker = "extra == 'livekit-cloud'", specifier = "==0.3.1" },
     { name = "livekit-plugins-anthropic", marker = "extra == 'anthropic'", specifier = "==1.9.6" },
     { name = "livekit-plugins-assemblyai", marker = "extra == 'assemblyai'", specifier = "==1.9.6" },
@@ -4250,7 +4246,7 @@ requires-dist = [
     { name = "shipvoice", extras = ["cambai"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["cartesia"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["cerebras"], marker = "extra == 'models'" },
-    { name = "shipvoice", extras = ["cloudflare", "daily", "video"], marker = "extra == 'anysfu'" },
+    { name = "shipvoice", extras = ["cloudflare", "daily"], marker = "extra == 'anysfu'" },
     { name = "shipvoice", extras = ["deepgram"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["discord"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["elevenlabs"], marker = "extra == 'models'" },
@@ -4305,7 +4301,7 @@ requires-dist = [
     { name = "xdk", marker = "extra == 'x'", specifier = "==0.14.0" },
     { name = "zep-cloud", marker = "extra == 'zep'", specifier = "==4.2.0" },
 ]
-provides-extras = ["livekit", "serve", "attio", "bigin", "calcom", "discord", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "qdrant", "setmore", "slack", "teams", "treg", "twilio", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "video", "anysfu", "registers", "all"]
+provides-extras = ["livekit", "serve", "attio", "bigin", "calcom", "discord", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "qdrant", "setmore", "slack", "teams", "treg", "twilio", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "anysfu", "registers", "all"]
 
 [[package]]
 name = "six"

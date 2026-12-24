@@ -192,7 +192,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Sync this transport's extra
-        run: uv sync --locked --extra ${{ matrix.transport }} --extra video
+        run: uv sync --locked --extra ${{ matrix.transport }}
       - name: Pick livekit-agents
         run: |
           if [ "${{ matrix.livekit }}" = "lowest" ]; then

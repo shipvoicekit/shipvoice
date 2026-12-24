@@ -24,7 +24,10 @@ and the audio from the SFU in each direction. The server logs the same stats whe
 ## Video, captions and chat
 
 [`vision_agent.py`](vision_agent.py) is the same agent with eyes: it also sees the caller's
-camera or screen, and the page shows live captions of both sides and takes typed chat.
+camera or screen, and the page shows live captions of both sides and takes typed chat. Its
+STT, LLM and TTS run on LiveKit Inference, so it needs `LIVEKIT_API_KEY` and
+`LIVEKIT_API_SECRET` in `.env` instead of an OpenAI key. `VISION_LLM` picks another LiveKit
+Inference LLM; it has to take images.
 
 ```sh
 uv run vision_agent.py
@@ -62,7 +65,7 @@ One picture goes to the LLM per reply, on a copy of the context, so tokens grow 
 not with seconds of video. With gpt-4.1-mini a 720p frame was about 1,450 input tokens, at
 768 px about 500, and at 512 px with `detail="low"` about 200 (too small to read text).
 `VISION_IMAGE_MAX_SIZE` and `VISION_IMAGE_DETAIL` set these in the example. Decoding the
-frames needs Pillow: `pip install "shipvoice[cloudflare,video]"`.
+frames needs Pillow, which `pip install "shipvoice[cloudflare]"` brings.
 
 Captions and chat are on by default; `text_output=False` turns captions off, and `text_input`
 takes your own callback for typed messages. The page gets them over one WebSocket,

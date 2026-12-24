@@ -13,7 +13,6 @@ from livekit import rtc
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext
 from livekit.agents.voice.events import UserInputTranscribedEvent
 from livekit.agents.voice.room_io import RoomOptions, TextInputOptions
-from PIL import Image
 
 from shipvoice.anysfu._core import JpegVideoInput, latest_frame
 from shipvoice.anysfu.transports import cloudflare
@@ -26,6 +25,9 @@ from tests.anysfu.test_cloudflare_server import (
     tone,
     wait_for,
 )
+
+# Pillow comes with the cloudflare extra; the Daily job runs these tests without it.
+Image = pytest.importorskip("PIL.Image")
 
 
 class MediaSFU(FakeSFU):
