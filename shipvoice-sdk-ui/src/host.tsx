@@ -94,6 +94,8 @@ export interface SignInAppProps {
   onReady: (ready: boolean | null) => void;
   /** Draw nothing once it is set up. */
   quietWhenReady?: boolean;
+  /** Draw it as a card of its own; nothing for someone who does not set it up. */
+  card?: boolean;
 }
 
 /** Everything the console gives an integration's page. */

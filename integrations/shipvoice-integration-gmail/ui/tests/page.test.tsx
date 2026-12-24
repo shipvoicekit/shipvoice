@@ -121,24 +121,20 @@ test("a sign-in that came back is said on Settings", async () => {
   ).toBe("true");
 });
 
-test("nobody signs in before the Google app is set up", async () => {
+test("nobody signs in before the Google app is set up on Settings", async () => {
   page({}, false);
-  fireEvent.click(button("Connect a Gmail"));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Settings" }));
   await screen.findByText("Set up the Google app");
-  expect(button("Sign in with Google").disabled).toBe(true);
+  expect(button("Connect a Gmail").disabled).toBe(true);
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("a sign-in that cannot start says why in the dialog", async () => {
+test("a sign-in that cannot start says why on Settings", async () => {
   const connect = vi.fn(() => Promise.reject(new Error("Google is down.")));
   page({ connect });
   fireEvent.click(button("Connect a Gmail"));
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Sign in with Google" }),
-  );
   await screen.findByText("Google is down.");
-  await waitFor(() =>
-    expect(button("Sign in with Google").disabled).toBe(false),
-  );
+  await waitFor(() => expect(button("Connect a Gmail").disabled).toBe(false));
 });
 
 test("overview counts each mailbox, and says which is not read", async () => {

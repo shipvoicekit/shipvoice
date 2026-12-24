@@ -15,12 +15,6 @@ import {
   Alert,
   AlertDescription,
   Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -31,6 +25,7 @@ import {
 import { LayoutDashboard, Settings2, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { useConnect } from "./connect.js";
 import { OverviewPanel } from "./overview.js";
 import { Returned } from "./returned.js";
 import { SettingsPanel } from "./settings.js";
@@ -49,11 +44,10 @@ export function Gmail() {
       : ["overview", "tools", "settings"],
   );
   const [offered, setOffered] = useState<ProvidedTool[] | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const { busy, problem: refused, connect } = useConnect();
   const [problem, setProblem] = useState<string | null>(null);
   // Whether the Google app is set up; null while unknown.
   const [appReady, setAppReady] = useState<boolean | null>(null);
-  const [connecting, setConnecting] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -67,61 +61,24 @@ export function Gmail() {
     };
   }, [api]);
 
-  async function connect(): Promise<void> {
-    if (!api?.connect) return;
-    setBusy("connect");
-    setProblem(null);
-    try {
-      window.location.assign(await api.connect());
-    } catch (e) {
-      setProblem(
-        e instanceof Error ? e.message : "Google sign-in could not start.",
-      );
-      setBusy(null);
-    }
-  }
+  // Until the app is set up it comes first; after, the mailboxes do.
+  const app = <SignInApp key="app" app="google" onReady={setAppReady} card />;
+  const mailboxes = <SettingsPanel key="mailboxes" />;
 
   return (
     <PageFrame
       name="Gmail"
       actions={
-        <>
-          <Button disabled={busy !== null} onClick={() => setConnecting(true)}>
-            Connect a Gmail
-          </Button>
-          <Dialog
-            open={connecting}
-            onOpenChange={(open) => {
-              if (busy === null) setConnecting(open);
-            }}
-          >
-            <DialogContent className="sm:max-w-lg">
-              <DialogHeader>
-                <DialogTitle>Connect a Gmail</DialogTitle>
-                <DialogDescription>
-                  Sign in with your own Google account. Your conversations land
-                  on this client's contacts for the team to see, unless you keep
-                  your mail private. Only you send from it or let agents use it.
-                </DialogDescription>
-              </DialogHeader>
-              <SignInApp app="google" onReady={setAppReady} quietWhenReady />
-              {problem && connecting && (
-                <Alert variant="destructive">
-                  <AlertDescription>{problem}</AlertDescription>
-                </Alert>
-              )}
-              <DialogFooter>
-                <Button
-                  disabled={busy !== null || appReady === false}
-                  onClick={() => void connect()}
-                >
-                  {busy === "connect" && <Spinner data-icon="inline-start" />}
-                  Sign in with Google
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </>
+        <Button
+          disabled={busy || appReady === false}
+          onClick={async () => {
+            // What is missing is set up, and said, on Settings.
+            if (!(await connect())) setTab("settings");
+          }}
+        >
+          {busy && <Spinner data-icon="inline-start" />}
+          Connect a Gmail
+        </Button>
       }
       tabs={[
         { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -137,7 +94,7 @@ export function Gmail() {
       onTab={(id) => setTab(id)}
     >
       <Returned />
-      {problem && !connecting && tab === "tools" && (
+      {problem && tab === "tools" && (
         <Alert variant="destructive">
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
@@ -156,7 +113,14 @@ export function Gmail() {
       ) : tab === "overview" ? (
         <OverviewPanel />
       ) : tab === "settings" ? (
-        <SettingsPanel />
+        <>
+          {refused && (
+            <Alert variant="destructive">
+              <AlertDescription>{refused}</AlertDescription>
+            </Alert>
+          )}
+          {appReady === false ? [app, mailboxes] : [mailboxes, app]}
+        </>
       ) : offered === null ? (
         !problem && (
           <div

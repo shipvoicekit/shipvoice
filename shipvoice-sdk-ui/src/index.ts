@@ -3,6 +3,7 @@ export {
   IntegrationUIError,
   defineIntegrationUI,
   type ConnectProps,
+  type ConnectorProps,
   type ContactPanelProps,
   type IntegrationUI,
   type IntegrationTab,

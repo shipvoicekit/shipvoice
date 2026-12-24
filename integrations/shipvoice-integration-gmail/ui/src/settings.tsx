@@ -32,7 +32,7 @@ import {
   Spinner,
   Switch,
 } from "@shipvoice/sdk-ui/kit";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 
 export type Mailbox = TeamMailbox;
 
@@ -106,18 +106,7 @@ function Facts({ rows }: { rows: [string, string][] }) {
   );
 }
 
-/** Every mailbox of the client, or with 'mine' only the reader's own. */
-export function SettingsPanel({
-  mine = false,
-  empty = <NoMailbox />,
-  children,
-}: {
-  mine?: boolean;
-  /** Shown when there is none. */
-  empty?: ReactNode;
-  /** Drawn under the cards, when there are some. */
-  children?: ReactNode;
-}) {
+export function SettingsPanel() {
   const boxes = useHostActions().teamMailboxes!;
   const when = useWhen();
   const [mailboxes, setMailboxes] = useState<Mailbox[] | null>(null);
@@ -128,15 +117,12 @@ export function SettingsPanel({
     let live = true;
     boxes
       .list()
-      .then(
-        (list) =>
-          live && setMailboxes(mine ? list.filter((b) => b.mine) : list),
-      )
+      .then((list) => live && setMailboxes(list))
       .catch(() => live && setProblem("The mailboxes could not be read."));
     return () => {
       live = false;
     };
-  }, [boxes, mine]);
+  }, [boxes]);
 
   async function change(
     key: string,
@@ -149,8 +135,8 @@ export function SettingsPanel({
     try {
       await work();
       setMailboxes((list) => next(list ?? []));
-    } catch (e) {
-      setProblem(e instanceof Error ? e.message : failed);
+    } catch {
+      setProblem(failed);
     } finally {
       setBusy(null);
     }
@@ -197,13 +183,11 @@ export function SettingsPanel({
           </div>
         )
       ) : mailboxes.length === 0 ? (
-        empty
+        <NoMailbox />
       ) : (
         <ul
           aria-label="Mailboxes"
-          className={
-            mine ? "grid gap-4" : "grid gap-4 lg:grid-cols-2 lg:items-start"
-          }
+          className="grid gap-4 lg:grid-cols-2 lg:items-start"
         >
           {mailboxes.map((box) => {
             const connected = box.status === "connected";
@@ -230,7 +214,7 @@ export function SettingsPanel({
                   <>
                     <Facts
                       rows={[
-                        ...(mine ? [] : [["Owner", "You"] as [string, string]]),
+                        ["Owner", "You"],
                         ["Last read", read],
                         ...(connected && !box.can_send
                           ? [
@@ -314,7 +298,6 @@ export function SettingsPanel({
           })}
         </ul>
       )}
-      {mailboxes !== null && mailboxes.length > 0 && children}
     </div>
   );
 }
