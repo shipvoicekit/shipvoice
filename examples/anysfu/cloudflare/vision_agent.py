@@ -76,22 +76,21 @@ server.setup_fnc = prewarm
 
 @server.rtc_session(agent_name="vision-agent")
 async def vision_agent(ctx: JobContext):
+    vision_llm = inference.LLM(VISION_LLM)
+
+    # The LLM's own metrics event, one per call: it shows what each picture costs.
+    @vision_llm.on("metrics_collected")
+    def _log_tokens(m):
+        logger.info(
+            "llm call: %d input tokens, %d output", m.prompt_tokens, m.completion_tokens
+        )
+
     session = AgentSession(
         stt=inference.STT("deepgram/nova-3"),
-        llm=inference.LLM(VISION_LLM),
+        llm=vision_llm,
         tts=inference.TTS("cartesia/sonic-3"),
         vad=ctx.proc.userdata["vad"],
     )
-
-    @session.on("metrics_collected")
-    def _log_tokens(ev):
-        m = ev.metrics
-        if getattr(m, "type", "") == "llm_metrics":
-            logger.info(
-                "llm call: %d input tokens, %d output",
-                m.prompt_tokens,
-                m.completion_tokens,
-            )
 
     await session.start(agent=Assistant(), room=ctx.room)
 
