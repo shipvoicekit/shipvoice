@@ -18,6 +18,12 @@ export interface ConnectProps {
   onConnected: () => void;
 }
 
+/** What a connector is given. */
+export interface ConnectorProps {
+  /** The integration's mark, as the console draws it. */
+  logo?: ReactNode;
+}
+
 /** What a contact panel is given: the contact being viewed. */
 export interface ContactPanelProps {
   contactId: string;
@@ -63,6 +69,11 @@ export interface IntegrationUI {
   readonly Account?: ComponentType;
   /** Replaces the console's standard connect form when present. */
   readonly Connect?: ComponentType<ConnectProps>;
+  /**
+   * What each person connects with their own account, such as their mailbox. The console draws it
+   * under Connectors in Settings, so a role that never opens Integrations reaches it too.
+   */
+  readonly Connector?: ComponentType<ConnectorProps>;
   /** Drawn on a contact's page when present. */
   readonly ContactPanel?: ComponentType<ContactPanelProps>;
   readonly contract: typeof UI_CONTRACT_VERSION;

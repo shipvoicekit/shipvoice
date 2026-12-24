@@ -1,6 +1,6 @@
 """Bigin for ShipVoice: what a client who connects it relies on.
 
-Ported from ShipVoice Pro's test_crms.py and test_bigin_hooks.py (phase 136):
+Ported from ShipVoice Pro's test_crms.py (phase 136):
 the same behaviour, now through the integration contract. Only Bigin's API
 is faked; the plugin and the SDK's fake host are real.
 """
@@ -9,14 +9,22 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
 
-from shipvoice.plugins.bigin import alerts, crm
-from shipvoice.sdk.plugins import CallLog, CrmRefused, HookRequest, RouteRequest
+from shipvoice.plugins.bigin import crm
+from shipvoice.sdk.plugins import (
+    NEW_DEAL,
+    CallLog,
+    CrmRefused,
+    NewDeal,
+    RouteRequest,
+)
 from shipvoice.sdk.plugins.testing import context, load_integration
 
 # Bigin's API, as far as the integration uses it: httpx's MockTransport
@@ -74,7 +82,13 @@ LAYOUTS = [
 ]
 # One deal in each team pipeline.
 DEALS = [
-    {"id": "d1", "Deal_Name": "Acme", "Stage": "Proposal", "Layout": {"id": "pl1"}},
+    {
+        "id": "d1",
+        "Deal_Name": "Acme",
+        "Stage": "Proposal",
+        "Sub_Pipeline": "Renewals",
+        "Layout": {"id": "pl1"},
+    },
     {"id": "d2", "Deal_Name": "Shah", "Stage": "Intake", "Layout": {"id": "pl2"}},
 ]
 
@@ -88,8 +102,6 @@ class Bigin:
         self.created: list[Any] = []
         self.logged: list[Any] = []
         self.noted: list[tuple[str, Any]] = []
-        self.channels: dict[str, dict[str, Any]] = {}
-        self.refuse_watch = False
         self.refuse_call = False
         self.contacts: dict[str, dict[str, Any]] = {}
 
@@ -155,8 +167,6 @@ class Bigin:
         if path.endswith("/Notes"):
             self.noted.append((path, body))
             return httpx.Response(201, json={"data": [{"details": {"id": "bn1"}}]})
-        if path == "/bigin/v2/actions/watch":
-            return self._watch(request, body)
         if path == "/bigin/v2/settings/layouts":
             return httpx.Response(200, json={"layouts": LAYOUTS})
         if path == "/bigin/v2/Pipelines" and request.method == "GET":
@@ -169,22 +179,6 @@ class Bigin:
                 else httpx.Response(204)
             )
         return httpx.Response(404)
-
-    def _watch(self, request: httpx.Request, body: Any) -> httpx.Response:
-        if request.method == "DELETE":
-            self.channels.pop(request.url.params.get("channel_ids", ""), None)
-            return httpx.Response(200, json={"watch": [{"status": "success"}]})
-        if self.refuse_watch:
-            return httpx.Response(
-                200, json={"watch": [{"status": "error", "message": "No permission"}]}
-            )
-        (item,) = body["watch"]
-        if request.method == "PATCH" and item["channel_id"] not in self.channels:
-            return httpx.Response(
-                200, json={"watch": [{"status": "error", "code": "NOT_FOUND"}]}
-            )
-        self.channels[item["channel_id"]] = item
-        return httpx.Response(200, json={"watch": [{"status": "success"}]})
 
 
 def client(bigin: Bigin) -> httpx.AsyncClient:
@@ -201,7 +195,6 @@ LOG = CallLog(
     inbound=True,
 )
 PUBLIC = "https://sv.example.test"
-CAMPAIGN = "New leads"
 
 
 @pytest.fixture(autouse=True)
@@ -215,19 +208,8 @@ def _run(go):
     return asyncio.run(go())
 
 
-def _connected(bigin: Bigin, *, campaign: str | None = CAMPAIGN, public: str = PUBLIC):
-    values = dict(GOOD, lead_campaign=campaign or "")
-    fake = context(values=values, http=client(bigin), public_url=public)
-    if campaign:
-        fake.host.campaigns.add(campaign)
-    return fake
-
-
-def _alert(hook_id: str, token: str, **body) -> HookRequest:
-    payload = {"token": token, **body}
-    return HookRequest(
-        path=hook_id, headers={}, query={}, body=json.dumps(payload).encode()
-    )
+def _connected(bigin: Bigin):
+    return context(values=dict(GOOD), http=client(bigin), public_url=PUBLIC)
 
 
 def test_bigin_loads_as_shipvoice_loads_it():
@@ -239,6 +221,12 @@ def test_bigin_loads_as_shipvoice_loads_it():
         "code",
         "refresh_token",
     ]
+
+
+def test_connecting_asks_for_no_permission_to_send_alerts():
+    (code, _token) = load_integration("bigin").ways
+    assert "ZohoBigin.modules.ALL" in code.hint
+    assert "notifications" not in code.hint
 
 
 def test_the_test_signs_in_and_reads_once():
@@ -344,138 +332,6 @@ def test_connect_swaps_the_code_once_and_keeps_only_the_refresh_token():
     assert "works once" in again.message
 
 
-def test_saving_bigin_with_a_campaign_asks_bigin_for_changes():
-    bigin = Bigin()
-    fake = _connected(bigin)
-    said = _run(lambda: alerts.subscribe(fake.context))
-    assert said == f"New Bigin contacts join {CAMPAIGN}."
-    (channel,) = bigin.channels.values()
-    kept = _run(lambda: fake.state.get(alerts.KEY))
-    assert kept is not None and kept.value["state"] == "active"
-    assert (
-        channel["notify_url"] == f"{PUBLIC}/api/v1/hooks/bigin/{kept.value['hook_id']}"
-    )
-    assert "Contacts.create" in channel["events"]
-
-
-def test_a_campaign_that_does_not_exist_is_said_and_nothing_is_asked():
-    bigin = Bigin()
-    fake = context(
-        values=dict(GOOD, lead_campaign="Nope"), http=client(bigin), public_url=PUBLIC
-    )
-    said = _run(lambda: alerts.subscribe(fake.context))
-    assert said == "No campaign is called Nope. Make it, then save Bigin again."
-    assert bigin.channels == {}
-
-
-def test_without_a_public_address_bigin_is_not_asked():
-    bigin = Bigin()
-    fake = _connected(bigin, public="")
-    said = _run(lambda: alerts.subscribe(fake.context))
-    assert "no public address" in said
-    assert bigin.channels == {}
-
-
-def test_a_new_contact_with_a_number_joins_the_campaign_once():
-    bigin = Bigin()
-    bigin.contacts["n1"] = {
-        "id": "n1",
-        "First_Name": "Ada",
-        "Last_Name": "Lee",
-        "Mobile": "+15550001111",
-    }
-    bigin.contacts["n2"] = {"id": "n2", "First_Name": "No", "Last_Name": "Number"}
-    fake = _connected(bigin)
-    _run(lambda: alerts.subscribe(fake.context))
-    (channel,) = bigin.channels.values()
-    hook_id = _run(lambda: fake.state.get(alerts.KEY)).value["hook_id"]
-    alert = _alert(
-        hook_id,
-        channel["token"],
-        module="Contacts",
-        operation="insert",
-        ids=["n1", "n2"],
-    )
-
-    async def twice():
-        return [await alerts.receive(fake.context, alert) for _ in range(2)]
-
-    answers = _run(twice)
-    assert [a.status for a in answers] == [204, 204]
-    assert [(c, lead.phone, lead.name) for c, lead in fake.host.leads] == [
-        (CAMPAIGN, "+15550001111", "Ada Lee")
-    ]
-    assert fake.host.leads[0][1].fields == {"bigin_contact": "n1"}
-    assert fake.host.changes == 2
-
-
-def test_an_alert_with_the_wrong_token_or_address_adds_nobody():
-    bigin = Bigin()
-    bigin.contacts["n1"] = {"id": "n1", "Mobile": "+15550001111"}
-    fake = _connected(bigin)
-    _run(lambda: alerts.subscribe(fake.context))
-    hook_id = _run(lambda: fake.state.get(alerts.KEY)).value["hook_id"]
-    wrong = _alert(
-        hook_id, "not-the-token", module="Contacts", operation="insert", ids=["n1"]
-    )
-    assert _run(lambda: alerts.receive(fake.context, wrong)).status == 404
-    assert (
-        alerts.placed(HookRequest(path="not_ours", headers={}, query={}, body=b""))
-        is None
-    )
-    assert alerts.placed(HookRequest(path=hook_id, headers={}, query={}, body=b"")) == (
-        "hook_id",
-        hook_id,
-    )
-    assert fake.host.leads == []
-    assert fake.host.changes == 0
-
-
-def test_a_channel_near_its_end_is_renewed_with_a_new_token():
-    bigin = Bigin()
-    fake = _connected(bigin)
-    _run(lambda: alerts.subscribe(fake.context))
-    (first,) = bigin.channels.values()
-    old_token = first["token"]
-
-    async def near_end():
-        kept = await fake.state.get(alerts.KEY)
-        soon = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
-        await fake.state.put(alerts.KEY, {**kept.value, "expires_at": soon})
-        await alerts.renew(fake.context)
-        return await fake.state.get(alerts.KEY)
-
-    kept = _run(near_end)
-    (renewed,) = bigin.channels.values()
-    assert renewed["token"] != old_token
-    assert datetime.fromisoformat(kept.value["expires_at"]) > datetime.now(
-        UTC
-    ) + timedelta(hours=20)
-    stale = _alert(
-        kept.value["hook_id"], old_token, module="Contacts", operation="edit"
-    )
-    assert _run(lambda: alerts.receive(fake.context, stale)).status == 404
-
-
-def test_a_channel_with_time_left_is_not_renewed():
-    bigin = Bigin()
-    fake = _connected(bigin)
-    _run(lambda: alerts.subscribe(fake.context))
-    asked = len(bigin.asked)
-    _run(lambda: alerts.renew(fake.context))
-    assert len(bigin.asked) == asked
-
-
-def test_disconnecting_bigin_stops_the_alerts():
-    bigin = Bigin()
-    fake = _connected(bigin)
-    _run(lambda: alerts.subscribe(fake.context))
-    assert bigin.channels
-    _run(lambda: alerts.unsubscribe(fake.context))
-    assert bigin.channels == {}
-    assert _run(lambda: fake.state.get(alerts.KEY)) is None
-
-
 def _settings(fake, change: dict[str, Any] | None = None) -> dict[str, Any]:
     plugin = load_integration("bigin")
     method = "GET" if change is None else "POST"
@@ -486,67 +342,38 @@ def _settings(fake, change: dict[str, Any] | None = None) -> dict[str, Any]:
     return _run(lambda: route.handle(fake.context, request))
 
 
+def _overview(fake, **query: str) -> dict[str, Any]:
+    plugin = load_integration("bigin")
+    (route,) = [r for r in plugin.routes if r.path == "/overview"]
+    return _run(
+        lambda: route.handle(fake.context, RouteRequest(query=query, body=None))
+    )
+
+
 def test_the_page_shows_the_three_settings_and_every_pipeline_live():
     fake = _connected(Bigin())
-    fake.host.campaigns.add("Reactivation")
+    every = ["Qualification", "Proposal", "Closed Won"]
+    subs = [
+        {"name": "New business", "stages": every},
+        {"name": "Renewals", "stages": every[1:]},
+    ]
     assert _settings(fake) == {
-        "problem": None,
-        "campaign": CAMPAIGN,
-        "campaigns": [CAMPAIGN, "Reactivation"],
         "pipeline": None,
         "pipelines": [
-            {"id": "pl1", "name": "Sales Pipeline Standard"},
-            {"id": "pl2", "name": "Client Intake"},
+            {"id": "pl1", "name": "Sales Pipeline Standard", "subs": subs},
+            {"id": "pl2", "name": "Client Intake", "subs": []},
         ],
+        "deal": None,
         "call_notes": True,
         "refused": None,
-    }
-
-
-def test_a_refused_alert_channel_is_the_pages_one_line():
-    bigin = Bigin()
-    bigin.refuse_watch = True
-    fake = _connected(bigin)
-    _run(lambda: alerts.subscribe(fake.context))
-    assert _settings(fake)["problem"] == {
-        "title": "New Bigin leads are not being called",
-        "detail": "Bigin refused to send new-contact alerts: No permission.",
     }
 
 
 def test_the_page_says_why_when_bigin_cannot_be_read():
     revoked = dict(GOOD, client_id="other", refresh_token="1000.revoked")
     fake = context(values=revoked, http=client(Bigin()), public_url=PUBLIC)
-    shown = _settings(fake)
-    assert shown["pipelines"] == []
-    assert shown["problem"]["title"] == "Bigin could not be read"
-
-
-def test_turning_new_leads_off_saves_it_and_stops_bigins_alerts():
-    bigin = Bigin()
-    fake = _connected(bigin)
-    _run(lambda: alerts.subscribe(fake.context))
-    assert len(bigin.channels) == 1
-    shown = _settings(fake, {"campaign": None})
-    assert fake.host.saved == [{"lead_campaign": ""}]
-    assert shown["campaign"] is None
-    assert bigin.channels == {}
-
-
-def test_picking_a_campaign_starts_bigins_alerts_for_it():
-    bigin = Bigin()
-    fake = _connected(bigin, campaign=None)
-    fake.host.campaigns.add("Reactivation")
-    shown = _settings(fake, {"campaign": "Reactivation"})
-    assert shown["campaign"] == "Reactivation"
-    assert len(bigin.channels) == 1
-
-
-def test_a_campaign_that_does_not_exist_is_refused_and_nothing_is_saved():
-    fake = _connected(Bigin())
-    shown = _settings(fake, {"campaign": "Nope"})
-    assert shown["refused"] == "No campaign is called Nope."
-    assert fake.host.saved == []
+    assert _settings(fake)["pipelines"] == []
+    assert _overview(fake)["problem"]["title"] == "Bigin could not be read"
 
 
 def test_picking_a_pipeline_keeps_only_its_deals_in_step():
@@ -567,6 +394,88 @@ def test_picking_a_pipeline_keeps_only_its_deals_in_step():
     pipelines, deals = _run(read)
     assert [p.external_id for p in pipelines] == ["pl2"]
     assert [d.external_id for d in deals] == ["d2"]
+
+
+def test_a_new_contacts_deal_starts_at_the_stage_picked_from_now_on():
+    fake = _connected(Bigin())
+    picked = {"pipeline": "pl1", "sub": "Renewals", "stage": "Proposal"}
+    shown = _settings(fake, {"deal": picked})
+    assert shown["refused"] is None and shown["deal"] == picked
+    first = NewDeal.read(fake.context.values)
+    assert first is not None
+    assert datetime.now(UTC) - datetime.fromisoformat(first.since) < timedelta(
+        minutes=1
+    )
+
+    # Another stage keeps who counts as new; off and on again starts over.
+    _settings(fake, {"deal": {**picked, "stage": "Closed Won"}})
+    moved = NewDeal.read(fake.context.values)
+    assert moved == replace(first, stage="Closed Won")
+    assert _settings(fake, {"deal": None})["deal"] is None
+    assert NewDeal.read(fake.context.values) is None
+
+
+def test_a_stage_bigin_does_not_have_there_is_refused():
+    fake = _connected(Bigin())
+    wrong = {"pipeline": "pl1", "sub": "Renewals", "stage": "Nope"}
+    shown = _settings(fake, {"deal": wrong})
+    assert (shown["refused"], shown["deal"]) == ("Bigin has no such stage.", None)
+
+
+def test_keeping_another_pipeline_in_step_stops_new_deals_in_this_one():
+    fake = _connected(Bigin())
+    picked = {"pipeline": "pl1", "sub": "Renewals", "stage": "Proposal"}
+    _settings(fake, {"deal": picked})
+    assert _settings(fake, {"pipeline": "pl2"})["deal"] is None
+
+
+def test_a_stage_gone_from_bigin_is_said_on_the_page():
+    fake = _connected(Bigin())
+    gone = NewDeal("pl1", "Renewals", "Old stage", "2026-12-24T00:00:00+00:00")
+    fake.context.values[NEW_DEAL] = gone.kept()
+    assert _overview(fake)["problem"] == {
+        "title": "New contacts start no deal",
+        "detail": "Bigin no longer has the stage Old stage. Pick another.",
+    }
+
+
+def _made(id: str, created: datetime, **more: Any) -> dict[str, Any]:
+    at = created.isoformat()
+    return {"id": id, "Stage": "Any", "Created_Time": at, "Modified_Time": at, **more}
+
+
+def test_overview_counts_new_deals_a_day_and_in_each_pipeline(monkeypatch):
+    now = datetime.now(UTC)
+    sales = {"Layout": {"id": "pl1"}, "Sub_Pipeline": "Renewals"}
+    deals = [
+        _made("d1", now, **sales),
+        _made("d2", now, Layout={"id": "pl2"}),
+        # Older, and changed in the week: updated, not new.
+        _made("d3", now - timedelta(days=90), **sales),
+    ]
+    monkeypatch.setattr(sys.modules[__name__], "DEALS", deals)
+    bigin = Bigin()
+    fake = _connected(bigin)
+    shown = _overview(fake, days="14", zone="UTC")
+    assert shown["new"] == 2
+    assert len(shown["days"]) == 14
+    assert shown["days"][-1] == {"day": now.date().isoformat(), "deals": 2}
+    rows = {(r["name"], r["sub"]): (r["new"], r["updated"]) for r in shown["pipelines"]}
+    assert rows == {
+        ("Sales Pipeline Standard", "New business"): (0, 0),
+        ("Sales Pipeline Standard", "Renewals"): (1, 1),
+        ("Client Intake", None): (1, 0),
+    }
+    last = {r["sub"]: r["changed_at"] for r in shown["pipelines"]}
+    assert last == {"New business": None, "Renewals": now.isoformat(), None: last[None]}
+    assert shown["read_at"] >= now.isoformat()
+    # Bigin is asked only for what changed in that time.
+    (read,) = [r for r in bigin.asked if r.url.path.endswith("/Pipelines")]
+    since = datetime.fromisoformat(read.headers["If-Modified-Since"])
+    assert since.date() == now.date() - timedelta(days=13)
+
+    _settings(fake, {"pipeline": "pl2"})
+    assert [r["name"] for r in _overview(fake)["pipelines"]] == ["Client Intake"]
 
 
 def test_a_pipeline_bigin_does_not_have_is_refused():

@@ -3,6 +3,7 @@ export {
   IntegrationUIError,
   defineIntegrationUI,
   type ConnectProps,
+  type ConnectorProps,
   type ContactPanelProps,
   type IntegrationUI,
   type IntegrationTab,
@@ -63,5 +64,6 @@ export type {
   PostingAlert,
   ProspectList,
   ProspectsSent,
+  MailOverview,
   TeamMailbox,
 } from "./actions.js";

@@ -5,8 +5,6 @@
  */
 import type { ProvidedTool } from "@shipvoice/sdk-ui";
 
-import type { InstantlyCampaign } from "./pro.js";
-
 declare module "@shipvoice/sdk-ui" {
   interface HostActions {
     /** The project's Instantly account. */
@@ -34,7 +32,6 @@ export interface InstantlyTest {
 export interface InstantlyActions {
   read: () => Promise<InstantlyAccount>;
   tools: () => Promise<ProvidedTool[]>;
-  campaigns: () => Promise<InstantlyCampaign[]>;
   sync: () => Promise<InstantlyAccount>;
   test: (key: string) => Promise<InstantlyTest>;
   saveKey: (key: string) => Promise<InstantlyAccount>;

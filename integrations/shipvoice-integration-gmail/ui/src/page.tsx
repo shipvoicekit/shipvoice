@@ -1,7 +1,7 @@
 /**
- * Gmail's whole page: Tools, what an agent can do through a mailbox its owner
- * lets agents use, and Mailboxes, whose each is and when it was last read.
- * Each person on the team signs in to their own.
+ * Gmail's whole page: Overview, the mail of each day; Tools, what an agent
+ * can do through a mailbox its owner lets agents use; and Settings, the
+ * Google app and the mailboxes people connected under Connectors.
  */
 import {
   PageFrame,
@@ -14,20 +14,17 @@ import {
 import {
   Alert,
   AlertDescription,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
   Skeleton,
-  Spinner,
 } from "@shipvoice/sdk-ui/kit";
-import { Inbox, Wrench } from "lucide-react";
+import { LayoutDashboard, Settings2, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { MailboxesPanel } from "./mailboxes.js";
+import { OverviewPanel } from "./overview.js";
+import { SettingsPanel } from "./settings.js";
 
 /** A signed-out person is told by the host itself, so the page says nothing. */
 const signedOut = (e: unknown): boolean =>
@@ -35,35 +32,13 @@ const signedOut = (e: unknown): boolean =>
 
 export function Gmail() {
   const api = useHostActions().teamMailboxes;
-  const signIn = api?.returned;
-  // Back from Google's sign-in, the new mailbox is what the person looks for.
-  const [tab, setTab] = usePageTab(
-    signIn ? ["mailboxes", "tools"] : ["tools", "mailboxes"],
-  );
-  const [count, setCount] = useState<number | null>(null);
+  const [tab, setTab] = usePageTab(["overview", "tools", "settings"]);
   const [offered, setOffered] = useState<ProvidedTool[] | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // Whether the Google app is set up; null while unknown.
   const [appReady, setAppReady] = useState<boolean | null>(null);
-  const [connecting, setConnecting] = useState(false);
 
   useEffect(() => {
-    let live = true;
-    api
-      ?.list()
-      .then((list) => live && setCount(list.length))
-      .catch((e: unknown) => {
-        if (live && !signedOut(e))
-          setProblem("The mailboxes could not be read.");
-      });
-    return () => {
-      live = false;
-    };
-  }, [api]);
-
-  useEffect(() => {
-    if (tab !== "tools") return;
     let live = true;
     (api?.tools?.() ?? Promise.resolve([]))
       .then((list) => live && setOffered(list))
@@ -73,95 +48,48 @@ export function Gmail() {
     return () => {
       live = false;
     };
-  }, [api, tab]);
+  }, [api]);
 
-  async function connect(): Promise<void> {
-    if (!api?.connect) return;
-    setBusy("connect");
-    setProblem(null);
-    try {
-      window.location.assign(await api.connect());
-    } catch (e) {
-      setProblem(
-        e instanceof Error ? e.message : "Google sign-in could not start.",
-      );
-      setBusy(null);
-    }
-  }
+  // Until the app is set up it comes first; after, the mailboxes do.
+  const app = <SignInApp key="app" app="google" onReady={setAppReady} card />;
+  const mailboxes = <SettingsPanel key="mailboxes" />;
 
   return (
     <PageFrame
       name="Gmail"
-      actions={
-        <>
-          <Button disabled={busy !== null} onClick={() => setConnecting(true)}>
-            Connect a Gmail
-          </Button>
-          <Dialog
-            open={connecting}
-            onOpenChange={(open) => {
-              if (busy === null) setConnecting(open);
-            }}
-          >
-            <DialogContent className="sm:max-w-lg">
-              <DialogHeader>
-                <DialogTitle>Connect a Gmail</DialogTitle>
-                <DialogDescription>
-                  Sign in with your own Google account. Your conversations land
-                  on this client's contacts for the team to see, unless you keep
-                  your mail private. Only you send from it or let agents use it.
-                </DialogDescription>
-              </DialogHeader>
-              <SignInApp app="google" onReady={setAppReady} quietWhenReady />
-              {problem && connecting && (
-                <Alert variant="destructive">
-                  <AlertDescription>{problem}</AlertDescription>
-                </Alert>
-              )}
-              <DialogFooter>
-                <Button
-                  disabled={busy !== null || appReady === false}
-                  onClick={() => void connect()}
-                >
-                  {busy === "connect" && <Spinner data-icon="inline-start" />}
-                  Sign in with Google
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </>
-      }
       tabs={[
-        { id: "tools", label: "Tools", icon: Wrench },
-        { id: "mailboxes", label: "Mailboxes", icon: Inbox, count },
+        { id: "overview", label: "Overview", icon: LayoutDashboard },
+        {
+          id: "tools",
+          label: "Tools",
+          icon: Wrench,
+          count: offered?.length ?? null,
+        },
+        { id: "settings", label: "Settings", icon: Settings2 },
       ]}
       tab={tab}
       onTab={(id) => setTab(id)}
     >
-      {signIn?.result === "done" && (
-        <Alert>
-          <AlertDescription>
-            The mailbox is connected. The first read takes the last 30 days.
-          </AlertDescription>
-        </Alert>
-      )}
-      {signIn && signIn.result !== "done" && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            {signIn.result === "declined"
-              ? "Google sign-in was cancelled. Nothing was connected."
-              : (signIn.why ?? "Google did not accept the sign-in. Try again.")}
-          </AlertDescription>
-        </Alert>
-      )}
-      {problem && !connecting && (
+      {problem && tab === "tools" && (
         <Alert variant="destructive">
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
       )}
 
-      {tab === "mailboxes" ? (
-        <MailboxesPanel />
+      {!api ? (
+        <Empty className="border border-dashed">
+          <EmptyHeader>
+            <EmptyTitle>Mailboxes live in ShipVoice</EmptyTitle>
+            <EmptyDescription>
+              Each person connects their own Gmail in ShipVoice Pro, and their
+              mailboxes show here.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : tab === "overview" ? (
+        <OverviewPanel />
+      ) : tab === "settings" ? (
+        <>{appReady === false ? [app, mailboxes] : [mailboxes, app]}</>
       ) : offered === null ? (
         !problem && (
           <div
