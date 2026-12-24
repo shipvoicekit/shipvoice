@@ -168,8 +168,6 @@ Going live? Read [Any SFU in production](https://docs.shipvoice.dev/anysfu/produ
 
 ## Memory
 
-> Early version: tested in code, not yet against real Mem0 and Zep accounts.
-
 Your agent remembers each caller between calls: they prefer mornings, they're waiting on a quote. Swap
 LiveKit's `Agent` for `Mem0Agent` or `ZepAgent`:
 
@@ -187,8 +185,6 @@ Set `SHIPVOICE_MEM0_KEY`. Memories belong to the caller's phone number, and a hi
 Read more: [Mem0](https://docs.shipvoice.dev/memory/mem0), [Zep](https://docs.shipvoice.dev/memory/zep).
 
 ## Knowledge
-
-> Early version: tested in code, not yet against real accounts.
 
 Your agent answers from your own documents: a price list, opening hours, a policy. `Knowledge` copies a
 source into a vector database and gives the agent one search tool:
