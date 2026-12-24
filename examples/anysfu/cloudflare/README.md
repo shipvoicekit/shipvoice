@@ -92,4 +92,18 @@ Send your number's calls to the SIP URI with `CF_SIP_USERNAME` and `CF_SIP_PASSW
 Twilio, use the TwiML Bin that `phone-setup` prints, or set the number's voice URL to
 `<PUBLIC_URL>/sip/twiml/<CF_SIP_TWIML_TOKEN>` (with a quick tunnel the URL changes on every
 start; the server logs it). The caller's number is the SIP participant's `sip.phoneNumber`
-attribute. Inbound only: no DTMF, no transfer, no dial-out.
+attribute. On incoming calls: no DTMF, no transfer, no hang-up.
+
+### Calling out
+
+Twilio places the call and Cloudflare receives it as an incoming one; the agent starts
+when the customer answers. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
+`TWILIO_PHONE_NUMBER` and `CF_PHONE_ALLOW` (the prefixes it may call, such as `+1`), then:
+
+```sh
+uv run agent.py dial +15555550142
+```
+
+A transfer rings for 20 s, then the customer hears that nobody is available. Limits: one
+server only, no DTMF, and a call nobody answers still uses about a minute of Twilio SIP
+time. A new SIP address needs about 90 s before its first call.
