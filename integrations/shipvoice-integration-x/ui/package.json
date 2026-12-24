@@ -1,6 +1,6 @@
 {
   "name": "@shipvoice/integration-x",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "X's page in the ShipVoice Pro console: the account's posts, the people who write to it, and the brief it posts from.",
   "license": "MIT",
   "repository": {

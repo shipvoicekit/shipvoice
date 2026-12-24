@@ -104,7 +104,7 @@ export function Marketing({
           {x.openAi && (
             <AlertAction>
               <Button variant="outline" size="sm" onClick={x.openAi}>
-                Your ShipVoice AI
+                Your Hermes Agent
               </Button>
             </AlertAction>
           )}
