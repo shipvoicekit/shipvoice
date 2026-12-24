@@ -85,14 +85,29 @@ test("sync shows the settings as Bigin holds them", async () => {
 
 const OVERVIEW: Overview = {
   problem: null,
+  read_at: "2026-12-23T20:00:00Z",
   new: 3,
   days: [
     { day: "2026-12-22", deals: 1 },
     { day: "2026-12-23", deals: 2 },
   ],
   pipelines: [
-    { id: "pl1/", name: "Client Intake", sub: null, new: 2, updated: 6 },
-    { id: "pl2/Renewals", name: "Sales", sub: "Renewals", new: 1, updated: 0 },
+    {
+      id: "pl1/",
+      name: "Client Intake",
+      sub: null,
+      new: 2,
+      updated: 6,
+      changed_at: "2026-12-23T19:00:00Z",
+    },
+    {
+      id: "pl2/Renewals",
+      name: "Sales",
+      sub: "Renewals",
+      new: 0,
+      updated: 0,
+      changed_at: null,
+    },
   ],
 };
 
@@ -118,8 +133,10 @@ test("overview shows the new deals of the period picked, a row for each pipeline
     await screen.findByRole("img", { name: "New deals per day, last 7 days" }),
   ).toBeTruthy();
   expect(screen.getByRole("definition").textContent).toBe("3");
-  expect(screen.getByRole("row", { name: "Client Intake 2 6" })).toBeTruthy();
-  expect(screen.getByRole("row", { name: /Sales ?Renewals 1 0/ })).toBeTruthy();
+  expect(screen.getByRole("row", { name: /^Client Intake 2 6 / })).toBeTruthy();
+  expect(
+    screen.getByRole("row", { name: /Sales ?Renewals 0 0 None/ }),
+  ).toBeTruthy();
 
   const period = screen.getByRole("combobox", { name: "Period" });
   period.focus();
@@ -247,4 +264,20 @@ test("only the pipeline kept in step offers its stages", async () => {
   fireEvent.keyDown(stage, { key: "Enter" });
   await screen.findByRole("group", { name: "Client Intake" });
   expect(screen.queryByRole("group", { name: /Sales Pipeline/ })).toBeNull();
+});
+
+test("someone who cannot change the integration reads the settings only", async () => {
+  render(
+    <WithHost
+      host={{
+        ...fakeHost({ responses: { "GET /settings": SETTINGS } }),
+        canChange: false,
+      }}
+    >
+      <SetupPanel />
+    </WithHost>,
+  );
+  const pipeline = await screen.findByRole("combobox", { name: "Pipeline" });
+  for (const control of [pipeline, ...screen.getAllByRole("switch")])
+    expect((control as HTMLButtonElement).disabled).toBe(true);
 });

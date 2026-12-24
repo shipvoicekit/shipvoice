@@ -688,6 +688,9 @@ def test_overview_counts_new_deals_a_day_and_in_each_pipeline(monkeypatch):
         ("Sales Pipeline Standard", "Renewals"): (1, 1),
         ("Client Intake", None): (1, 0),
     }
+    last = {r["sub"]: r["changed_at"] for r in shown["pipelines"]}
+    assert last == {"New business": None, "Renewals": now.isoformat(), None: last[None]}
+    assert shown["read_at"] >= now.isoformat()
     # Bigin is asked only for what changed in that time.
     (read,) = [r for r in bigin.asked if r.url.path.endswith("/Pipelines")]
     since = datetime.fromisoformat(read.headers["If-Modified-Since"])

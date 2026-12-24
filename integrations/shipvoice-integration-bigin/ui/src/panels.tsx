@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
-import { useHostApi, useToast } from "@shipvoice/sdk-ui";
+import { useCanChange, useHostApi, useToast } from "@shipvoice/sdk-ui";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Card,
-  CardContent,
   Field,
   FieldContent,
   FieldDescription,
@@ -72,6 +70,7 @@ const placed = (value: string): NewDeal => {
 export function SetupPanel() {
   const api = useHostApi();
   const toast = useToast();
+  const canChange = useCanChange();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
   // On before a campaign is picked: the picker shows, nothing is saved yet.
@@ -147,164 +146,167 @@ export function SetupPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Card>
-        <CardContent>
-          <FieldGroup>
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="bigin-leads">Call new leads</FieldLabel>
-                <FieldDescription>
-                  Each new Bigin contact with a number joins a campaign.
-                </FieldDescription>
-              </FieldContent>
-              <Switch
-                id="bigin-leads"
-                checked={leads}
-                onCheckedChange={switchLeads}
-              />
-            </Field>
-            {leads && (
-              <Field className="max-w-sm">
-                <FieldLabel htmlFor="bigin-campaign">Campaign</FieldLabel>
-                <Select
-                  value={settings.campaign ?? ""}
-                  onValueChange={(name) =>
-                    void change({ campaign: name }, `New leads join ${name}.`)
-                  }
-                >
-                  <SelectTrigger id="bigin-campaign">
-                    <SelectValue placeholder="Pick a campaign" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {settings.campaigns.map((name) => (
-                        <SelectItem key={name} value={name}>
-                          {name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-            )}
-            <FieldSeparator />
+      <div className="rounded-[22px] bg-background p-5 ring-1 ring-black/[.06]">
+        <FieldGroup>
+          <Field className="max-w-sm">
+            <FieldLabel htmlFor="bigin-pipeline">Pipeline</FieldLabel>
+            <Select
+              disabled={!canChange}
+              value={settings.pipeline ?? EVERY}
+              onValueChange={(id) =>
+                void change(
+                  { pipeline: id === EVERY ? null : id },
+                  id === EVERY
+                    ? "Every pipeline is a board now."
+                    : `${pipelineName(id)} is a board now.`,
+                )
+              }
+            >
+              <SelectTrigger id="bigin-pipeline">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value={EVERY}>Every pipeline</SelectItem>
+                  {settings.pipelines.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <FieldDescription>
+              {settings.pipeline === null
+                ? "Each pipeline becomes a board. Deals move both ways."
+                : "It becomes a board. Deals move both ways."}
+            </FieldDescription>
+          </Field>
+          <FieldSeparator />
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="bigin-deals">
+                Start a deal for new contacts
+              </FieldLabel>
+              <FieldDescription>
+                Each new contact in ShipVoice gets a deal in Bigin.
+              </FieldDescription>
+            </FieldContent>
+            <Switch
+              id="bigin-deals"
+              checked={deals}
+              disabled={!canChange}
+              onCheckedChange={switchDeals}
+            />
+          </Field>
+          {deals && (
             <Field className="max-w-sm">
-              <FieldLabel htmlFor="bigin-pipeline">Pipeline</FieldLabel>
+              <FieldLabel htmlFor="bigin-stage">Stage</FieldLabel>
               <Select
-                value={settings.pipeline ?? EVERY}
-                onValueChange={(id) =>
-                  void change(
-                    { pipeline: id === EVERY ? null : id },
-                    id === EVERY
-                      ? "Every pipeline is a board now."
-                      : `${pipelineName(id)} is a board now.`,
-                  )
+                disabled={!canChange}
+                value={settings.deal ? place(settings.deal) : ""}
+                onValueChange={(value) => {
+                  // Radix clears a value that is not in the list with "".
+                  if (!value) return;
+                  const deal = placed(value);
+                  void change({ deal }, `New contacts start in ${deal.stage}.`);
+                }}
+              >
+                <SelectTrigger id="bigin-stage">
+                  <SelectValue placeholder="Pick a stage" />
+                </SelectTrigger>
+                <SelectContent>
+                  {kept.flatMap((p) =>
+                    p.subs.map((sub) => (
+                      <SelectGroup key={`${p.id}/${sub.name}`}>
+                        <SelectLabel>
+                          {p.subs.length > 1 && sub.name !== p.name
+                            ? `${p.name}, ${sub.name}`
+                            : p.name}
+                        </SelectLabel>
+                        {sub.stages.map((stage) => (
+                          <SelectItem
+                            key={stage}
+                            value={place({
+                              pipeline: p.id,
+                              sub: sub.name,
+                              stage,
+                            })}
+                          >
+                            {stage}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )),
+                  )}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+          <FieldSeparator />
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="bigin-notes">Call notes</FieldLabel>
+              <FieldDescription>
+                Each finished call is noted on the caller in Bigin.
+              </FieldDescription>
+            </FieldContent>
+            <Switch
+              id="bigin-notes"
+              checked={settings.call_notes}
+              disabled={!canChange}
+              onCheckedChange={(on) =>
+                void change(
+                  { call_notes: on },
+                  on
+                    ? "Call notes go to Bigin."
+                    : "Call notes no longer go to Bigin.",
+                )
+              }
+            />
+          </Field>
+          <FieldSeparator />
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="bigin-leads">Call new leads</FieldLabel>
+              <FieldDescription>
+                Each new Bigin contact with a number joins a campaign.
+              </FieldDescription>
+            </FieldContent>
+            <Switch
+              id="bigin-leads"
+              checked={leads}
+              disabled={!canChange}
+              onCheckedChange={switchLeads}
+            />
+          </Field>
+          {leads && (
+            <Field className="max-w-sm">
+              <FieldLabel htmlFor="bigin-campaign">Campaign</FieldLabel>
+              <Select
+                disabled={!canChange}
+                value={settings.campaign ?? ""}
+                onValueChange={(name) =>
+                  void change({ campaign: name }, `New leads join ${name}.`)
                 }
               >
-                <SelectTrigger id="bigin-pipeline">
-                  <SelectValue />
+                <SelectTrigger id="bigin-campaign">
+                  <SelectValue placeholder="Pick a campaign" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value={EVERY}>Every pipeline</SelectItem>
-                    {settings.pipelines.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
+                    {settings.campaigns.map((name) => (
+                      <SelectItem key={name} value={name}>
+                        {name}
                       </SelectItem>
                     ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>
-              <FieldDescription>
-                Its deals and stages become a board, kept in step both ways.
-              </FieldDescription>
             </Field>
-            <FieldSeparator />
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="bigin-deals">
-                  Start a deal for new contacts
-                </FieldLabel>
-                <FieldDescription>
-                  Each new contact in ShipVoice gets a deal in Bigin.
-                </FieldDescription>
-              </FieldContent>
-              <Switch
-                id="bigin-deals"
-                checked={deals}
-                onCheckedChange={switchDeals}
-              />
-            </Field>
-            {deals && (
-              <Field className="max-w-sm">
-                <FieldLabel htmlFor="bigin-stage">Stage</FieldLabel>
-                <Select
-                  value={settings.deal ? place(settings.deal) : ""}
-                  onValueChange={(value) => {
-                    // Radix clears a value that is not in the list with "".
-                    if (!value) return;
-                    const deal = placed(value);
-                    void change(
-                      { deal },
-                      `New contacts start in ${deal.stage}.`,
-                    );
-                  }}
-                >
-                  <SelectTrigger id="bigin-stage">
-                    <SelectValue placeholder="Pick a stage" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {kept.flatMap((p) =>
-                      p.subs.map((sub) => (
-                        <SelectGroup key={`${p.id}/${sub.name}`}>
-                          <SelectLabel>
-                            {p.subs.length > 1 && sub.name !== p.name
-                              ? `${p.name}, ${sub.name}`
-                              : p.name}
-                          </SelectLabel>
-                          {sub.stages.map((stage) => (
-                            <SelectItem
-                              key={stage}
-                              value={place({
-                                pipeline: p.id,
-                                sub: sub.name,
-                                stage,
-                              })}
-                            >
-                              {stage}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      )),
-                    )}
-                  </SelectContent>
-                </Select>
-              </Field>
-            )}
-            <FieldSeparator />
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="bigin-notes">Call notes</FieldLabel>
-                <FieldDescription>
-                  Each finished call is noted on the caller in Bigin.
-                </FieldDescription>
-              </FieldContent>
-              <Switch
-                id="bigin-notes"
-                checked={settings.call_notes}
-                onCheckedChange={(on) =>
-                  void change(
-                    { call_notes: on },
-                    on
-                      ? "Call notes go to Bigin."
-                      : "Call notes no longer go to Bigin.",
-                  )
-                }
-              />
-            </Field>
-          </FieldGroup>
-        </CardContent>
-      </Card>
+          )}
+        </FieldGroup>
+      </div>
     </div>
   );
 }

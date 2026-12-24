@@ -101,7 +101,7 @@ def _zone(name: str) -> tzinfo:
 async def overview(ctx: Context, request: RouteRequest) -> dict[str, Any]:
     """The deals of the last 'days' (7, 14 or 30), read live: how many are new
     each day, in the reader's own 'zone', and how many are new or updated in
-    each pipeline kept in step. Only the deals that changed in that time are
+    each pipeline kept in step, with its last change. Only the deals that changed in that time are
     read, so an account of any size opens as fast."""
     asked = request.query.get("days", "")
     days = int(asked) if asked in {"14", "30"} else 7
@@ -121,17 +121,27 @@ async def overview(ctx: Context, request: RouteRequest) -> dict[str, Any]:
             unread = str(error) or f"{CRM.name} did not answer."
     problem = await _problem(ctx, pipelines, unread)
     if unread:
-        return {"problem": problem, "new": None, "days": [], "pipelines": []}
+        return {
+            "problem": problem,
+            "read_at": None,
+            "new": 0,
+            "days": [],
+            "pipelines": [],
+        }
 
     per_day: Counter[date] = Counter()
     new: Counter[tuple[str | None, str | None]] = Counter()
     updated: Counter[tuple[str | None, str | None]] = Counter()
+    changed: dict[tuple[str | None, str | None], datetime] = {}
     for deal in deals:
         fresh = deal.created_at is not None and deal.created_at >= since
         if deal.created_at and fresh:
             per_day[deal.created_at.astimezone(zone).date()] += 1
         for sub in {None, deal.sub_pipeline}:
-            (new if fresh else updated)[(deal.pipeline, sub)] += 1
+            where = (deal.pipeline, sub)
+            (new if fresh else updated)[where] += 1
+            if deal.modified_at:
+                changed[where] = max(changed.get(where, since), deal.modified_at)
 
     def row(pipeline: Pipeline, sub: str | None) -> dict[str, Any]:
         where = (pipeline.external_id, sub)
@@ -141,10 +151,12 @@ async def overview(ctx: Context, request: RouteRequest) -> dict[str, Any]:
             "sub": sub,
             "new": new[where],
             "updated": updated[where],
+            "changed_at": changed[where].isoformat() if where in changed else None,
         }
 
     return {
         "problem": problem,
+        "read_at": datetime.now(UTC).isoformat(),
         "new": per_day.total(),
         "days": [
             {"day": day.isoformat(), "deals": per_day[day]}
