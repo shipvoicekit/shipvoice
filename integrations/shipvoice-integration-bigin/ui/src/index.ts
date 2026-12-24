@@ -1,7 +1,7 @@
 import { defineIntegrationUI } from "@shipvoice/sdk-ui";
 import { LayoutDashboard, Settings2 } from "lucide-react";
 import { OverviewPanel } from "./overview.js";
-import { SetupPanel } from "./panels.js";
+import { SettingsPanel } from "./panels.js";
 
 export default defineIntegrationUI({
   id: "bigin",
@@ -13,14 +13,14 @@ export default defineIntegrationUI({
       Panel: OverviewPanel,
     },
     {
-      id: "setup",
-      label: "Setup",
+      id: "settings",
+      label: "Settings",
       icon: Settings2,
-      Panel: SetupPanel,
+      Panel: SettingsPanel,
       account: true,
     },
   ],
 });
-export { OverviewPanel, SetupPanel };
+export { OverviewPanel, SettingsPanel };
 export type { Overview } from "./overview.js";
 export type { Settings, SettingsChange } from "./panels.js";

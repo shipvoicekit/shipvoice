@@ -63,7 +63,7 @@ const placed = (value: string): NewDeal => {
 };
 
 /** The settings, above the account the console draws. */
-export function SetupPanel() {
+export function SettingsPanel() {
   const api = useHostApi();
   const toast = useToast();
   const canChange = useCanChange();

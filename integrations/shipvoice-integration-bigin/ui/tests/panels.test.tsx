@@ -8,7 +8,7 @@ import {
 import { WithHost, fakeHost } from "@shipvoice/sdk-ui/testing";
 import bigin, {
   OverviewPanel,
-  SetupPanel,
+  SettingsPanel,
   type Overview,
   type Settings,
 } from "../src";
@@ -48,18 +48,18 @@ function show(responses: Record<string, unknown>) {
   const host = fakeHost({ responses });
   render(
     <WithHost host={host}>
-      <SetupPanel />
+      <SettingsPanel />
     </WithHost>,
   );
   return host;
 }
 
-test("Bigin opens on Overview, and Setup holds the account", () => {
+test("Bigin opens on Overview, and Settings holds the account", () => {
   expect(bigin.id).toBe("bigin");
   expect(bigin.contract).toBe("0.1");
   expect(bigin.tabs?.map((t) => [t.label, t.account ?? false])).toEqual([
     ["Overview", false],
-    ["Setup", true],
+    ["Settings", true],
   ]);
   expect(bigin.Page).toBeUndefined();
 });
@@ -248,7 +248,7 @@ test("someone who cannot change the integration reads the settings only", async 
         canChange: false,
       }}
     >
-      <SetupPanel />
+      <SettingsPanel />
     </WithHost>,
   );
   const pipeline = await screen.findByRole("combobox", { name: "Pipeline" });
