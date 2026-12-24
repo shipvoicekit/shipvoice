@@ -15,7 +15,6 @@ from dotenv import load_dotenv
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, JobProcess, llm
 from livekit.plugins import openai, silero
 
-from shipvoice.anysfu._core import latest_frame, with_latest_frame
 from shipvoice.anysfu.transports import cloudflare
 
 logger = logging.getLogger("vision-agent")
@@ -43,12 +42,12 @@ class Assistant(Agent):
     def llm_node(self, chat_ctx: llm.ChatContext, tools, model_settings):
         # Runs before every reply, spoken or typed (typed chat skips on_user_turn_completed).
         # One picture per reply, on a copy of the context: old frames never pile up.
-        frame = latest_frame(self.session)
+        frame = cloudflare.latest_frame(self.session)
         logger.debug(
             "reply with %s",
             f"a {frame.width}x{frame.height} frame" if frame else "no frame",
         )
-        chat_ctx = with_latest_frame(
+        chat_ctx = cloudflare.with_latest_frame(
             chat_ctx, frame, max_size=IMAGE_MAX_SIZE, detail=IMAGE_DETAIL
         )
         return Agent.default.llm_node(self, chat_ctx, tools, model_settings)

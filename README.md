@@ -161,6 +161,9 @@ if __name__ == "__main__":
 | Cloudflare | [Guide](https://docs.shipvoice.dev/anysfu/cloudflare/web-browser) | [Guide](https://docs.shipvoice.dev/anysfu/cloudflare/telephony) | [Code](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/cloudflare) |
 | Daily | [Guide](https://docs.shipvoice.dev/anysfu/daily/web-browser) | [Guide](https://docs.shipvoice.dev/anysfu/daily/telephony) | [Code](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/daily) |
 
+On Cloudflare the agent can also see the caller's camera or screen, send live captions and take
+typed chat: see [video, captions and chat](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/cloudflare#video-captions-and-chat).
+
 Going live? Read [Any SFU in production](https://docs.shipvoice.dev/anysfu/production).
 
 ## Memory

@@ -21,6 +21,61 @@ to an https URL that reaches port 8080.
 The page shows live call stats: the browser's WebRTC numbers, the agent's per-turn latency,
 and the audio from the SFU in each direction. The server logs the same stats when a call ends.
 
+## Video, captions and chat
+
+[`vision_agent.py`](vision_agent.py) is the same agent with eyes: it also sees the caller's
+camera or screen, and the page shows live captions of both sides and takes typed chat.
+
+```sh
+uv run vision_agent.py
+```
+
+Press **Start call**, then **Share camera** or **Share screen**, and ask "what do you see?".
+Type in the chat box and the agent answers that too.
+
+| | What the agent gets | In a LiveKit room this is |
+| --- | --- | --- |
+| Video | the caller's camera or screen, about one JPEG frame a second | `session.input.video` from RoomIO |
+| Captions | the caller's and the agent's words, as they are spoken | the `lk.transcription` text stream |
+| Chat | messages the caller types | the `lk.chat` text stream |
+
+These follow LiveKit's own `room_options`, so an agent written for a LiveKit room works
+unchanged. With a realtime model (Gemini Live, OpenAI realtime),
+`room_options=RoomOptions(video_input=True)` is enough. LiveKit sends video only to realtime
+models, so an STT, LLM and TTS agent attaches the newest frame itself, in `llm_node` (which
+runs before every reply, spoken or typed):
+
+```python
+from shipvoice.anysfu.transports import cloudflare
+
+
+class Assistant(Agent):
+    def llm_node(self, chat_ctx, tools, model_settings):
+        frame = cloudflare.latest_frame(self.session)
+        chat_ctx = cloudflare.with_latest_frame(
+            chat_ctx, frame, max_size=768, detail="auto"
+        )
+        return Agent.default.llm_node(self, chat_ctx, tools, model_settings)
+```
+
+One picture goes to the LLM per reply, on a copy of the context, so tokens grow with replies,
+not with seconds of video. With gpt-4.1-mini a 720p frame was about 1,450 input tokens, at
+768 px about 500, and at 512 px with `detail="low"` about 200 (too small to read text).
+`VISION_IMAGE_MAX_SIZE` and `VISION_IMAGE_DETAIL` set these in the example. Decoding the
+frames needs Pillow: `pip install "shipvoice[cloudflare,video]"`.
+
+Captions and chat are on by default; `text_output=False` turns captions off, and `text_input`
+takes your own callback for typed messages. The page gets them over one WebSocket,
+`GET /api/events?callId=`:
+
+- out: `{"type": "transcription", "id", "role": "user" | "agent", "text", "final"}` as the
+  words come, `{"type": "state", "state"}` when the agent starts listening, thinking or
+  speaking, and `{"type": "chat", "role": "user", "text"}` for each chat message it handled
+- in: `{"type": "chat", "text": "..."}`
+
+Video, captions and chat are Cloudflare only; Daily calls are audio only for now. Phones can
+share the camera but not the screen.
+
 ## Phone calls (beta)
 
 The same `agent.py` answers phone calls through Cloudflare's SIP dial-in:
