@@ -633,6 +633,12 @@ class BiginCrm:
                 headers=self._h(s),
                 timeout=TIMEOUT_S,
             )
+            if answer.status_code == 401 and "SCOPE_MISMATCH" in answer.text:
+                raise CrmRefused(
+                    f"The {self.name} code was made without the scope"
+                    " ZohoBigin.notifications.ALL. Make a new code with it and"
+                    " connect again."
+                )
             body = _checked(self.name, answer, "send new-contact alerts")
             (result,) = body.get("watch") or [{}]
             if str(result.get("status") or "").lower() == "success":

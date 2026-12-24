@@ -25,6 +25,7 @@ from shipvoice.sdk.plugins import (
     HookRequest,
     NewDeal,
     RouteRequest,
+    Session,
 )
 from shipvoice.sdk.plugins.testing import context, load_integration
 
@@ -540,6 +541,27 @@ def test_a_refused_alert_channel_is_the_pages_one_line():
         "title": "New Bigin leads are not being called",
         "detail": "Bigin refused to send new-contact alerts: No permission.",
     }
+
+
+def test_a_code_made_without_the_alerts_scope_says_how_to_fix_it():
+    mismatch = {"code": "OAUTH_SCOPE_MISMATCH", "message": "invalid oauth scope"}
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda r: httpx.Response(401, json=mismatch))
+    )
+    opened = Session(token="t", base="https://bigin.example", extra={"dc": "com"})
+
+    async def ask() -> None:
+        await crm.BiginCrm().watch(
+            client,
+            opened,
+            channel_id="1",
+            notify_url="https://us.example/hook",
+            token="t",
+            until=datetime.now(UTC),
+        )
+
+    with pytest.raises(CrmRefused, match=r"ZohoBigin\.notifications\.ALL\. Make a new"):
+        _run(ask)
 
 
 def test_the_page_says_why_when_bigin_cannot_be_read():
