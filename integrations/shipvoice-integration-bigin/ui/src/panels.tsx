@@ -25,8 +25,6 @@ import {
 
 /** What the Python half's '/settings' route answers. */
 export interface Settings {
-  /** What needs attention, in plain words; null when all is well. */
-  problem: { title: string; detail: string } | null;
   /** The campaign new contacts join, by name; null calls no new leads. */
   campaign: string | null;
   campaigns: string[];
@@ -70,8 +68,8 @@ const placed = (value: string): NewDeal => {
   return { pipeline, sub, stage };
 };
 
-/** Bigin's one tab: a line only when something needs attention, and four settings. */
-export function SyncPanel() {
+/** The settings, above the account the console draws. */
+export function SetupPanel() {
   const api = useHostApi();
   const toast = useToast();
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -149,12 +147,6 @@ export function SyncPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      {settings.problem && (
-        <Alert>
-          <AlertTitle>{settings.problem.title}</AlertTitle>
-          <AlertDescription>{settings.problem.detail}</AlertDescription>
-        </Alert>
-      )}
       <Card>
         <CardContent>
           <FieldGroup>

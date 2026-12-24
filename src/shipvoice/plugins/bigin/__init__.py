@@ -129,6 +129,7 @@ plugin = Integration(
     hooks=(Hook("alert", alerts.placed, alerts.receive),),
     every=(Every("renew_alerts", 300, alerts.renew),),
     routes=(
+        Route("GET", "/overview", pages.overview),
         Route("GET", "/settings", pages.settings),
         Route("POST", "/settings", pages.save, access="write"),
     ),

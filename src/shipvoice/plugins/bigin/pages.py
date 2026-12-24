@@ -14,6 +14,7 @@ read them where they already read the rest:
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -67,25 +68,61 @@ def _has(pipelines: list[Pipeline], deal: NewDeal) -> bool:
     )
 
 
-async def _shown(ctx: Context) -> dict[str, Any]:
-    pipelines, unread = await _pipelines(ctx)
+async def _problem(
+    ctx: Context, pipelines: list[Pipeline], unread: str | None
+) -> dict[str, str] | None:
+    """What needs attention, in plain words."""
     alert = await alerts.status(ctx)
     deal = NewDeal.read(ctx.values)
-    problem: dict[str, str] | None = None
     if alert and alert.get("state") == "refused":
-        problem = {
+        return {
             "title": "New Bigin leads are not being called",
             "detail": str(alert.get("problem") or ""),
         }
-    elif unread:
-        problem = {"title": "Bigin could not be read", "detail": unread}
-    elif deal and not _has(pipelines, deal):
-        problem = {
+    if unread:
+        return {"title": "Bigin could not be read", "detail": unread}
+    if deal and not _has(pipelines, deal):
+        return {
             "title": "New contacts start no deal",
             "detail": f"Bigin no longer has the stage {deal.stage}. Pick another.",
         }
+    return None
+
+
+async def overview(ctx: Context, request: RouteRequest) -> dict[str, Any]:
+    """The deals at each stage of each pipeline kept in step, read live."""
+    pipelines, unread = await _pipelines(ctx)
+    kept = ctx.values.get(PIPELINE, "").strip()
+    counts: Counter[tuple[str | None, str | None, str]] = Counter()
+    if unread is None:
+        try:
+            opened = await CRM.open(ctx.http, ctx.values)
+            deals = await CRM.deals(ctx.http, opened, None)
+            counts.update((d.pipeline, d.sub_pipeline, d.stage) for d in deals)
+        except (CrmRefused, httpx.HTTPError) as error:
+            pipelines, unread = [], str(error) or "Bigin did not answer."
     return {
-        "problem": problem,
+        "problem": await _problem(ctx, pipelines, unread),
+        "boards": [
+            {
+                "id": f"{p.external_id}/{sub}",
+                "name": p.name if len(p.subs) == 1 else f"{p.name}, {sub}",
+                "stages": [
+                    {"name": stage, "deals": counts[(p.external_id, sub, stage)]}
+                    for stage in stages
+                ],
+            }
+            for p in pipelines
+            if not kept or p.external_id == kept
+            for sub, stages in p.subs
+        ],
+    }
+
+
+async def _shown(ctx: Context) -> dict[str, Any]:
+    pipelines, _unread = await _pipelines(ctx)
+    deal = NewDeal.read(ctx.values)
+    return {
         "campaign": ctx.values.get(CAMPAIGN, "").strip() or None,
         "campaigns": list(await ctx.host.campaigns()),
         "pipeline": ctx.values.get(PIPELINE, "").strip() or None,
@@ -99,7 +136,7 @@ async def _shown(ctx: Context) -> dict[str, Any]:
 
 
 async def settings(ctx: Context, request: RouteRequest) -> dict[str, Any]:
-    """The page as it stands."""
+    """The settings as they stand."""
     return await _shown(ctx)
 
 

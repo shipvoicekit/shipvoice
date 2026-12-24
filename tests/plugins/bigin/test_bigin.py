@@ -82,7 +82,13 @@ LAYOUTS = [
 ]
 # One deal in each team pipeline.
 DEALS = [
-    {"id": "d1", "Deal_Name": "Acme", "Stage": "Proposal", "Layout": {"id": "pl1"}},
+    {
+        "id": "d1",
+        "Deal_Name": "Acme",
+        "Stage": "Proposal",
+        "Sub_Pipeline": "Renewals",
+        "Layout": {"id": "pl1"},
+    },
     {"id": "d2", "Deal_Name": "Shah", "Stage": "Intake", "Layout": {"id": "pl2"}},
 ]
 
@@ -494,6 +500,12 @@ def _settings(fake, change: dict[str, Any] | None = None) -> dict[str, Any]:
     return _run(lambda: route.handle(fake.context, request))
 
 
+def _overview(fake) -> dict[str, Any]:
+    plugin = load_integration("bigin")
+    (route,) = [r for r in plugin.routes if r.path == "/overview"]
+    return _run(lambda: route.handle(fake.context, RouteRequest(query={}, body=None)))
+
+
 def test_the_page_shows_the_four_settings_and_every_pipeline_live():
     fake = _connected(Bigin())
     fake.host.campaigns.add("Reactivation")
@@ -503,7 +515,6 @@ def test_the_page_shows_the_four_settings_and_every_pipeline_live():
         {"name": "Renewals", "stages": every[1:]},
     ]
     assert _settings(fake) == {
-        "problem": None,
         "campaign": CAMPAIGN,
         "campaigns": [CAMPAIGN, "Reactivation"],
         "pipeline": None,
@@ -522,7 +533,7 @@ def test_a_refused_alert_channel_is_the_pages_one_line():
     bigin.refuse_watch = True
     fake = _connected(bigin)
     _run(lambda: alerts.subscribe(fake.context))
-    assert _settings(fake)["problem"] == {
+    assert _overview(fake)["problem"] == {
         "title": "New Bigin leads are not being called",
         "detail": "Bigin refused to send new-contact alerts: No permission.",
     }
@@ -531,9 +542,8 @@ def test_a_refused_alert_channel_is_the_pages_one_line():
 def test_the_page_says_why_when_bigin_cannot_be_read():
     revoked = dict(GOOD, client_id="other", refresh_token="1000.revoked")
     fake = context(values=revoked, http=client(Bigin()), public_url=PUBLIC)
-    shown = _settings(fake)
-    assert shown["pipelines"] == []
-    assert shown["problem"]["title"] == "Bigin could not be read"
+    assert _settings(fake)["pipelines"] == []
+    assert _overview(fake)["problem"]["title"] == "Bigin could not be read"
 
 
 def test_turning_new_leads_off_saves_it_and_stops_bigins_alerts():
@@ -620,10 +630,21 @@ def test_a_stage_gone_from_bigin_is_said_on_the_page():
     fake = _connected(Bigin())
     gone = NewDeal("pl1", "Renewals", "Old stage", "2026-12-24T00:00:00+00:00")
     fake.context.values[NEW_DEAL] = gone.kept()
-    assert _settings(fake)["problem"] == {
+    assert _overview(fake)["problem"] == {
         "title": "New contacts start no deal",
         "detail": "Bigin no longer has the stage Old stage. Pick another.",
     }
+
+
+def test_overview_counts_the_deals_at_each_stage_kept_in_step():
+    fake = _connected(Bigin())
+    boards = {b["name"]: b["stages"] for b in _overview(fake)["boards"]}
+    assert boards["Sales Pipeline Standard, Renewals"] == [
+        {"name": "Proposal", "deals": 1},
+        {"name": "Closed Won", "deals": 0},
+    ]
+    _settings(fake, {"pipeline": "pl2"})
+    assert _overview(fake)["boards"] == []
 
 
 def test_a_pipeline_bigin_does_not_have_is_refused():

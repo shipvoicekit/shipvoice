@@ -6,10 +6,14 @@ import {
   within,
 } from "@testing-library/react";
 import { WithHost, fakeHost } from "@shipvoice/sdk-ui/testing";
-import bigin, { SyncPanel, type Settings } from "../src";
+import bigin, {
+  OverviewPanel,
+  SetupPanel,
+  type Overview,
+  type Settings,
+} from "../src";
 
 const SETTINGS: Settings = {
-  problem: null,
   campaign: "New leads",
   campaigns: ["New leads", "Reactivation"],
   pipeline: null,
@@ -35,25 +39,34 @@ const SETTINGS: Settings = {
 
 // Radix Select scrolls its options into view; jsdom has no layout.
 Element.prototype.scrollIntoView ??= () => undefined;
+// Charts measure themselves, which jsdom does not do.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 function show(responses: Record<string, unknown>) {
   const host = fakeHost({ responses });
   render(
     <WithHost host={host}>
-      <SyncPanel />
+      <SetupPanel />
     </WithHost>,
   );
   return host;
 }
 
-test("Bigin adds one Sync tab between the console's Tools and Account", () => {
+test("Bigin opens on Overview, and Setup holds the account", () => {
   expect(bigin.id).toBe("bigin");
   expect(bigin.contract).toBe("0.1");
-  expect(bigin.tabs?.map((t) => t.label)).toEqual(["Sync"]);
+  expect(bigin.tabs?.map((t) => [t.label, t.account ?? false])).toEqual([
+    ["Overview", false],
+    ["Setup", true],
+  ]);
   expect(bigin.Page).toBeUndefined();
 });
 
-test("sync shows the settings as Bigin holds them, and no line when all is well", async () => {
+test("sync shows the settings as Bigin holds them", async () => {
   show({ "GET /settings": SETTINGS });
   const leads = await screen.findByRole("switch", { name: "Call new leads" });
   expect(leads.getAttribute("aria-checked")).toBe("true");
@@ -68,17 +81,60 @@ test("sync shows the settings as Bigin holds them, and no line when all is well"
       .getByRole("switch", { name: "Call notes" })
       .getAttribute("aria-checked"),
   ).toBe("true");
-  expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("sync puts what needs attention in one line on top", async () => {
-  show({
-    "GET /settings": {
-      ...SETTINGS,
-      problem: {
-        title: "New Bigin leads are not being called",
-        detail: "Bigin refused to send new-contact alerts: No permission.",
-      },
+const OVERVIEW: Overview = {
+  problem: null,
+  boards: [
+    {
+      id: "pl1/Renewals",
+      name: "Sales Pipeline, Renewals",
+      stages: [
+        { name: "Qualification", deals: 5 },
+        { name: "Proposal", deals: 2 },
+      ],
+    },
+    {
+      id: "pl2/Intake",
+      name: "Client Intake",
+      stages: [{ name: "New enquiry", deals: 1 }],
+    },
+  ],
+};
+
+function showOverview(overview: Overview) {
+  render(
+    <WithHost host={fakeHost({ responses: { "GET /overview": overview } })}>
+      <OverviewPanel />
+    </WithHost>,
+  );
+}
+
+test("overview counts the deals at each stage of the pipeline picked", async () => {
+  showOverview(OVERVIEW);
+  expect(
+    await screen.findByRole("img", { name: "Qualification: 5, Proposal: 2" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("definition").textContent).toBe("7");
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  const pipeline = screen.getByRole("combobox", { name: "Pipeline" });
+  pipeline.focus();
+  fireEvent.keyDown(pipeline, { key: "Enter" });
+  const intake = await screen.findByRole("option", { name: "Client Intake" });
+  intake.focus();
+  fireEvent.keyDown(intake, { key: "Enter" });
+  expect(
+    await screen.findByRole("img", { name: "New enquiry: 1" }),
+  ).toBeTruthy();
+});
+
+test("overview puts what needs attention in one line on top", async () => {
+  showOverview({
+    boards: [],
+    problem: {
+      title: "New Bigin leads are not being called",
+      detail: "Bigin refused to send new-contact alerts: No permission.",
     },
   });
   expect(
