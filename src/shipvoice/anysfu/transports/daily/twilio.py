@@ -138,11 +138,16 @@ def transfer_target(to: str) -> str:
     )
 
 
-def transfer_twiml(target: str, action_url: str = "") -> str:
+def transfer_twiml(
+    target: str, action_url: str = "", *, timeout_s: int | None = None
+) -> str:
     """TwiML that connects the call to ``target`` (a number or a SIP URI). With
-    ``action_url``, Twilio reports how the transfer went there when it ends."""
+    ``action_url``, Twilio reports how the transfer went there when it ends; with
+    ``timeout_s``, it rings that long (Twilio's default is 30 s)."""
     noun = "Sip" if target.startswith("sip:") else "Number"
     action = f' action="{escape(action_url)}"' if action_url else ""
+    if timeout_s is not None:
+        action += f' timeout="{int(timeout_s)}"'
     return (
         f'<?xml version="1.0" encoding="UTF-8"?><Response><Dial{action}>'
         f"<{noun}>{escape(target)}</{noun}></Dial></Response>"

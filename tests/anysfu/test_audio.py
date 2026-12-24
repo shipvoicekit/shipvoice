@@ -143,3 +143,95 @@ async def test_send_failure_reports_disconnect():
     await asyncio.wait_for(lost.wait(), 1)
     assert out.disconnected
     await out.aclose()
+
+
+# -- trim_lead_silence -------------------------------------------------------------------------
+
+
+def quiet(seconds: float, level: int = 0, rate: int = 48000) -> rtc.AudioFrame:
+    n = int(seconds * rate)
+    data = np.full(n, level, dtype="<i2")
+    return rtc.AudioFrame(
+        data=data.tobytes(), sample_rate=rate, num_channels=1, samples_per_channel=n
+    )
+
+
+async def reply(out: PcmAudioOutput, *frames: rtc.AudioFrame):
+    for f in frames:
+        await out.capture_frame(f)
+    out.flush()
+    return await asyncio.wait_for(out.wait_for_playout(), 3)
+
+
+def collect():
+    sent: list[bytes] = []
+
+    async def send(b: bytes) -> None:
+        sent.append(b)
+
+    return sent, send
+
+
+async def test_trim_drops_leading_silence_of_the_first_reply_only():
+    sent, send = collect()
+    out = PcmAudioOutput(send, FMT, keepalive=False)
+    out.trim_lead_silence()
+    out.start()
+    # a voice's 200 ms of start-up silence in 20 ms chunks, speech, a pause, speech
+    lead = [quiet(0.02, level=40) for _ in range(10)]
+    ev = await reply(out, *lead, tone(0.3), quiet(0.1), tone(0.1))
+    # 30 ms of lead-in kept; the pause inside speech is untouched
+    assert abs(ev.playback_position - (0.03 + 0.5)) < 0.005, ev.playback_position
+    assert abs(out.trimmed_s - 0.17) < 0.005
+    first = np.frombuffer(sent[0], dtype="<i2")
+    assert (
+        int(np.abs(first[: 48 * 2 * 30 // 2]).max()) == 40
+    )  # the lead-in, not clipped
+    # the next reply keeps its leading silence
+    ev2 = await reply(out, *[quiet(0.02) for _ in range(10)], tone(0.2))
+    assert abs(ev2.playback_position - 0.4) < 0.005
+    await out.aclose()
+
+
+async def test_a_first_reply_of_only_silence_still_ends():
+    sent, send = collect()
+    out = PcmAudioOutput(send, FMT, keepalive=False)
+    out.trim_lead_silence()
+    out.start()
+    ev = await reply(out, *[quiet(0.02) for _ in range(5)])
+    assert not ev.interrupted and abs(ev.playback_position - 0.03) < 0.005
+    ev2 = await reply(out, quiet(0.1), tone(0.1))  # trimming is over
+    assert abs(ev2.playback_position - 0.2) < 0.005
+    await out.aclose()
+
+
+async def test_trim_never_drops_more_than_a_second():
+    sent, send = collect()
+    out = PcmAudioOutput(send, FMT, keepalive=False)
+    out.trim_lead_silence()
+    out.start()
+    ev = await reply(out, *[quiet(0.1) for _ in range(15)], tone(0.1))
+    assert out.trimmed_s <= 1.0
+    assert abs(ev.playback_position - (1.5 - out.trimmed_s + 0.1)) < 0.005
+    await out.aclose()
+
+
+async def test_no_trim_unless_asked():
+    sent, send = collect()
+    out = PcmAudioOutput(send, FMT, keepalive=False)
+    out.start()
+    ev = await reply(out, quiet(0.2), tone(0.1))
+    assert abs(ev.playback_position - 0.3) < 0.005 and out.trimmed_s == 0
+    await out.aclose()
+
+
+async def test_interrupted_before_speech_drops_what_was_held():
+    sent, send = collect()
+    out = PcmAudioOutput(send, FMT, keepalive=False)
+    out.trim_lead_silence()
+    out.start()
+    await out.capture_frame(quiet(0.1))
+    out.clear_buffer()
+    ev = await reply(out, tone(0.1))
+    assert abs(ev.playback_position - 0.1) < 0.005
+    await out.aclose()

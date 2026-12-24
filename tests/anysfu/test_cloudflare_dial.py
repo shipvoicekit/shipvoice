@@ -194,6 +194,13 @@ async def bridge_status(client, dial_id: str, value: str, sid="CA1"):
     )
 
 
+async def egress_marked(client, dial_id: str) -> None:
+    """The fake SFU logs egress before the server marks it: wait for the mark too."""
+    await wait_for(
+        lambda: (d := line(client).dials.get(dial_id)) is None or "egress" in d.t.marks
+    )
+
+
 async def bridge(client, cf):
     """Dial, and let Cloudflare answer the SIP leg; the customer is not rung yet."""
     code, body = await dial(client, cf)
@@ -203,6 +210,7 @@ async def bridge(client, cf):
         client, cf, "sip.incoming_call", "call-9", destination=f"out-{dial_id}"
     )
     await wait_for(lambda: any(e[0] == "egress" for e in cf.log))
+    await egress_marked(client, dial_id)
     return dial_id
 
 
@@ -289,6 +297,7 @@ async def test_agent_first_end_to_end(env):
         client, cf, "sip.incoming_call", "call-9", destination=f"out-{dial_id}"
     )
     await wait_for(lambda: any(e[0] == "egress" for e in cf.log))
+    await egress_marked(client, dial_id)
     assert [e[0] for e in cf.log if e[0] in ("ingest", "accept", "egress")] == [
         "ingest",
         "accept",
@@ -323,8 +332,10 @@ async def test_agent_first_end_to_end(env):
     }
     d = line(client).dials[dial_id]
     assert d.state == "talking" and d.customer_sid == "CA-cust"
-    ms = t.setup_ms()  # counted from the customer's pickup: setup happened before
-    assert ms["accept"] < 0 and ms["egress"] < 0 and ms["bridged"] < 0
+    # setup happened before the customer's pickup (setup_ms counts from it)
+    assert all(
+        t.marks[k] < t.marks["answered"] for k in ("accept", "egress", "bridged")
+    )
 
     # the customer hangs up: the <Dial> ends, Twilio drops the SIP leg, we end Cloudflare's
     assert "<Hangup/>" in await result(client, dial_id, "completed")
@@ -413,6 +424,7 @@ async def test_transfer_moves_the_customer_leg(env):
     await DialControl(line(client), d).transfer(f"tel:{OTHER}")
     (upd,) = tw.updates
     assert upd[0] == "CA-cust" and f"<Number>{OTHER}</Number>" in upd[1]
+    assert 'timeout="20"' in upd[1] and "step=transferred" in upd[1]
     # the customer left the <Dial>: its action hangs up the SIP leg, the agent ends
     assert "<Hangup/>" in await result(client, dial_id, "completed")
     await wait_for(lambda: ("terminate", "call-9", "agent_hangup") in cf.log)
@@ -657,3 +669,59 @@ async def test_phone_setup_waits_after_creating_an_address(tmp_path, monkeypatch
         settle_s=phone_mod.NEW_ADDRESS_WAIT_S,
     )
     assert slept == [90]
+
+
+async def transfer_result(client, dial_id: str, value: str, sid="CA-cust", **kw) -> str:
+    """Twilio: the transfer's <Dial> ended (its action, on the customer's leg)."""
+    r = await twilio_post(
+        client,
+        f"/sip/twiml/{TOKEN}?dial={dial_id}&step=transferred",
+        {"CallSid": sid, "DialCallStatus": value},
+        **kw,
+    )
+    assert r.status == 200
+    return await r.text()
+
+
+async def transferred(client, cf, tw, jobs) -> str:
+    dial_id = await talking(client, cf, jobs)
+    await DialControl(line(client), line(client).dials[dial_id]).transfer(OTHER)
+    await result(client, dial_id, "completed")
+    await send_event(client, cf, "sip.call_ended", "call-9", reason="agent_hangup")
+    await gone(client)
+    return dial_id
+
+
+@pytest.mark.parametrize("status", ["no-answer", "busy", "failed"])
+async def test_transfer_nobody_answers(env, status):
+    client, cf, tw, jobs = env
+    dial_id = await transferred(client, cf, tw, jobs)
+    body = await transfer_result(client, dial_id, status)
+    assert "<Say>Sorry, nobody is available right now.</Say><Hangup/>" in body
+    # once only
+    assert "<Say>" not in await transfer_result(client, dial_id, status)
+
+
+async def test_transfer_answered_ends_quietly(env):
+    client, cf, tw, jobs = env
+    dial_id = await transferred(client, cf, tw, jobs)
+    body = await transfer_result(client, dial_id, "completed")
+    assert "<Hangup/>" in body and "<Say>" not in body
+    assert not line(client).transfers
+
+
+async def test_transfer_result_must_be_signed_and_ours(env):
+    client, cf, tw, jobs = env
+    dial_id = await transferred(client, cf, tw, jobs)
+    assert "<Say>" not in await transfer_result(client, dial_id, "busy", sign=False)
+    assert "<Say>" not in await transfer_result(client, dial_id, "busy", sid="CA-other")
+    assert "<Say>" not in await transfer_result(client, "0" * 32, "busy")
+    # the real one still works
+    assert "<Say>" in await transfer_result(client, dial_id, "busy")
+
+
+async def test_outbound_calls_trim_the_first_reply(env):
+    client, cf, tw, jobs = env
+    await talking(client, cf, jobs)
+    (d,) = line(client).dials.values()
+    assert d.t.audio_output._trimming

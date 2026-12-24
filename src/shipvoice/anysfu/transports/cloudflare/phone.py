@@ -75,6 +75,7 @@ logger = logging.getLogger("shipvoice.anysfu.cloudflare.phone")
 
 WEBHOOK_PATH = "/sip/webhook"
 TWIML_PATH = "/sip/twiml"
+TRANSFER_RING_S = 20  # how long a transfer rings before the customer hears nobody came
 STATUS_PATH = "/sip/status"  # Twilio status callbacks of outbound calls
 DIAL_PATH = "/sip/dial"  # POST here, with the TwiML token, to place a call
 # after the ring timeout, how long a picked-up call may take to reach the webhook
@@ -203,13 +204,15 @@ class _PhoneCall:
         }
 
     def mark_first_audio(self) -> None:
-        """Mark ``first_audio`` when the agent hands over its first frame of speech."""
+        """Mark ``first_audio`` when the agent's first sound goes out (after any leading
+        silence ``trim_lead_silence`` dropped)."""
         out = self.audio_output  # type: ignore[attr-defined]
         capture = out.capture_frame
 
         async def capture_frame(frame: Any) -> None:
-            self.mark("first_audio")
             await capture(frame)
+            if not getattr(out, "_trimming", False):
+                self.mark("first_audio")
 
         out.capture_frame = capture_frame
 
@@ -459,8 +462,14 @@ class DialControl:
         if not self.d.customer_sid:
             raise RuntimeError("the customer has not answered yet")
         self.d.transferred = True
+        self.line.transfers[self.d.id] = self.d.customer_sid
         await self.line.twilio.update_call(
-            self.d.customer_sid, twiml=transfer_twiml(target)
+            self.d.customer_sid,
+            twiml=transfer_twiml(
+                target,
+                self.line._url(TWIML_PATH, self.d, step="transferred"),
+                timeout_s=TRANSFER_RING_S,
+            ),
         )
 
     async def hangup(self) -> None:
@@ -519,6 +528,8 @@ class PhoneLine:
         self.twilio = twilio
         self.public_url = public_url.rstrip("/")
         self.dials: dict[str, _Dial] = {}  # dial id -> call, from dial() until it ends
+        # dial id -> the customer's CallSid, from a transfer until Twilio says how it went
+        self.transfers: dict[str, str] = {}
 
     # webhook -------------------------------------------------------------------------------
 
@@ -817,6 +828,8 @@ class PhoneLine:
         )
         t.marks = {"dial": time.monotonic()}
         t.mark_first_audio()
+        # the customer has picked up and is waiting: no dead air before the first word
+        t.audio_output.trim_lead_silence()
         self.adapters.track(t)
         # 128 random bits, and only good while this call waits for its next step
         d = _Dial(
@@ -947,6 +960,8 @@ class PhoneLine:
 
         ``step=bridged``: Cloudflare answered, dial the customer (once). ``step=result``:
         that <Dial> ended, with ``DialCallStatus``."""
+        if step == "transferred":
+            return self._transfer_result(dial_id, form)
         d = self.dials.get(dial_id)
         if d is None or form.get("CallSid") != d.sid:
             logger.warning("dial %s: TwiML for an unknown call", dial_id[:8])
@@ -964,6 +979,18 @@ class PhoneLine:
             logger.info("dial %s: customer leg %s", d.id[:8], status)
             self._spawn(self._dial_over(d, status))
         return None  # hang up the Cloudflare leg
+
+    def _transfer_result(self, dial_id: str, form: dict[str, str]) -> str | None:
+        """The transfer's ``<Dial action>``, on the customer's leg: answered, it ends
+        quietly; no answer, busy or failed, the customer hears why before it hangs up."""
+        sid = self.transfers.get(dial_id)
+        if not sid or form.get("CallSid") != sid:
+            logger.warning("dial %s: transfer result for an unknown call", dial_id[:8])
+            return None
+        del self.transfers[dial_id]
+        status = form.get("DialCallStatus", "")
+        logger.info("dial %s: transfer %s", dial_id[:8], status or "ended")
+        return None if status == "completed" else _NOBODY
 
     async def dial_status(self, dial_id: str, leg: str, form: dict[str, str]) -> None:
         """Twilio's status callbacks. The customer's leg reports answered (the agent
@@ -1154,6 +1181,10 @@ def _check_token(request: web.Request, config: PhoneConfig) -> None:
 
 
 _HANGUP = '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>'
+_NOBODY = (
+    '<?xml version="1.0" encoding="UTF-8"?><Response>'
+    "<Say>Sorry, nobody is available right now.</Say><Hangup/></Response>"
+)
 
 
 async def twiml(
