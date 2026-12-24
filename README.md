@@ -36,7 +36,7 @@ agent and add only the parts you need.
 | **Calls** | [Any SFU](#any-sfu) | Runs your agent on Cloudflare or Daily | `cloudflare`, `daily` |
 | **Knowing** | [Memory](#memory) | Remembers each caller between calls | `mem0`, `zep` |
 | | [Knowledge](#knowledge) | Answers from your own documents | `notion`, `google-drive` |
-| | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector` |
+| | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector`, `pinecone` |
 | **Doing** | [Plugins](#plugins) | Books, texts, emails and updates your CRM | one per plugin |
 | | [Build your own](#build-your-own-plugin) | Adds the service you use | |
 
@@ -212,8 +212,8 @@ It reads only what you list, and a slow database never stops the call. Sources:
 
 ### Vector databases
 
-[Qdrant](https://docs.shipvoice.dev/vectordb/qdrant) and [pgvector](https://docs.shipvoice.dev/vectordb/pgvector) work the same way in `Knowledge`,
-so you can change one for the other. To bring your own, write a `shipvoice.vectordb.VectorDB`.
+[Qdrant](https://docs.shipvoice.dev/vectordb/qdrant), [pgvector](https://docs.shipvoice.dev/vectordb/pgvector) and [Pinecone](https://docs.shipvoice.dev/vectordb/pinecone) work the same way in `Knowledge`,
+so you can change one for another. To bring your own, write a `shipvoice.vectordb.VectorDB`.
 
 ## Plugins
 
