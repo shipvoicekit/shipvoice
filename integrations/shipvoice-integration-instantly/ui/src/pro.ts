@@ -269,19 +269,21 @@ export function proOf(api: HostApi, a: HostActions) {
     listInstantlyCampaigns: (_p: string) =>
       api.get<InstantlyCampaign[]>("/campaigns"),
     createInstantlyCampaign: (_p: string, c: InstantlyCampaignNew) =>
-      api.post<InstantlyCampaign>("/campaigns", {
-        name: c.name,
-        mailboxes: c.mailbox_ids,
-        days: c.days,
-        from: c.from,
-        to: c.to,
-        steps: c.steps ?? [
-          {
-            wait_days: 0,
-            variants: [{ subject: c.subject ?? "", body: c.body ?? "" }],
-          },
-        ],
-      }),
+      a.outreach?.createCampaign
+        ? a.outreach.createCampaign(c)
+        : api.post<InstantlyCampaign>("/campaigns", {
+            name: c.name,
+            mailboxes: c.mailbox_ids,
+            days: c.days,
+            from: c.from,
+            to: c.to,
+            steps: c.steps ?? [
+              {
+                wait_days: 0,
+                variants: [{ subject: c.subject ?? "", body: c.body ?? "" }],
+              },
+            ],
+          }),
     runInstantlyCampaign: (_p: string, id: string, run: "pause" | "start") =>
       api.post<InstantlyCampaign>(`/campaign/${run}`, { id }),
     readInstantlyCampaign: (_p: string, id: string) =>

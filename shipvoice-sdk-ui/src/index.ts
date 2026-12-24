@@ -56,6 +56,8 @@ export type {
   Media,
   MediaActions,
   ListedProspect,
+  OutreachCampaign,
+  OutreachCampaignNew,
   Person,
   PersonLinks,
   PostingAlert,

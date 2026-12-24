@@ -185,6 +185,29 @@ export interface MediaActions {
   }>;
 }
 
+/** A draft outreach campaign to make, with its whole sequence. */
+export interface OutreachCampaignNew {
+  name: string;
+  /** The addresses it sends from. */
+  mailbox_ids: string[];
+  days: number[];
+  from: string;
+  to: string;
+  steps?: EmailStep[];
+  /** The host's template it started from, so the host can say when it was last used. */
+  template_id?: string;
+}
+
+/** An outreach campaign as a list shows it. */
+export interface OutreachCampaign {
+  id: string;
+  name: string;
+  status: "active" | "paused" | "draft" | "completed";
+  leads: number;
+  sent: number;
+  replies: number;
+}
+
 export interface HostActions {
   /** Images a page may attach to what it sends. */
   media?: MediaActions;
@@ -221,6 +244,8 @@ export interface HostActions {
       contactIds: string[],
       options?: { variables?: Record<string, Record<string, string>>; check?: boolean },
     ) => Promise<ContactsAdded>;
+    /** Makes a draft campaign through the host, which keeps the template it came from. */
+    createCampaign?: (campaign: OutreachCampaignNew) => Promise<OutreachCampaign>;
     links?: {
       read: () => Promise<PersonLinks | null>;
       save: (links: PersonLinks | null) => Promise<void>;
