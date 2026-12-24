@@ -251,6 +251,13 @@ class PcmAudioInput(io.AudioInput):
         return item  # type: ignore[return-value]
 
 
+# trim_lead_silence: below this peak (about -40 dBFS) a frame counts as silence; keep this
+# much of it before the first sound, and never drop more than MAX_TRIM_S
+SILENCE_PEAK = 328
+LEAD_IN_S = 0.03
+MAX_TRIM_S = 1.0
+
+
 class PcmAudioOutput(io.AudioOutput):
     """Agent speech: fixed-size PCM frames handed to ``send``, paced in real time.
 
@@ -299,6 +306,12 @@ class PcmAudioOutput(io.AudioOutput):
         self._pacer_task: asyncio.Task[None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self.disconnected = False
+        # trim_lead_silence: leading silence of the first reply, held back, not sent
+        self._trimming = False
+        self._held = bytearray()
+        self._held_s = 0.0
+        self._trimmed_s = 0.0
+        self.trimmed_s = 0.0  # how much leading silence was dropped, for logs
 
     def start(self) -> None:
         """Start sending. Call it on the session's event loop."""
@@ -324,15 +337,72 @@ class PcmAudioOutput(io.AudioOutput):
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
 
+    def trim_lead_silence(self) -> None:
+        """Drop the silence a text-to-speech voice starts its first reply with, keeping
+        ``LEAD_IN_S`` of it so the first sound isn't clipped. Only the first reply, and
+        only before its first sound: nothing inside speech or in later replies is touched.
+        For a phone call the customer just answered, where that silence is dead air."""
+        self._trimming = True
+
+    def _trim(self, frame: rtc.AudioFrame) -> rtc.AudioFrame | None:
+        """While trimming: hold a quiet frame back (None), or end trimming at the first
+        sound and return it with the held lead-in in front."""
+        samples = np.frombuffer(bytes(frame.data), dtype=np.int16)
+        if samples.size and int(np.abs(samples.astype(np.int32)).max()) < SILENCE_PEAK:
+            if self._trimmed_s + frame.duration <= MAX_TRIM_S:
+                self._held += bytes(frame.data)
+                self._held_s += frame.duration
+                keep = int(LEAD_IN_S * frame.sample_rate) * frame.num_channels * 2
+                if len(self._held) > keep:
+                    drop = len(self._held) - keep
+                    drop -= drop % (2 * frame.num_channels)
+                    del self._held[:drop]
+                    self._trimmed_s += drop / (
+                        2 * frame.num_channels * frame.sample_rate
+                    )
+                return None
+        return self._release_held(frame)
+
+    def _release_held(
+        self, frame: rtc.AudioFrame | None = None
+    ) -> rtc.AudioFrame | None:
+        """Stop trimming; the held lead-in, followed by ``frame``, as one frame."""
+        self._trimming = False
+        self.trimmed_s = self._trimmed_s
+        if self._trimmed_s:
+            logger.info("trimmed %.0f ms of leading silence", self._trimmed_s * 1000)
+        held, self._held = bytes(self._held), bytearray()
+        if frame is None and not held:
+            return None
+        if frame is None:
+            rate, ch = self.fmt.sample_rate, 1
+        else:
+            rate, ch = frame.sample_rate, frame.num_channels
+        data = held + (bytes(frame.data) if frame is not None else b"")
+        return rtc.AudioFrame(
+            data=data,
+            sample_rate=rate,
+            num_channels=ch,
+            samples_per_channel=len(data) // (2 * ch),
+        )
+
     # -- AudioOutput -------------------------------------------------------------------
 
     async def capture_frame(self, frame: rtc.AudioFrame) -> None:
         await super().capture_frame(frame)
+        if self._trimming:
+            kept = self._trim(frame)
+            if kept is None:
+                return
+            frame = kept
 
         if self._flush_task and not self._flush_task.done():
             logger.error("capture_frame called while a flush is in progress")
             await self._flush_task
 
+        self._push(frame)
+
+    def _push(self, frame: rtc.AudioFrame) -> None:
         if not self._pushed_duration:
             self._sent_duration = 0.0
             self._drained.clear()
@@ -349,6 +419,11 @@ class PcmAudioOutput(io.AudioOutput):
         self._buf_event.set()
 
     def flush(self) -> None:
+        if self._trimming:
+            # a first reply that was all silence: send what was held, so it still ends
+            held = self._release_held()
+            if held is not None:
+                self._push(held)
         super().flush()
         if not self._pushed_duration:
             return
@@ -359,6 +434,7 @@ class PcmAudioOutput(io.AudioOutput):
 
     def clear_buffer(self) -> None:
         self._buf.clear()
+        self._held.clear()
         if self._pushed_duration:
             if not self._interrupted.is_set():
                 self.stats.interruptions += 1
