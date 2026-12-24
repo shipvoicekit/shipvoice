@@ -70,9 +70,10 @@ export interface ProvidedTool {
   id: string;
   name: string;
   does: string;
-  access: "read" | "write";
-  /** Called by an agent that picks it, or run on every call. */
-  runs: "agent" | "every_call";
+  /** 'read' or 'write'. */
+  access: string;
+  /** 'agent' when an agent that picks it calls it, 'every_call' when it runs on each call. */
+  runs: string;
   params: { name: string; type: string; does: string; required: boolean }[];
   /** Listed, but not built yet. */
   planned: boolean;

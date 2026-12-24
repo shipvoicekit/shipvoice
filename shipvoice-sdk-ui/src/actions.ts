@@ -1,5 +1,7 @@
 import type { ComponentType } from "react";
 
+import type { ProvidedTool } from "./host.js";
+
 /**
  * What a page may ask its host for beyond the integration's own routes: the
  * host's own records, such as its team, contacts and email templates. Every
@@ -240,5 +242,11 @@ export interface HostActions {
     remove: (id: string) => Promise<void>;
     setPrivate: (id: string, on: boolean) => Promise<void>;
     setAgentUse: (id: string, on: boolean) => Promise<void>;
+    /** Starts a sign-in to one more mailbox; answers the page to open. */
+    connect?: () => Promise<string>;
+    /** What an agent can do through a mailbox its owner lets agents use. */
+    tools?: () => Promise<ProvidedTool[]>;
+    /** How a sign-in that just came back went; null when none did. */
+    returned?: { result: string; why?: string } | null;
   };
 }
