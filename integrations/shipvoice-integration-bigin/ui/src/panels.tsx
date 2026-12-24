@@ -32,8 +32,12 @@ export interface Settings {
   campaigns: string[];
   /** The one pipeline kept in step; null keeps every pipeline. */
   pipeline: string | null;
-  /** Each with its stages, in Bigin's order. */
-  pipelines: { id: string; name: string; stages: string[] }[];
+  /** Each with its sub-pipelines and their stages, in Bigin's order. */
+  pipelines: {
+    id: string;
+    name: string;
+    subs: { name: string; stages: string[] }[];
+  }[];
   /** Where a new contact's deal starts; null starts none. */
   deal: NewDeal | null;
   call_notes: boolean;
@@ -41,9 +45,10 @@ export interface Settings {
   refused: string | null;
 }
 
-/** A stage of a pipeline, the pipeline by id and the stage by name. */
+/** A stage of a sub-pipeline, the pipeline by id and the rest by name. */
 export interface NewDeal {
   pipeline: string;
+  sub: string;
   stage: string;
 }
 
@@ -57,8 +62,13 @@ export interface SettingsChange {
 
 const EVERY = "every";
 
-/** One value for the stage picker; an id has no slash. */
-const place = (d: NewDeal): string => `${d.pipeline}/${d.stage}`;
+/** One value for the stage picker, and back. */
+const place = (d: NewDeal): string =>
+  JSON.stringify([d.pipeline, d.sub, d.stage]);
+const placed = (value: string): NewDeal => {
+  const [pipeline, sub, stage] = JSON.parse(value) as [string, string, string];
+  return { pipeline, sub, stage };
+};
 
 /** Bigin's one tab: a line only when something needs attention, and four settings. */
 export function SyncPanel() {
@@ -152,7 +162,7 @@ export function SyncPanel() {
               <FieldContent>
                 <FieldLabel htmlFor="bigin-leads">Call new leads</FieldLabel>
                 <FieldDescription>
-                  Each new contact with a number joins a campaign.
+                  Each new Bigin contact with a number joins a campaign.
                 </FieldDescription>
               </FieldContent>
               <Switch
@@ -239,11 +249,12 @@ export function SyncPanel() {
                 <Select
                   value={settings.deal ? place(settings.deal) : ""}
                   onValueChange={(value) => {
-                    const at = value.indexOf("/");
-                    const stage = value.slice(at + 1);
+                    // Radix clears a value that is not in the list with "".
+                    if (!value) return;
+                    const deal = placed(value);
                     void change(
-                      { deal: { pipeline: value.slice(0, at), stage } },
-                      `New contacts start in ${stage}.`,
+                      { deal },
+                      `New contacts start in ${deal.stage}.`,
                     );
                   }}
                 >
@@ -251,19 +262,29 @@ export function SyncPanel() {
                     <SelectValue placeholder="Pick a stage" />
                   </SelectTrigger>
                   <SelectContent>
-                    {kept.map((p) => (
-                      <SelectGroup key={p.id}>
-                        <SelectLabel>{p.name}</SelectLabel>
-                        {p.stages.map((stage) => (
-                          <SelectItem
-                            key={stage}
-                            value={place({ pipeline: p.id, stage })}
-                          >
-                            {stage}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    ))}
+                    {kept.flatMap((p) =>
+                      p.subs.map((sub) => (
+                        <SelectGroup key={`${p.id}/${sub.name}`}>
+                          <SelectLabel>
+                            {p.subs.length > 1 && sub.name !== p.name
+                              ? `${p.name}, ${sub.name}`
+                              : p.name}
+                          </SelectLabel>
+                          {sub.stages.map((stage) => (
+                            <SelectItem
+                              key={stage}
+                              value={place({
+                                pipeline: p.id,
+                                sub: sub.name,
+                                stage,
+                              })}
+                            >
+                              {stage}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      )),
+                    )}
                   </SelectContent>
                 </Select>
               </Field>

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -16,7 +17,14 @@ import httpx
 import pytest
 
 from shipvoice.plugins.bigin import alerts, crm
-from shipvoice.sdk.plugins import CallLog, CrmRefused, HookRequest, RouteRequest
+from shipvoice.sdk.plugins import (
+    NEW_DEAL,
+    CallLog,
+    CrmRefused,
+    HookRequest,
+    NewDeal,
+    RouteRequest,
+)
 from shipvoice.sdk.plugins.testing import context, load_integration
 
 # Bigin's API, as far as the integration uses it: httpx's MockTransport
@@ -486,18 +494,24 @@ def _settings(fake, change: dict[str, Any] | None = None) -> dict[str, Any]:
     return _run(lambda: route.handle(fake.context, request))
 
 
-def test_the_page_shows_the_three_settings_and_every_pipeline_live():
+def test_the_page_shows_the_four_settings_and_every_pipeline_live():
     fake = _connected(Bigin())
     fake.host.campaigns.add("Reactivation")
+    every = ["Qualification", "Proposal", "Closed Won"]
+    subs = [
+        {"name": "New business", "stages": every},
+        {"name": "Renewals", "stages": every[1:]},
+    ]
     assert _settings(fake) == {
         "problem": None,
         "campaign": CAMPAIGN,
         "campaigns": [CAMPAIGN, "Reactivation"],
         "pipeline": None,
         "pipelines": [
-            {"id": "pl1", "name": "Sales Pipeline Standard"},
-            {"id": "pl2", "name": "Client Intake"},
+            {"id": "pl1", "name": "Sales Pipeline Standard", "subs": subs},
+            {"id": "pl2", "name": "Client Intake", "subs": []},
         ],
+        "deal": None,
         "call_notes": True,
         "refused": None,
     }
@@ -567,6 +581,49 @@ def test_picking_a_pipeline_keeps_only_its_deals_in_step():
     pipelines, deals = _run(read)
     assert [p.external_id for p in pipelines] == ["pl2"]
     assert [d.external_id for d in deals] == ["d2"]
+
+
+def test_a_new_contacts_deal_starts_at_the_stage_picked_from_now_on():
+    fake = _connected(Bigin())
+    picked = {"pipeline": "pl1", "sub": "Renewals", "stage": "Proposal"}
+    shown = _settings(fake, {"deal": picked})
+    assert shown["refused"] is None and shown["deal"] == picked
+    first = NewDeal.read(fake.context.values)
+    assert first is not None
+    assert datetime.now(UTC) - datetime.fromisoformat(first.since) < timedelta(
+        minutes=1
+    )
+
+    # Another stage keeps who counts as new; off and on again starts over.
+    _settings(fake, {"deal": {**picked, "stage": "Closed Won"}})
+    moved = NewDeal.read(fake.context.values)
+    assert moved == replace(first, stage="Closed Won")
+    assert _settings(fake, {"deal": None})["deal"] is None
+    assert NewDeal.read(fake.context.values) is None
+
+
+def test_a_stage_bigin_does_not_have_there_is_refused():
+    fake = _connected(Bigin())
+    wrong = {"pipeline": "pl1", "sub": "Renewals", "stage": "Nope"}
+    shown = _settings(fake, {"deal": wrong})
+    assert (shown["refused"], shown["deal"]) == ("Bigin has no such stage.", None)
+
+
+def test_keeping_another_pipeline_in_step_stops_new_deals_in_this_one():
+    fake = _connected(Bigin())
+    picked = {"pipeline": "pl1", "sub": "Renewals", "stage": "Proposal"}
+    _settings(fake, {"deal": picked})
+    assert _settings(fake, {"pipeline": "pl2"})["deal"] is None
+
+
+def test_a_stage_gone_from_bigin_is_said_on_the_page():
+    fake = _connected(Bigin())
+    gone = NewDeal("pl1", "Renewals", "Old stage", "2026-12-24T00:00:00+00:00")
+    fake.context.values[NEW_DEAL] = gone.kept()
+    assert _settings(fake)["problem"] == {
+        "title": "New contacts start no deal",
+        "detail": "Bigin no longer has the stage Old stage. Pick another.",
+    }
 
 
 def test_a_pipeline_bigin_does_not_have_is_refused():

@@ -7,8 +7,9 @@ httpx.AsyncClient). The SDK names it for type checking only.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
@@ -18,6 +19,9 @@ if TYPE_CHECKING:
 
 # A connection value: 'off' asks the host to log no calls in this CRM.
 CALL_NOTES = "call_notes"
+# A connection value: where each new contact's deal starts, as 'NewDeal.kept'
+# writes it. Empty starts none.
+NEW_DEAL = "new_deal"
 
 
 class CrmRefused(Exception):
@@ -54,6 +58,30 @@ class Pipeline:
     external_id: str
     name: str
     subs: tuple[tuple[str, tuple[str, ...]], ...]
+
+
+@dataclass(frozen=True)
+class NewDeal:
+    """Where the host starts a deal for each contact new since 'since' (an ISO
+    time in UTC): a stage of one sub-pipeline."""
+
+    pipeline: str
+    sub: str
+    stage: str
+    since: str
+
+    def kept(self) -> str:
+        """The connection value this is kept as."""
+        return json.dumps(asdict(self), sort_keys=True)
+
+    @classmethod
+    def read(cls, values: Mapping[str, str]) -> NewDeal | None:
+        """The one a connection's values hold, or None when it is off."""
+        try:
+            found = json.loads(values.get(NEW_DEAL) or "null")
+            return cls(**{k: str(v) for k, v in found.items()}) if found else None
+        except (AttributeError, TypeError, ValueError):
+            return None
 
 
 @dataclass(frozen=True)

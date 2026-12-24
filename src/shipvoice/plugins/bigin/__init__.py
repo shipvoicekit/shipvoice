@@ -15,6 +15,7 @@ from shipvoice.plugins.bigin import alerts, pages
 from shipvoice.plugins.bigin.crm import TIMEOUT_S, BiginCrm, zoho_swap_code
 from shipvoice.sdk.plugins import (
     CALL_NOTES,
+    NEW_DEAL,
     CrmRefused,
     Every,
     Field,
@@ -99,6 +100,7 @@ plugin = Integration(
             shown=False,
         ),
         Field("pipeline", "Pipeline", required=False, shown=False),
+        Field(NEW_DEAL, "New deals", required=False, shown=False),
         Field(CALL_NOTES, "Call notes", required=False, shown=False),
     ),
     ways=(

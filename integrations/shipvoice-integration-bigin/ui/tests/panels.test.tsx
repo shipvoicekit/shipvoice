@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { WithHost, fakeHost } from "@shipvoice/sdk-ui/testing";
 import bigin, { SyncPanel, type Settings } from "../src";
 
@@ -8,12 +14,27 @@ const SETTINGS: Settings = {
   campaigns: ["New leads", "Reactivation"],
   pipeline: null,
   pipelines: [
-    { id: "pl1", name: "Sales Pipeline" },
-    { id: "pl2", name: "Client Intake" },
+    {
+      id: "pl1",
+      name: "Sales Pipeline",
+      subs: [
+        { name: "New business", stages: ["Qualification", "Proposal"] },
+        { name: "Renewals", stages: ["Proposal"] },
+      ],
+    },
+    {
+      id: "pl2",
+      name: "Client Intake",
+      subs: [{ name: "Intake", stages: ["New enquiry", "Signed"] }],
+    },
   ],
+  deal: null,
   call_notes: true,
   refused: null,
 };
+
+// Radix Select scrolls its options into view; jsdom has no layout.
+Element.prototype.scrollIntoView ??= () => undefined;
 
 function show(responses: Record<string, unknown>) {
   const host = fakeHost({ responses });
@@ -32,7 +53,7 @@ test("Bigin adds one Sync tab between the console's Tools and Account", () => {
   expect(bigin.Page).toBeUndefined();
 });
 
-test("sync shows the three settings as Bigin holds them, and no line when all is well", async () => {
+test("sync shows the settings as Bigin holds them, and no line when all is well", async () => {
   show({ "GET /settings": SETTINGS });
   const leads = await screen.findByRole("switch", { name: "Call new leads" });
   expect(leads.getAttribute("aria-checked")).toBe("true");
@@ -118,4 +139,51 @@ test("sync says why it could not read Bigin's settings", async () => {
   expect(
     await screen.findByText("Could not read Bigin's settings"),
   ).toBeTruthy();
+});
+
+test("a deal for new contacts waits for a stage, then saves it", async () => {
+  const deal = { pipeline: "pl1", sub: "Renewals", stage: "Proposal" };
+  const host = show({
+    "GET /settings": SETTINGS,
+    "POST /settings": { ...SETTINGS, deal },
+  });
+  fireEvent.click(
+    await screen.findByRole("switch", {
+      name: "Start a deal for new contacts",
+    }),
+  );
+  expect(host.calls.filter((c) => c.method === "POST")).toEqual([]);
+
+  const stage = screen.getByRole("combobox", { name: "Stage" });
+  stage.focus();
+  fireEvent.keyDown(stage, { key: "Enter" });
+  const renewals = await screen.findByRole("group", {
+    name: "Sales Pipeline, Renewals",
+  });
+  const option = within(renewals).getByRole("option", { name: "Proposal" });
+  option.focus();
+  fireEvent.keyDown(option, { key: "Enter" });
+
+  await waitFor(() =>
+    expect(host.toasts).toEqual([
+      { kind: "success", message: "New contacts start in Proposal." },
+    ]),
+  );
+  expect(host.calls.at(-1)?.body).toEqual({ deal });
+});
+
+test("only the pipeline kept in step offers its stages", async () => {
+  show({
+    "GET /settings": {
+      ...SETTINGS,
+      pipeline: "pl2",
+      deal: { pipeline: "pl2", sub: "Intake", stage: "New enquiry" },
+    },
+  });
+  const stage = await screen.findByRole("combobox", { name: "Stage" });
+  expect(stage.textContent).toBe("New enquiry");
+  stage.focus();
+  fireEvent.keyDown(stage, { key: "Enter" });
+  await screen.findByRole("group", { name: "Client Intake" });
+  expect(screen.queryByRole("group", { name: /Sales Pipeline/ })).toBeNull();
 });

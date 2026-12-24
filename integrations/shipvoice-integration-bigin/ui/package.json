@@ -1,6 +1,6 @@
 {
   "name": "@shipvoice/integration-bigin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Bigin by Zoho's page in the ShipVoice Pro console: new leads called, one pipeline kept in step, call notes.",
   "license": "MIT",
   "repository": {
