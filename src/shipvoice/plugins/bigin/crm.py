@@ -212,7 +212,7 @@ async def zoho_session(
 
 DEAL_FIELDS = (
     "Deal_Name,Stage,Sub_Pipeline,Layout,Amount,Contact_Name,Closing_Date,Modified_Time,"
-    "Modified_By"
+    "Modified_By,Created_Time"
 )
 # 200 deals a page: 40,000 deals at most a read.
 DEAL_PAGES = 200
@@ -272,6 +272,7 @@ def _deal(row: Mapping[str, Any]) -> Deal:
     contact, contact_name = _lookup(row.get("Contact_Name"))
     amount = row.get("Amount")
     modified = row.get("Modified_Time")
+    created = row.get("Created_Time")
     return Deal(
         external_id=str(row["id"]),
         name=str(row.get("Deal_Name") or "Deal"),
@@ -284,6 +285,7 @@ def _deal(row: Mapping[str, Any]) -> Deal:
         closing_date=str(row["Closing_Date"]) if row.get("Closing_Date") else None,
         modified_at=datetime.fromisoformat(modified) if modified else None,
         modified_by=_lookup(row.get("Modified_By"))[1],
+        created_at=datetime.fromisoformat(created) if created else None,
     )
 
 

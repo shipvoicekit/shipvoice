@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -500,10 +501,12 @@ def _settings(fake, change: dict[str, Any] | None = None) -> dict[str, Any]:
     return _run(lambda: route.handle(fake.context, request))
 
 
-def _overview(fake) -> dict[str, Any]:
+def _overview(fake, **query: str) -> dict[str, Any]:
     plugin = load_integration("bigin")
     (route,) = [r for r in plugin.routes if r.path == "/overview"]
-    return _run(lambda: route.handle(fake.context, RouteRequest(query={}, body=None)))
+    return _run(
+        lambda: route.handle(fake.context, RouteRequest(query=query, body=None))
+    )
 
 
 def test_the_page_shows_the_four_settings_and_every_pipeline_live():
@@ -636,15 +639,40 @@ def test_a_stage_gone_from_bigin_is_said_on_the_page():
     }
 
 
-def test_overview_counts_the_deals_at_each_stage_kept_in_step():
-    fake = _connected(Bigin())
-    boards = {b["name"]: b["stages"] for b in _overview(fake)["boards"]}
-    assert boards["Sales Pipeline Standard, Renewals"] == [
-        {"name": "Proposal", "deals": 1},
-        {"name": "Closed Won", "deals": 0},
+def _made(id: str, created: datetime, **more: Any) -> dict[str, Any]:
+    at = created.isoformat()
+    return {"id": id, "Stage": "Any", "Created_Time": at, "Modified_Time": at, **more}
+
+
+def test_overview_counts_new_deals_a_day_and_in_each_pipeline(monkeypatch):
+    now = datetime.now(UTC)
+    sales = {"Layout": {"id": "pl1"}, "Sub_Pipeline": "Renewals"}
+    deals = [
+        _made("d1", now, **sales),
+        _made("d2", now, Layout={"id": "pl2"}),
+        # Older, and changed in the week: updated, not new.
+        _made("d3", now - timedelta(days=90), **sales),
     ]
+    monkeypatch.setattr(sys.modules[__name__], "DEALS", deals)
+    bigin = Bigin()
+    fake = _connected(bigin)
+    shown = _overview(fake, days="14", zone="UTC")
+    assert shown["new"] == 2
+    assert len(shown["days"]) == 14
+    assert shown["days"][-1] == {"day": now.date().isoformat(), "deals": 2}
+    rows = {(r["name"], r["sub"]): (r["new"], r["updated"]) for r in shown["pipelines"]}
+    assert rows == {
+        ("Sales Pipeline Standard", "New business"): (0, 0),
+        ("Sales Pipeline Standard", "Renewals"): (1, 1),
+        ("Client Intake", None): (1, 0),
+    }
+    # Bigin is asked only for what changed in that time.
+    (read,) = [r for r in bigin.asked if r.url.path.endswith("/Pipelines")]
+    since = datetime.fromisoformat(read.headers["If-Modified-Since"])
+    assert since.date() == now.date() - timedelta(days=13)
+
     _settings(fake, {"pipeline": "pl2"})
-    assert _overview(fake)["boards"] == []
+    assert [r["name"] for r in _overview(fake)["pipelines"]] == ["Client Intake"]
 
 
 def test_a_pipeline_bigin_does_not_have_is_refused():

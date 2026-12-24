@@ -100,6 +100,7 @@ class Deal:
     modified_at: datetime | None = None
     # Who last changed the deal in the CRM, as it names them.
     modified_by: str | None = None
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True)

@@ -85,56 +85,61 @@ test("sync shows the settings as Bigin holds them", async () => {
 
 const OVERVIEW: Overview = {
   problem: null,
-  boards: [
-    {
-      id: "pl1/Renewals",
-      name: "Sales Pipeline, Renewals",
-      stages: [
-        { name: "Qualification", deals: 5 },
-        { name: "Proposal", deals: 2 },
-      ],
-    },
-    {
-      id: "pl2/Intake",
-      name: "Client Intake",
-      stages: [{ name: "New enquiry", deals: 1 }],
-    },
+  new: 3,
+  days: [
+    { day: "2026-12-22", deals: 1 },
+    { day: "2026-12-23", deals: 2 },
+  ],
+  pipelines: [
+    { id: "pl1/", name: "Client Intake", sub: null, new: 2, updated: 6 },
+    { id: "pl2/Renewals", name: "Sales", sub: "Renewals", new: 1, updated: 0 },
   ],
 };
 
-function showOverview(overview: Overview) {
+const at = (days: number): string =>
+  `GET /overview?days=${days}&zone=${encodeURIComponent(
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
+  )}`;
+
+function showOverview(responses: Record<string, Overview>) {
   render(
-    <WithHost host={fakeHost({ responses: { "GET /overview": overview } })}>
+    <WithHost host={fakeHost({ responses })}>
       <OverviewPanel />
     </WithHost>,
   );
 }
 
-test("overview counts the deals at each stage of the pipeline picked", async () => {
-  showOverview(OVERVIEW);
+test("overview shows the new deals of the period picked, a row for each pipeline", async () => {
+  showOverview({
+    [at(7)]: OVERVIEW,
+    [at(30)]: { ...OVERVIEW, new: 41 },
+  });
   expect(
-    await screen.findByRole("img", { name: "Qualification: 5, Proposal: 2" }),
+    await screen.findByRole("img", { name: "New deals per day, last 7 days" }),
   ).toBeTruthy();
-  expect(screen.getByRole("definition").textContent).toBe("7");
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("definition").textContent).toBe("3");
+  expect(screen.getByRole("row", { name: "Client Intake 2 6" })).toBeTruthy();
+  expect(screen.getByRole("row", { name: /Sales ?Renewals 1 0/ })).toBeTruthy();
 
-  const pipeline = screen.getByRole("combobox", { name: "Pipeline" });
-  pipeline.focus();
-  fireEvent.keyDown(pipeline, { key: "Enter" });
-  const intake = await screen.findByRole("option", { name: "Client Intake" });
-  intake.focus();
-  fireEvent.keyDown(intake, { key: "Enter" });
-  expect(
-    await screen.findByRole("img", { name: "New enquiry: 1" }),
-  ).toBeTruthy();
+  const period = screen.getByRole("combobox", { name: "Period" });
+  period.focus();
+  fireEvent.keyDown(period, { key: "Enter" });
+  const month = await screen.findByRole("option", { name: "Last 30 days" });
+  month.focus();
+  fireEvent.keyDown(month, { key: "Enter" });
+  await vi.waitFor(() =>
+    expect(screen.getByRole("definition").textContent).toBe("41"),
+  );
 });
 
 test("overview puts what needs attention in one line on top", async () => {
   showOverview({
-    boards: [],
-    problem: {
-      title: "New Bigin leads are not being called",
-      detail: "Bigin refused to send new-contact alerts: No permission.",
+    [at(7)]: {
+      ...OVERVIEW,
+      problem: {
+        title: "New Bigin leads are not being called",
+        detail: "Bigin refused to send new-contact alerts: No permission.",
+      },
     },
   });
   expect(

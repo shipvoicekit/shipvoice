@@ -16,8 +16,9 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -27,6 +28,7 @@ from shipvoice.sdk.plugins import (
     NEW_DEAL,
     Context,
     CrmRefused,
+    Deal,
     NewDeal,
     Pipeline,
     RouteRequest,
@@ -89,32 +91,71 @@ async def _problem(
     return None
 
 
+def _zone(name: str) -> tzinfo:
+    try:
+        return ZoneInfo(name)
+    except (KeyError, ValueError, OSError):
+        return UTC
+
+
 async def overview(ctx: Context, request: RouteRequest) -> dict[str, Any]:
-    """The deals at each stage of each pipeline kept in step, read live."""
+    """The deals of the last 'days' (7, 14 or 30), read live: how many are new
+    each day, in the reader's own 'zone', and how many are new or updated in
+    each pipeline kept in step. Only the deals that changed in that time are
+    read, so an account of any size opens as fast."""
+    asked = request.query.get("days", "")
+    days = int(asked) if asked in {"14", "30"} else 7
+    zone = _zone(request.query.get("zone", ""))
+    today = datetime.now(zone).date()
+    first = today - timedelta(days=days - 1)
+    since = datetime.combine(first, time.min, zone)
+
     pipelines, unread = await _pipelines(ctx)
     kept = ctx.values.get(PIPELINE, "").strip()
-    counts: Counter[tuple[str | None, str | None, str]] = Counter()
+    deals: list[Deal] = []
     if unread is None:
         try:
             opened = await CRM.open(ctx.http, ctx.values)
-            deals = await CRM.deals(ctx.http, opened, None)
-            counts.update((d.pipeline, d.sub_pipeline, d.stage) for d in deals)
+            deals = await CRM.deals(ctx.http, opened, since)
         except (CrmRefused, httpx.HTTPError) as error:
-            pipelines, unread = [], str(error) or "Bigin did not answer."
+            unread = str(error) or f"{CRM.name} did not answer."
+    problem = await _problem(ctx, pipelines, unread)
+    if unread:
+        return {"problem": problem, "new": None, "days": [], "pipelines": []}
+
+    per_day: Counter[date] = Counter()
+    new: Counter[tuple[str | None, str | None]] = Counter()
+    updated: Counter[tuple[str | None, str | None]] = Counter()
+    for deal in deals:
+        fresh = deal.created_at is not None and deal.created_at >= since
+        if deal.created_at and fresh:
+            per_day[deal.created_at.astimezone(zone).date()] += 1
+        for sub in {None, deal.sub_pipeline}:
+            (new if fresh else updated)[(deal.pipeline, sub)] += 1
+
+    def row(pipeline: Pipeline, sub: str | None) -> dict[str, Any]:
+        where = (pipeline.external_id, sub)
+        return {
+            "id": f"{pipeline.external_id}/{sub or ''}",
+            "name": pipeline.name,
+            "sub": sub,
+            "new": new[where],
+            "updated": updated[where],
+        }
+
     return {
-        "problem": await _problem(ctx, pipelines, unread),
-        "boards": [
-            {
-                "id": f"{p.external_id}/{sub}",
-                "name": p.name if len(p.subs) == 1 else f"{p.name}, {sub}",
-                "stages": [
-                    {"name": stage, "deals": counts[(p.external_id, sub, stage)]}
-                    for stage in stages
-                ],
-            }
+        "problem": problem,
+        "new": per_day.total(),
+        "days": [
+            {"day": day.isoformat(), "deals": per_day[day]}
+            for day in (first + timedelta(days=n) for n in range(days))
+        ],
+        "pipelines": [
+            row(p, sub)
             for p in pipelines
             if not kept or p.external_id == kept
-            for sub, stages in p.subs
+            # A pipeline split into several is a row for each part.
+            for sub in ([s for s, _ in p.subs] if len(p.subs) > 1 else [None])
         ],
     }
 
