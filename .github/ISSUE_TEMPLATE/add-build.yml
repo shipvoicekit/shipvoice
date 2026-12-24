@@ -1,0 +1,52 @@
+name: Add a build
+description: List something you built with shipvoice on the Builds page
+title: "Build: "
+labels: [documentation]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Your name or handle
+    validations:
+      required: true
+  - type: input
+    id: social
+    attributes:
+      label: Social link
+      description: One link to your X or LinkedIn profile, shown next to your build.
+      placeholder: https://x.com/you or https://www.linkedin.com/in/you
+    validations:
+      required: true
+  - type: input
+    id: repo
+    attributes:
+      label: Repo URL
+      description: Public, with a README that shows how to run it.
+    validations:
+      required: true
+  - type: input
+    id: idea
+    attributes:
+      label: Idea
+      description: One of the ideas at docs.shipvoice.dev/ideas, or your own in a few words.
+    validations:
+      required: true
+  - type: textarea
+    id: learnt
+    attributes:
+      label: What did you learn?
+      description: A line or two in your own words. It goes in the "What I learnt" column.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: shipvoice version
+      placeholder: "0.7.0"
+    validations:
+      required: true
+  - type: input
+    id: demo
+    attributes:
+      label: Demo link
+      description: A video, GIF or recording of it running.

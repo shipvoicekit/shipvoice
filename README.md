@@ -262,6 +262,8 @@ You write the calls to your service. ShipVoice gives the agent the tools, what i
 limits per call. [Follow the guide](https://docs.shipvoice.dev/build-your-own-plugin), or read
 [the SDK page](https://github.com/shipvoicekit/shipvoice/blob/main/docs/sdk.md) for the details.
 
+Want something to build? See [Build with ShipVoice](https://docs.shipvoice.dev/ideas).
+
 ## Contribute
 
 Found a bug, or missing a plugin? [Open an issue](https://github.com/shipvoicekit/shipvoice/issues).
