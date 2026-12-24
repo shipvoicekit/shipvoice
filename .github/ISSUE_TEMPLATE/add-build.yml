@@ -1,5 +1,5 @@
 name: Add a build
-description: List something you built with shipvoice on the Builds page
+description: List something you built with voice AI on the Builds page
 title: "Build: "
 labels: [documentation]
 body:
@@ -35,18 +35,18 @@ body:
     id: learnt
     attributes:
       label: What did you learn?
-      description: A line or two in your own words. It goes in the "What I learnt" column.
+      description: A line or two in your own words. It goes under "What I learnt" on the page.
     validations:
       required: true
   - type: input
-    id: version
+    id: built-with
     attributes:
-      label: shipvoice version
-      placeholder: "0.7.0"
+      label: Built with
+      description: The framework and models you used, such as LiveKit Agents, Deepgram and Cartesia. ShipVoice is welcome, not required.
     validations:
       required: true
   - type: input
     id: demo
     attributes:
-      label: Demo link
-      description: A video, GIF or recording of it running.
+      label: Recording or results
+      description: A video, GIF or audio clip of it running, or a link to the results.
