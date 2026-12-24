@@ -313,7 +313,7 @@ class NotionLikeDocs(FakeDocs):
         self.pages = {k: v for k, v in self.pages.items()}
 
     def id_of(self, url_or_id: str) -> str | None:
-        from shipvoice.plugins.notion.workspace import page_id
+        from shipvoice.knowledge.notion.workspace import page_id
 
         return page_id(url_or_id)
 

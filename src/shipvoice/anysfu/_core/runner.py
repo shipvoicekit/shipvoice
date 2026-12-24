@@ -109,6 +109,44 @@ DTMF_CODES = {
     "D": 15,
 }
 _original_start: Any = None
+_cloud_warned = False
+
+
+def _input_filter(kwargs: dict[str, Any], room: Any) -> tuple[Any, int, int] | None:
+    """The noise-cancellation frame processor ``AgentSession.start`` asked for, with the
+    rate and frame size it runs at, or None.
+
+    It comes from ``room_options.audio_input`` or the older ``room_input_options``; a
+    selector is asked with the call's caller. LiveKit Cloud's own filters (Krisp and the
+    like, given as ``NoiseCancellationOptions``) run inside a LiveKit room and can't run
+    here: they are left out, with one warning.
+    """
+    global _cloud_warned
+    from livekit.agents.types import NOT_GIVEN
+    from livekit.agents.voice.room_io.types import NoiseCancellationParams, RoomOptions
+
+    opts = RoomOptions._ensure_options(
+        kwargs.get("room_options", NOT_GIVEN),
+        room_input_options=kwargs.get("room_input_options", NOT_GIVEN),
+    )
+    audio = opts.get_audio_input_options()
+    nc = audio.noise_cancellation if audio is not None else None
+    if nc is not None and not isinstance(nc, rtc.FrameProcessor) and callable(nc):
+        person = next(iter(room.remote_participants.values()), None)
+        nc = nc(NoiseCancellationParams(person, None)) if person else None  # type: ignore[arg-type]
+    if isinstance(nc, rtc.NoiseCancellationOptions):
+        if not _cloud_warned:
+            _cloud_warned = True
+            logger.warning(
+                "noise_cancellation %s runs on LiveKit Cloud and can't run on Any SFU: "
+                "the caller's audio goes to the session unfiltered. A frame-processor "
+                "filter runs here.",
+                nc.module_id,
+            )
+        return None
+    if not isinstance(nc, rtc.FrameProcessor) or audio is None:
+        return None
+    return nc, audio.sample_rate, audio.frame_size_ms
 
 
 def install_session_hook() -> None:
@@ -128,10 +166,11 @@ def install_session_hook() -> None:
         )
         if call is None:
             return await original(self, *args, **kwargs)
+        found = _input_filter(kwargs, ctx.room if ctx is not None else None)
         for key in _ROOM_KWARGS:
             kwargs.pop(key, None)
         kwargs.setdefault("record", False)
-        _bind(call, ctx, self)
+        _bind(call, ctx, self, found)
         return await original(self, *args, **kwargs)
 
     AgentSession.start = start  # type: ignore[method-assign]
@@ -331,11 +370,25 @@ class _PhoneRoom:
         return api.RemoveParticipantResponse()
 
 
-def _bind(call: _Call, ctx: JobContext, session: AgentSession) -> None:
+def _bind(
+    call: _Call,
+    ctx: JobContext,
+    session: AgentSession,
+    found: tuple[Any, int, int] | None = None,
+) -> None:
     """On the job's loop: give the session the call's audio and tie their lifetimes."""
     t = call.transport
     call.job = ctx
     call.job_loop = asyncio.get_running_loop()
+    if found is not None:
+        processor, rate, frame_ms = found
+        t.audio_input.use_filter(
+            processor,
+            sample_rate=rate,
+            frame_ms=frame_ms,
+            room=ctx.job.room.name,
+            caller=call.caller.identity if call.caller is not None else "caller",
+        )
     attach(session, t)
     t.audio_input.start()
     t.audio_output.start()

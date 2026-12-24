@@ -6,7 +6,7 @@
 # pytest==9.1.1 (see .github/workflows/ci.yml).
 [project]
 name = "shipvoice"
-version = "0.6.0"
+version = "0.7.0"
 description = "Open source plugins, models, transports and registers for LiveKit Agents voice agents, and the SDK to build your own"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -36,12 +36,15 @@ discord = []
 github = []
 gmail = []
 google-calendar = []
+# Read-only Google Drive for Knowledge: google-auth signs the service account key.
+google-drive = ["google-auth==2.63.7"]
 instantly = []
 mem0 = ["mem0ai==2.0.18"]
 meta-leads = []
-noise = ["livekit-plugins-noise-cancellation==0.3.0", "livekit-plugins-ai-coustics==0.3.1"]
+# LiveKit Cloud's own noise cancellation, Krisp or ai-coustics: it runs only on LiveKit Cloud.
+livekit-cloud = ["livekit-plugins-noise-cancellation==0.3.0", "livekit-plugins-ai-coustics==0.3.1"]
 notion = ["mcp==1.30.0"]
-pgvector = ["asyncpg==0.31.0", "pgvector==0.5.0", "openai==3.57.0"]
+pgvector = ["asyncpg==0.31.0", "openai==3.57.0"]
 photon = ["photonhq-api==0.10.0"]
 qdrant = ["qdrant-client==1.19.0", "openai==3.57.0"]
 setmore = []
@@ -50,8 +53,8 @@ teams = []
 treg = ["mcp==1.30.0"]
 twilio = ["phonenumbers==9.0.42"]
 x = ["requests==2.34.2", "xdk==0.14.0"]
-zep = ["zep-cloud==3.28.0"]
-plugins = ["shipvoice[attio]", "shipvoice[bigin]", "shipvoice[calcom]", "shipvoice[discord]", "shipvoice[github]", "shipvoice[gmail]", "shipvoice[google-calendar]", "shipvoice[instantly]", "shipvoice[mem0]", "shipvoice[meta-leads]", "shipvoice[noise]", "shipvoice[notion]", "shipvoice[pgvector]", "shipvoice[photon]", "shipvoice[qdrant]", "shipvoice[setmore]", "shipvoice[slack]", "shipvoice[teams]", "shipvoice[treg]", "shipvoice[twilio]", "shipvoice[x]", "shipvoice[zep]"]
+zep = ["zep-cloud==4.2.0"]
+plugins = ["shipvoice[attio]", "shipvoice[bigin]", "shipvoice[calcom]", "shipvoice[discord]", "shipvoice[github]", "shipvoice[gmail]", "shipvoice[google-calendar]", "shipvoice[google-drive]", "shipvoice[instantly]", "shipvoice[mem0]", "shipvoice[meta-leads]", "shipvoice[notion]", "shipvoice[pgvector]", "shipvoice[photon]", "shipvoice[qdrant]", "shipvoice[setmore]", "shipvoice[slack]", "shipvoice[teams]", "shipvoice[treg]", "shipvoice[twilio]", "shipvoice[x]", "shipvoice[zep]"]
 
 # One extra per model vendor: LiveKit's own plugin for it.
 anthropic = ["livekit-plugins-anthropic==1.9.6"]
@@ -104,7 +107,7 @@ anysfu = ["shipvoice[cloudflare,daily]"]
 # Registers: a LiveKit agent that speaks in the register the caller, the topic and
 # the moment call for. LiveKit Agents 1.9.1 brings the decision models it can use.
 registers = ["livekit-agents>=1.9.1,<2"]
-all = ["shipvoice[livekit,serve,plugins,models,anysfu,registers]"]
+all = ["shipvoice[livekit,serve,plugins,models,anysfu,registers,livekit-cloud]"]
 
 [project.urls]
 Repository = "https://github.com/shipvoicekit/shipvoice"
@@ -116,7 +119,7 @@ shipvoice-sdk = "shipvoice.sdk.cli:main"
 
 # Every plugin and model, by its unchanged name: <slot>.<id> or integration.<id>.
 [project.entry-points."shipvoice.plugins"]
-"enhancer.managed" = "shipvoice.plugins.noise:plugin"
+"enhancer.managed" = "shipvoice.isolation.livekit_cloud:plugin"
 "integration.attio" = "shipvoice.plugins.attio:plugin"
 "integration.bigin" = "shipvoice.plugins.bigin:plugin"
 "integration.calcom" = "shipvoice.plugins.calcom:plugin"
@@ -126,7 +129,7 @@ shipvoice-sdk = "shipvoice.sdk.cli:main"
 "integration.google_calendar" = "shipvoice.plugins.google_calendar:plugin"
 "integration.instantly" = "shipvoice.plugins.instantly:plugin"
 "integration.meta_leads" = "shipvoice.plugins.meta_leads:plugin"
-"integration.notion" = "shipvoice.plugins.notion:plugin"
+"integration.notion" = "shipvoice.knowledge.notion:plugin"
 "integration.photon" = "shipvoice.plugins.photon:plugin"
 "integration.setmore" = "shipvoice.plugins.setmore:plugin"
 "integration.slack" = "shipvoice.plugins.slack:plugin"
@@ -134,10 +137,10 @@ shipvoice-sdk = "shipvoice.sdk.cli:main"
 "integration.treg" = "shipvoice.plugins.treg:plugin"
 "integration.twilio" = "shipvoice.plugins.twilio:plugin"
 "integration.x" = "shipvoice.plugins.x:plugin"
-"knowledge.pgvector" = "shipvoice.plugins.pgvector:plugin"
-"knowledge.qdrant" = "shipvoice.plugins.qdrant:plugin"
-"memory.mem0" = "shipvoice.plugins.mem0:plugin"
-"memory.zep" = "shipvoice.plugins.zep:plugin"
+"knowledge.pgvector" = "shipvoice.vectordb.pgvector:plugin"
+"knowledge.qdrant" = "shipvoice.vectordb.qdrant:plugin"
+"memory.mem0" = "shipvoice.memory.mem0:plugin"
+"memory.zep" = "shipvoice.memory.zep:plugin"
 "provider.anthropic" = "shipvoice.models.anthropic:plugin"
 "provider.assemblyai" = "shipvoice.models.assemblyai:plugin"
 "provider.asyncai" = "shipvoice.models.asyncai:plugin"
@@ -208,9 +211,12 @@ python_version = "3.11"
 strict = true
 # Every module sits in the shared 'shipvoice' namespace, with no __init__.py at its root.
 # Strict typing covers the SDK and every integration, as before the merge; the
-# memory, knowledge and noise plugins and the models are not typed yet.
+# knowledge and noise plugins and the models are not typed yet.
 packages = [
     "shipvoice.sdk",
+    "shipvoice.memory",
+    "shipvoice.knowledge",
+    "shipvoice.vectordb",
     "shipvoice.plugins.attio",
     "shipvoice.plugins.bigin",
     "shipvoice.plugins.calcom",
@@ -220,7 +226,6 @@ packages = [
     "shipvoice.plugins.google_calendar",
     "shipvoice.plugins.instantly",
     "shipvoice.plugins.meta_leads",
-    "shipvoice.plugins.notion",
     "shipvoice.plugins.photon",
     "shipvoice.plugins.setmore",
     "shipvoice.plugins.slack",
@@ -229,6 +234,7 @@ packages = [
     "shipvoice.plugins.twilio",
     "shipvoice.plugins.x",
     "shipvoice.registers",
+    "shipvoice.isolation",
 ]
 mypy_path = "src"
 namespace_packages = true
@@ -238,7 +244,7 @@ explicit_package_bases = true
 # the SDK itself never imports LiveKit. xdk ships no type information; its
 # answers are read field by field.
 [[tool.mypy.overrides]]
-module = ["livekit", "livekit.*", "xdk", "xdk.*"]
+module = ["livekit", "livekit.*", "xdk", "xdk.*", "mem0", "mem0.*", "asyncpg", "asyncpg.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

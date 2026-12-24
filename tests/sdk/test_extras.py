@@ -42,8 +42,8 @@ def _points(dist: SimpleNamespace) -> list[SimpleNamespace]:
     names = {
         "integration.calcom": "shipvoice.plugins.calcom:plugin",
         "integration.slack": "shipvoice.plugins.slack:plugin",
-        "memory.mem0": "shipvoice.plugins.mem0:plugin",
-        "memory.zep": "shipvoice.plugins.zep:plugin",
+        "memory.mem0": "shipvoice.memory.mem0:plugin",
+        "memory.zep": "shipvoice.memory.zep:plugin",
     }
     return [SimpleNamespace(name=n, value=v, dist=dist) for n, v in names.items()]
 

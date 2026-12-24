@@ -2,7 +2,7 @@
 
 The contract a ShipVoice plugin fits, a fake host to test it on, and two commands. MIT.
 
-A plugin is one entry point in the `shipvoice.plugins` group, named `<slot>.<id>` (`provider.deepgram`, `memory.mem0`). It never inherits a class of ShipVoice's: it fits a Protocol in `shipvoice.sdk.contracts`, and a vendor behind a ShipVoice feature fits that feature's contract in `shipvoice.sdk.features`.
+A plugin is one entry point in the `shipvoice.plugins` group, named `<slot>.<id>` (`provider.deepgram`, `memory.mem0`). It never inherits a class of ShipVoice's: it fits a Protocol in `shipvoice.sdk.contracts`. A memory service subclasses `shipvoice.memory.Memory`, a vector database `shipvoice.vectordb.VectorDB`, and the enhancer and MCP vendors fit their contract in `shipvoice.sdk.features`.
 
 ```bash
 uv run shipvoice-sdk new provider acme     # a package that installs, loads and passes its test

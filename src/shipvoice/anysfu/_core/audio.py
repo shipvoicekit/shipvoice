@@ -110,6 +110,46 @@ class PcmAudioInput(io.AudioInput):
         self._closed = False
         self._accepting = False
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._filter: rtc.FrameProcessor[rtc.AudioFrame] | None = None
+        self._rate = output_sample_rate
+        self._frame_bytes = 0
+        self._pending = bytearray()
+        self._filter_failed = False
+
+    def use_filter(
+        self,
+        processor: rtc.FrameProcessor[rtc.AudioFrame],
+        *,
+        sample_rate: int,
+        frame_ms: int,
+        room: str,
+        caller: str,
+    ) -> None:
+        """Run the caller's audio through a noise-cancellation frame processor, as
+        RoomIO does in a LiveKit room: once per frame of ``frame_ms`` at
+        ``sample_rate``, before the session hears it. Call it before ``start``."""
+        self._filter = processor
+        self._rate = sample_rate
+        # A filter that runs its model on its own thread needs
+        # its frames at an even pace. So a frame here is a whole number of the
+        # SFU's own frames (50 ms becomes 40 ms with 20 ms packets), and the
+        # resampler hands back audio with every packet: LiveKit's higher
+        # qualities hold it back for up to 108 ms at 8 to 16 kHz.
+        packets = max(1, round(frame_ms / self.fmt.frame_ms))
+        self._frame_bytes = sample_rate * packets * self.fmt.frame_ms // 1000 * 2
+        self._resampler = (
+            rtc.AudioResampler(
+                input_rate=self.fmt.sample_rate,
+                output_rate=sample_rate,
+                num_channels=1,
+                quality=rtc.AudioResamplerQuality.QUICK,
+            )
+            if self.fmt.sample_rate != sample_rate
+            else None
+        )
+        processor._on_stream_info_updated(
+            room_name=room, participant_identity=caller, publication_sid=f"TR_{room}"
+        )
 
     def start(self) -> None:
         """Accept audio from now on. Earlier audio is dropped, so it can't pile up before the
@@ -139,7 +179,56 @@ class PcmAudioInput(io.AudioInput):
         )
         frames = self._resampler.push(frame) if self._resampler else [frame]
         for out in frames:
-            self._put(out)
+            if self._filter is None:
+                self._put(out)
+            else:
+                self._pending += bytes(out.data)
+        while self._filter is not None and len(self._pending) >= self._frame_bytes:
+            chunk = bytes(self._pending[: self._frame_bytes])
+            del self._pending[: self._frame_bytes]
+            self._put(self._filtered(self._frame(chunk)))
+
+    def _frame(self, mono: bytes) -> rtc.AudioFrame:
+        return rtc.AudioFrame(
+            data=mono,
+            sample_rate=self._rate,
+            num_channels=1,
+            samples_per_channel=len(mono) // 2,
+        )
+
+    def _filtered(self, frame: rtc.AudioFrame) -> rtc.AudioFrame:
+        proc = self._filter
+        if proc is None or not proc.enabled:
+            return frame
+        try:
+            return proc._process(frame)
+        except Exception:
+            if not self._filter_failed:
+                self._filter_failed = True
+                logger.warning(
+                    "the noise-cancellation filter failed, passing the original audio "
+                    "through",
+                    exc_info=True,
+                )
+            return frame
+
+    def _end_filter(self) -> None:
+        """The call is over: hand on the last part frame unfiltered, then close the
+        filter, as RoomIO closes it when the caller's track ends."""
+        proc, self._filter = self._filter, None
+        if proc is None:
+            return
+        if self._pending:
+            self._put(self._frame(bytes(self._pending)))
+            self._pending.clear()
+        with contextlib.suppress(Exception):
+            proc._on_stream_info_cleared()
+        try:
+            proc._close()
+        except Exception:
+            logger.warning(
+                "the noise-cancellation filter failed to close", exc_info=True
+            )
 
     def on_attached(self) -> None:
         self._attached = True
@@ -152,6 +241,7 @@ class PcmAudioInput(io.AudioInput):
     def close(self) -> None:
         if not self._closed:
             self._closed = True
+            self._end_filter()
             self._put(_SENTINEL)
 
     async def __anext__(self) -> rtc.AudioFrame:
