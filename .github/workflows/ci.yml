@@ -104,7 +104,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [shipvoice-integration-bigin, shipvoice-integration-attio, shipvoice-integration-gmail, shipvoice-integration-instantly, shipvoice-integration-notion, shipvoice-integration-meta-leads, shipvoice-integration-slack, shipvoice-integration-teams, shipvoice-integration-discord, shipvoice-integration-github, shipvoice-integration-treg, shipvoice-integration-x, shipvoice-integration-google-calendar]
+        package: [shipvoice-integration-bigin, shipvoice-integration-attio, shipvoice-integration-gmail, shipvoice-integration-instantly, shipvoice-integration-notion, shipvoice-integration-meta-leads, shipvoice-integration-slack, shipvoice-integration-teams, shipvoice-integration-discord, shipvoice-integration-github, shipvoice-integration-treg, shipvoice-integration-x, shipvoice-integration-google-calendar, shipvoice-integration-twilio, shipvoice-integration-photon]
     defaults:
       run:
         working-directory: integrations/${{ matrix.package }}/ui

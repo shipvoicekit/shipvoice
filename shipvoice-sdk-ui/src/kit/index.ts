@@ -17,6 +17,7 @@ export * from "./dialog.js";
 export * from "./dropdown-menu.js";
 export * from "./empty.js";
 export * from "./field.js";
+export * from "./icon-tile.js";
 export * from "./input-group.js";
 export * from "./input.js";
 export * from "./item.js";

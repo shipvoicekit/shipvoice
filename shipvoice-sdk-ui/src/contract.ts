@@ -89,8 +89,8 @@ export function defineIntegrationUI(ui: IntegrationUIInput): IntegrationUI {
     );
   }
   const tabs = ui.tabs ?? [];
-  if (tabs.length === 0 && ui.Page === undefined) {
-    throw new IntegrationUIError(`Integration '${ui.id}' needs tabs or a Page.`);
+  if (tabs.length === 0 && ui.Page === undefined && ui.Account === undefined) {
+    throw new IntegrationUIError(`Integration '${ui.id}' needs tabs, a Page or an Account.`);
   }
   const seen = new Set<string>(["tools", "account"]);
   for (const tab of tabs) {
