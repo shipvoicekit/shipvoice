@@ -18,15 +18,38 @@
   #metrics th { color: #777; font-weight: 500; }
   #metrics td.num { font-variant-numeric: tabular-nums; text-align: right; }
   #metrics .hint { color: #777; font-size: 12px; margin: 4px 0 0; }
+  #live { margin-top: 24px; display: none; }
+  #live .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  #state { color: #555; font-size: 13px; margin-left: auto; }
+  #preview { width: 100%; max-height: 220px; background: #000; border-radius: 8px; display: none; margin-bottom: 12px; }
+  #captions { border: 1px solid #eee; border-radius: 8px; padding: 10px 12px; height: 220px; overflow-y: auto; }
+  #captions p { margin: 0 0 6px; }
+  #captions .who { font-size: 12px; color: #777; margin-right: 6px; }
+  #captions .agent { color: #0b5; }
+  #captions .chat { color: #36c; }
+  #captions .partial { opacity: .55; }
+  #chat { display: flex; gap: 8px; margin-top: 8px; }
+  #chat input { flex: 1; font: inherit; padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px; }
   #log { margin-top: 24px; padding: 12px; background: #f6f6f6; border-radius: 8px; font: 12px/1.6 ui-monospace, monospace; white-space: pre-wrap; min-height: 120px; }
 </style>
 </head>
 <body>
 <h1>LiveKit Agents on Cloudflare Realtime SFU</h1>
-<p class="sub">Your mic goes to Cloudflare's SFU. A LiveKit Agents AgentSession hears it through a WebSocket adapter and answers on a new SFU track. Audio runs through Cloudflare Realtime SFU to your LiveKit agent.</p>
+<p class="sub">Your mic goes to Cloudflare's SFU. A LiveKit Agents AgentSession hears it through a WebSocket adapter and answers on a new SFU track. Share your camera or screen and the agent gets it too, about one frame a second. Captions and chat run alongside.</p>
 <button id="start" class="primary">Start call</button>
 <button id="stop" disabled>Hang up</button>
 <audio id="agent" autoplay></audio>
+<div id="live">
+  <div class="row">
+    <button id="camera">Share camera</button>
+    <button id="screen">Share screen</button>
+    <button id="novideo" disabled>Stop video</button>
+    <span id="state"></span>
+  </div>
+  <video id="preview" autoplay muted playsinline></video>
+  <div id="captions"></div>
+  <form id="chat"><input id="text" placeholder="Type a message to the agent" autocomplete="off"><button>Send</button></form>
+</div>
 <div id="metrics">
   <h2>Voice to voice, heard in this browser</h2>
   <table id="v2v"></table>
@@ -45,7 +68,7 @@ const $ = (id) => document.getElementById(id);
 const t0 = performance.now();
 const log = (m) => { $("log").textContent += `[${((performance.now() - t0) / 1000).toFixed(2)}s] ${m}\n`; };
 
-let pc, stream, callId, statsTimer, meterTimer, audioCtx;
+let pc, stream, callId, statsTimer, meterTimer, audioCtx, events, videoSender, videoTrack;
 let box = ""; // with many servers, the one that owns this call
 const v2v = [];
 
@@ -172,6 +195,105 @@ function connected(timeoutMs = 10000) {
   });
 }
 
+// -- captions and chat: one WebSocket to this server ------------------------------------
+const lines = new Map();
+function caption(id, cls, who, text, final) {
+  let p = lines.get(id);
+  if (!p) {
+    p = document.createElement("p");
+    p.innerHTML = `<span class="who"></span><span class="text"></span>`;
+    p.querySelector(".who").textContent = who;
+    $("captions").appendChild(p);
+    lines.set(id, p);
+  }
+  p.className = cls + (final ? "" : " partial");
+  p.querySelector(".text").textContent = text;
+  $("captions").scrollTop = $("captions").scrollHeight;
+}
+
+function openEvents() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const base = box ? box.replace(/^http/, "ws") : `${proto}://${location.host}`;
+  events = new WebSocket(`${base}/api/events?callId=${callId}`);
+  let chats = 0;
+  events.onmessage = (m) => {
+    const ev = JSON.parse(m.data);
+    if (ev.type === "transcription") caption(ev.id, ev.role, ev.role === "agent" ? "Agent" : "You", ev.text, ev.final);
+    else if (ev.type === "chat") caption(`chat-${chats++}`, "chat", "You (chat)", ev.text, true);
+    else if (ev.type === "state") $("state").textContent = `agent: ${ev.state}`;
+  };
+}
+
+$("chat").onsubmit = (e) => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text || !events || events.readyState !== WebSocket.OPEN) return;
+  events.send(JSON.stringify({ type: "chat", text }));
+  $("text").value = "";
+};
+
+// -- video: one sender; camera and screen swap with replaceTrack ------------------------
+const canShareScreen = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+const canShareCamera = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+if (!canShareScreen) {
+  $("screen").disabled = true;
+  $("screen").title = "This browser can't share its screen (phones and tablets can't)";
+}
+if (!canShareCamera) {
+  $("camera").disabled = true;
+  $("camera").title = "This browser can't use a camera here";
+}
+
+async function shareVideo(kind) {
+  if (!callId) { log("start the call first, then share video"); return; }
+  if (kind === "screen" && !canShareScreen) { log("video: this browser can't share its screen; try the camera"); return; }
+  if (kind === "camera" && !canShareCamera) { log("video: this browser can't use a camera here"); return; }
+  try {
+    const media = kind === "screen"
+      ? await navigator.mediaDevices.getDisplayMedia({ video: true })
+      : await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
+    const track = media.getVideoTracks()[0];
+    if (videoTrack) videoTrack.stop();
+    videoTrack = track;
+    track.addEventListener("ended", () => { if (videoTrack === track) stopVideo(); });
+    if (videoSender) {
+      await videoSender.replaceTrack(track);
+    } else {
+      const tx = pc.addTransceiver(track, { direction: "sendonly" });
+      videoSender = tx.sender;
+      await pc.setLocalDescription(await pc.createOffer());
+      await gathered();
+      const res = await api(`${box}/api/video`, { callId, sdp: pc.localDescription.sdp, mid: tx.mid });
+      await pc.setRemoteDescription(res.answer);
+    }
+    $("preview").srcObject = new MediaStream([track]);
+    $("preview").style.display = "block";
+    $("novideo").disabled = false;
+    log(`sharing ${kind} with the agent (about 1 frame a second)`);
+  } catch (e) {
+    const why = {
+      NotAllowedError: "permission was denied; allow it in the browser's site settings",
+      NotFoundError: "no camera was found",
+      NotReadableError: "the camera is in use by another app",
+      OverconstrainedError: "the camera can't do the requested size",
+    }[e.name];
+    log(`video: couldn't share ${kind}: ${why || e.message}`);
+  }
+}
+
+async function stopVideo() {
+  if (videoSender) await videoSender.replaceTrack(null).catch(() => {});
+  if (videoTrack) { videoTrack.stop(); videoTrack = null; }
+  $("preview").style.display = "none";
+  $("novideo").disabled = true;
+}
+
+$("camera").onclick = () => shareVideo("camera");
+$("screen").onclick = () => shareVideo("screen");
+$("novideo").onclick = stopVideo;
+
 async function start() {
   $("start").disabled = true;
   audioCtx = audioCtx || new AudioContext(); // created on the click so Chrome lets it run
@@ -204,6 +326,8 @@ async function start() {
     await gathered();
     await api(`${box}/api/answer`, { callId, sdp: pc.localDescription.sdp });
     log("agent joined, say something");
+    openEvents();
+    $("live").style.display = "block";
     $("metrics").style.display = "block";
     statsTimer = setInterval(() => pollStats().catch(() => {}), 1000);
     $("stop").disabled = false;
@@ -218,6 +342,10 @@ async function stop() {
   if (statsTimer) { await pollStats().catch(() => {}); clearInterval(statsTimer); statsTimer = null; }
   if (meterTimer) { clearInterval(meterTimer); meterTimer = null; }
   if (callId) { await api(`${box}/api/hangup`, { callId }).catch(() => {}); callId = null; }
+  if (events) { events.close(); events = null; }
+  await stopVideo();
+  videoSender = null;
+  $("live").style.display = "none";
   if (pc) { pc.close(); pc = null; }
   if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
   $("start").disabled = false;

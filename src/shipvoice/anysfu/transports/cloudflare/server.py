@@ -29,6 +29,12 @@ HTTP API (JSON):
   (one sendonly audio transceiver) as track ``mic``.
 - ``POST /api/call {sessionId}`` -> ``{callId, offer}``: create the agent's track; answer it.
 - ``POST /api/answer {callId, sdp}``: send that answer; the entrypoint runs now.
+- ``POST /api/video {callId, sdp, mid}`` -> ``{answer}``: publish the browser's camera or
+  screen (one sendonly video transceiver, added mid-call) as track ``video``; the agent
+  gets it as JPEG frames (``session.input.video``, ``latest_frame``). Swap camera and
+  screen with ``replaceTrack`` on the same sender: no second call needed.
+- ``GET /api/events?callId=`` (WebSocket) -> captions and agent state as JSON, and chat
+  in: send ``{"type": "chat", "text": ...}`` (see ``shipvoice.anysfu._core.text``).
 - ``GET /api/stats?callId=`` -> live call stats.
 - ``POST /api/hangup {callId}``: end the call.
 
@@ -62,6 +68,7 @@ from .transport import CloudflareAdapters, CloudflareTransport
 logger = logging.getLogger("shipvoice.anysfu.cloudflare")
 
 MIC_TRACK = "mic"
+VIDEO_TRACK = "video"
 
 
 def run_app(
@@ -273,6 +280,8 @@ def create_app(
     app.router.add_post("/api/call", _call)
     app.router.add_post("/api/answer", _answer)
     app.router.add_post("/api/hangup", _hangup)
+    app.router.add_post("/api/video", _video)
+    app.router.add_get("/api/events", _events)
     app.router.add_get("/api/stats", _stats)
     app.router.add_get("/cf-adapter/{call_id}/{direction}", _adapter_ws)
     app.add_routes(st.runner.capacity.routes())
@@ -396,6 +405,68 @@ async def _hangup(request: web.Request) -> web.Response:
             st.calls.pop(call_id, None)
             _release(st, call_id)
     return web.json_response({"ok": True})
+
+
+async def _video(request: web.Request) -> web.Response:
+    st = _state(request)
+    body = await request.json()
+    entry = st.calls.get(body.get("callId", ""))
+    if entry is None:
+        raise web.HTTPNotFound()
+    browser_session, t = entry
+    answer = await st.sfu.publish_tracks(
+        browser_session,
+        body["sdp"],
+        [{"location": "local", "mid": body["mid"], "trackName": VIDEO_TRACK}],
+    )
+    # The browser starts sending only once it has this answer, so the adapter is made after
+    # we reply: connect_video waits for the track's first frames at the SFU.
+    task = asyncio.create_task(_connect_video(st, t, browser_session))
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+    return web.json_response({"answer": answer})
+
+
+_background: set[asyncio.Task[None]] = set()
+
+
+async def _connect_video(
+    st: _State, t: CloudflareTransport, browser_session: str
+) -> None:
+    try:
+        await st.adapters.connect_video(t, browser_session, VIDEO_TRACK)
+    except CloudflareError as e:
+        logger.warning("call %s: video adapter failed: %s", t.id, e)
+
+
+async def _events(request: web.Request) -> web.StreamResponse:
+    """The page's text channel: captions and state out, chat in."""
+    entry = _state(request).calls.get(request.query.get("callId", ""))
+    if entry is None:
+        raise web.HTTPNotFound()
+    t = entry[1]
+    ws = web.WebSocketResponse(heartbeat=20, max_msg_size=64 << 10)
+    await ws.prepare(request)
+
+    async def send() -> None:
+        async for event in t.text.events():
+            await ws.send_json(event)
+        await ws.close()
+
+    sender = asyncio.create_task(send())
+    try:
+        async for msg in ws:
+            if msg.type != aiohttp.WSMsgType.TEXT:
+                continue
+            try:
+                data = json.loads(msg.data)
+            except ValueError:
+                continue
+            if isinstance(data, dict) and data.get("type") == "chat":
+                t.text.receive_chat(str(data.get("text", ""))[:4000])
+    finally:
+        sender.cancel()
+    return ws
 
 
 async def _stats(request: web.Request) -> web.Response:

@@ -5,6 +5,8 @@ dials them.
 
 - egress adapter: an existing publication (the caller's mic) -> our endpoint, as PCM
 - ingest adapter: our endpoint -> a new SFU track (the agent's voice), as PCM
+- video adapter (optional, ``connect_video``): the caller's camera or screen -> our
+  endpoint, as JPEG frames, for ``session.input.video``
 
 Wire format both ways: 48 kHz stereo s16le PCM wrapped in the adapter's protobuf ``Packet``.
 Clients then pull the agent track like any other (``CloudflareTransport.agent_track``).
@@ -23,15 +25,21 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+import time
 
 import aiohttp
 from aiohttp import web
 
 from shipvoice.anysfu._core.audio import PcmAudioInput, PcmAudioOutput, PcmFormat
 from shipvoice.anysfu._core.stats import CallStats
+from shipvoice.anysfu._core.text import CallText
+from shipvoice.anysfu._core.video import JpegVideoInput
 
 from . import packet
 from .api import CloudflareError, RealtimeSFU
+
+VIDEO_ATTEMPTS = 30  # 15 s for the first frames
+VIDEO_RETRY_S = 0.5
 
 logger = logging.getLogger("shipvoice.anysfu.cloudflare")
 
@@ -41,7 +49,11 @@ WIRE_FORMAT = PcmFormat(
 
 
 class CloudflareTransport:
-    """One call: caller audio in through egress, agent audio out through ingest."""
+    """One call: caller audio in through egress, agent audio out through ingest.
+
+    ``video_input`` gets the caller's video once ``CloudflareAdapters.connect_video`` runs;
+    ``text`` carries captions and chat for whatever channel the app gives the page.
+    """
 
     def __init__(self, sfu: RealtimeSFU, *, keepalive: bool = True) -> None:
         self.id = secrets.token_hex(8)
@@ -53,6 +65,8 @@ class CloudflareTransport:
         self.agent_track: dict[str, str] | None = None
         self._ingest_ws: web.WebSocketResponse | None = None
         self._egress_ws: web.WebSocketResponse | None = None
+        self._video_ws: web.WebSocketResponse | None = None
+        self.video_track: str | None = None
         self._ingest_ready = asyncio.Event()
         self._seq = 0
         self._watch: asyncio.Task[None] | None = None
@@ -69,6 +83,8 @@ class CloudflareTransport:
             label="CloudflareSFU",
             on_disconnected=self._lost,
         )
+        self.video_input = JpegVideoInput(label="CloudflareSFU")
+        self.text = CallText()
 
     async def _send(self, pcm: bytes) -> None:
         if asyncio.get_running_loop() is not self._loop:
@@ -103,9 +119,11 @@ class CloudflareTransport:
         self.closed.set()
         adapters, self.adapters = self.adapters, []
         await self.sfu.close_adapters(adapters)
-        for ws in (self._ingest_ws, self._egress_ws):
+        for ws in (self._ingest_ws, self._egress_ws, self._video_ws):
             if ws is not None and not ws.closed:
                 await ws.close()
+        self.video_input.close()
+        self.text.close()
         self.audio_input.close()
         await self.audio_output.aclose()
 
@@ -160,6 +178,35 @@ class CloudflareAdapters:
         }
         return t
 
+    async def connect_video(
+        self, t: CloudflareTransport, session_id: str, track_name: str
+    ) -> None:
+        """Send video publication ``track_name`` of ``session_id`` to the agent as JPEG.
+
+        One video source per call: a later call replaces the earlier one's adapter.
+        """
+        key = f"{session_id}/{track_name}"
+        if t.video_track == key:
+            return
+        t.video_track = (
+            key  # claimed now, so a quick second share does not race this one
+        )
+        # A track published a moment ago can have no frames at the SFU yet; Cloudflare then
+        # answers "empty_track_error". The first frames follow within a second or two.
+        for attempt in range(VIDEO_ATTEMPTS):
+            try:
+                adapter = await self.sfu.adapter_egress(
+                    session_id, track_name, self.endpoint(t, "video"), codec="jpeg"
+                )
+                break
+            except CloudflareError as e:
+                if "empty_track_error" not in str(e) or attempt == VIDEO_ATTEMPTS - 1:
+                    t.video_track = None
+                    raise
+                await asyncio.sleep(VIDEO_RETRY_S)
+        t.adapters.append(adapter)
+        logger.info("call %s: video adapter created", t.id)
+
     def track(self, t: CloudflareTransport) -> CloudflareTransport:
         """Serve ``t``'s adapter endpoints until it closes (``connect`` does this itself)."""
         self.transports[t.id] = t
@@ -189,11 +236,14 @@ class CloudflareAdapters:
         direction = request.match_info["direction"]
         if (
             t is None
-            or direction not in ("in", "out")
+            or direction not in ("in", "out", "video")
             or not secrets.compare_digest(request.query.get("t", ""), t.token)
         ):
             raise web.HTTPForbidden()
-        ws = web.WebSocketResponse(max_msg_size=64 * 1024)
+        # audio packets are 4 KB; a JPEG frame of a 1080p screen can be a few hundred KB
+        ws = web.WebSocketResponse(
+            max_msg_size=(8 << 20) if direction == "video" else 64 << 10
+        )
         await ws.prepare(request)
         if direction == "out":
             t._ingest_ws = ws
@@ -202,6 +252,25 @@ class CloudflareAdapters:
             async for _ in ws:  # the SFU sends nothing on ingest; wait for close
                 pass
             logger.info("call %s: agent audio disconnected", t.id)
+        elif direction == "video":
+            # the adapter reconnects on its own (15 s window), so a dropped video socket
+            # does not end the call
+            t._video_ws = ws
+            logger.info("call %s: caller video connected", t.id)
+            frames, started = 0, time.monotonic()
+            async for msg in ws:
+                if msg.type == aiohttp.WSMsgType.BINARY:
+                    t.video_input.push_jpeg(packet.decode(msg.data).payload)
+                    frames += 1
+            secs = time.monotonic() - started
+            logger.info(
+                "call %s: caller video disconnected after %d frames in %.0f s (%.1f fps)",
+                t.id,
+                frames,
+                secs,
+                frames / secs if secs else 0.0,
+            )
+            return ws
         else:
             t._egress_ws = ws
             logger.info("call %s: caller audio connected", t.id)
