@@ -75,9 +75,6 @@ function page(
   );
 }
 
-const button = (name: string) =>
-  screen.getByRole("button", { name }) as HTMLButtonElement;
-
 test("Gmail draws its whole page, on Overview first", async () => {
   expect(gmail.Page).toBe(Gmail);
   page({
@@ -108,33 +105,12 @@ test("Gmail draws its whole page, on Overview first", async () => {
   await screen.findByText("send_email");
 });
 
-test("a sign-in that came back is said on Settings", async () => {
-  page({ returned: { result: "declined" } });
-  await screen.findByText(
-    "Google sign-in was cancelled. Nothing was connected.",
-  );
-  expect(
-    screen.getByRole("tab", { name: "Settings" }).ariaSelected ??
-      screen
-        .getByRole("tab", { name: "Settings" })
-        .getAttribute("aria-selected"),
-  ).toBe("true");
-});
-
-test("nobody signs in before the Google app is set up on Settings", async () => {
+test("Settings holds the Google app, and nobody signs in on this page", async () => {
   page({}, false);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Settings" }));
   await screen.findByText("Set up the Google app");
-  expect(button("Connect a Gmail").disabled).toBe(true);
-  expect(screen.queryByRole("dialog")).toBeNull();
-});
-
-test("a sign-in that cannot start says why on Settings", async () => {
-  const connect = vi.fn(() => Promise.reject(new Error("Google is down.")));
-  page({ connect });
-  fireEvent.click(button("Connect a Gmail"));
-  await screen.findByText("Google is down.");
-  await waitFor(() => expect(button("Connect a Gmail").disabled).toBe(false));
+  await screen.findByText("No mailbox is connected yet");
+  expect(screen.queryByRole("button", { name: /Connect/ })).toBeNull();
 });
 
 test("overview counts each mailbox, and says which is not read", async () => {

@@ -1,8 +1,9 @@
 /**
- * Gmail's Settings: a card for each mailbox. Its owner says who sees its mail
- * and whether agents use it; a teammate's card only shows what they chose.
- * The mailboxes are the host's, through its teamMailboxes action.
+ * Gmail's mailboxes, a row for each person's: whose it is, whether it is being
+ * read, and what they chose. Each person connects theirs, and changes it,
+ * under Connectors in Settings. An owner may disconnect any of them.
  */
+import { Address } from "./address.js";
 import { useHostActions, useWhen, type TeamMailbox } from "@shipvoice/sdk-ui";
 import {
   AlertDialog,
@@ -22,15 +23,14 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-  FieldSeparator,
   Skeleton,
   Spinner,
-  Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@shipvoice/sdk-ui/kit";
 import { useEffect, useState } from "react";
 
@@ -84,27 +84,14 @@ export function NoMailbox() {
       <EmptyHeader>
         <EmptyTitle>No mailbox is connected yet</EmptyTitle>
         <EmptyDescription>
-          Each person connects their own and sends from it. Mail with this
-          client&apos;s contacts shows on their records within five minutes.
+          Each person connects their own in Settings, Connectors.
         </EmptyDescription>
       </EmptyHeader>
     </Empty>
   );
 }
 
-/** What a card says of its mailbox, one line each. */
-function Facts({ rows }: { rows: [string, string][] }) {
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-[14px]">
-      {rows.map(([name, value]) => (
-        <div key={name} className="contents">
-          <dt className="text-muted-foreground">{name}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
+const PANEL = "rounded-[22px] bg-background p-5 ring-1 ring-black/[.06]";
 
 export function SettingsPanel() {
   const boxes = useHostActions().teamMailboxes!;
@@ -124,48 +111,21 @@ export function SettingsPanel() {
     };
   }, [boxes]);
 
-  async function change(
-    key: string,
-    work: () => Promise<unknown>,
-    next: (list: Mailbox[]) => Mailbox[],
-    failed: string,
-  ): Promise<void> {
-    setBusy(key);
+  async function disconnect(box: Mailbox): Promise<void> {
+    setBusy(box.id);
     setProblem(null);
     try {
-      await work();
-      setMailboxes((list) => next(list ?? []));
+      await boxes.remove(box.id);
+      setMailboxes((list) => (list ?? []).filter((b) => b.id !== box.id));
     } catch {
-      setProblem(failed);
+      setProblem("The mailbox could not be disconnected.");
     } finally {
       setBusy(null);
     }
   }
 
-  const disconnect = (box: Mailbox) =>
-    change(
-      box.id,
-      () => boxes.remove(box.id),
-      (list) => list.filter((b) => b.id !== box.id),
-      "The mailbox could not be disconnected.",
-    );
-  const hide = (box: Mailbox, on: boolean) =>
-    change(
-      `private-${box.id}`,
-      () => boxes.setPrivate(box.id, on),
-      (list) => list.map((b) => (b.id === box.id ? { ...b, private: on } : b)),
-      "The mailbox could not be changed.",
-    );
-  const lend = (box: Mailbox, on: boolean) =>
-    change(
-      `agents-${box.id}`,
-      () => boxes.setAgentUse(box.id, on),
-      (list) => list.map((b) => (b.id === box.id ? { ...b, agents: on } : b)),
-      "The mailbox could not be changed.",
-    );
-
   return (
-    <div className="flex flex-col gap-4">
+    <>
       {problem && (
         <Alert variant="destructive">
           <AlertDescription>{problem}</AlertDescription>
@@ -173,131 +133,91 @@ export function SettingsPanel() {
       )}
       {mailboxes === null ? (
         !problem && (
-          <div
+          <Skeleton
             aria-busy="true"
             aria-label="Loading mailboxes"
-            className="flex flex-col gap-2"
-          >
-            <Skeleton className="h-16 w-full rounded-[14px]" />
-            <Skeleton className="h-16 w-full rounded-[14px]" />
-          </div>
+            className="h-40 w-full rounded-[22px]"
+          />
         )
       ) : mailboxes.length === 0 ? (
         <NoMailbox />
       ) : (
-        <ul
-          aria-label="Mailboxes"
-          className="grid gap-4 lg:grid-cols-2 lg:items-start"
-        >
-          {mailboxes.map((box) => {
-            const connected = box.status === "connected";
-            const read = box.last_read_at ? when(box.last_read_at) : "Not yet";
-            return (
-              <li
-                key={box.id}
-                className="flex flex-col gap-5 rounded-[22px] bg-background p-5 ring-1 ring-black/[.06]"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="min-w-0 text-[15px] font-semibold break-all">
-                    {box.address}
-                  </h3>
-                  <Badge variant={connected ? "success" : "warning"}>
-                    {connected ? "Connected" : "Sign in again"}
-                  </Badge>
-                </div>
-                {box.problem && (
-                  <Alert variant="destructive">
-                    <AlertDescription>{box.problem}</AlertDescription>
-                  </Alert>
-                )}
-                {box.mine ? (
-                  <>
-                    <Facts
-                      rows={[
-                        ["Owner", "You"],
-                        ["Last read", read],
-                        ...(connected && !box.can_send
-                          ? [
-                              [
-                                "Sending",
-                                "Off. Connect it again to send from it.",
-                              ] as [string, string],
-                            ]
-                          : []),
-                      ]}
-                    />
-                    <FieldGroup>
-                      <FieldSeparator />
-                      <Field orientation="horizontal">
-                        <FieldContent>
-                          <FieldLabel htmlFor={`private-${box.id}`}>
-                            Keep my mail private
-                          </FieldLabel>
-                          <FieldDescription>
-                            New emails from this mailbox show only to you.
-                          </FieldDescription>
-                        </FieldContent>
-                        <Switch
-                          id={`private-${box.id}`}
-                          checked={box.private ?? false}
+        <section className={`${PANEL} flex flex-col gap-4`}>
+          <h3 className="text-[15px] font-semibold">Mailboxes</h3>
+          <Table aria-label="Mailboxes">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Mailbox</TableHead>
+                <TableHead className="max-sm:hidden">Status</TableHead>
+                <TableHead className="max-md:hidden">Mail</TableHead>
+                <TableHead className="max-md:hidden">Agents</TableHead>
+                <TableHead className="max-md:hidden">Last read</TableHead>
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {mailboxes.map((box) => {
+                const connected = box.status === "connected";
+                return (
+                  <TableRow key={box.id}>
+                    <TableCell className="whitespace-normal">
+                      <span className="font-medium">
+                        <Address of={box.address} />
+                      </span>
+                      <span className="block text-[13px] text-muted-foreground">
+                        {box.mine ? "You" : (box.owner_name ?? "A teammate")}
+                      </span>
+                      <span className="block text-[13px] text-muted-foreground sm:hidden">
+                        {connected ? "Connected" : "Signed out"}
+                      </span>
+                      {box.problem && (
+                        <span className="block text-[13px] text-destructive">
+                          {box.problem}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="max-sm:hidden">
+                      <Badge variant={connected ? "success" : "warning"}>
+                        {connected ? "Connected" : "Signed out"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="max-md:hidden">
+                      {box.private ? "Private" : "Shared"}
+                    </TableCell>
+                    <TableCell className="max-md:hidden">
+                      {box.agents ? "Allowed" : "Not allowed"}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground tabular-nums max-md:hidden">
+                      {box.last_read_at ? when(box.last_read_at) : "Not yet"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {(box.mine || box.can_remove) && (
+                        <Disconnect
+                          title={
+                            box.mine
+                              ? `Disconnect ${box.address}?`
+                              : `Disconnect ${box.owner_name ?? "a teammate"}'s mailbox?`
+                          }
+                          description={
+                            box.mine
+                              ? "It stops being read, and agents can no longer use it. Emails already filed on contacts stay. You can connect it again later."
+                              : `${box.address} stops being read, and agents can no longer use it. Its emails leave ShipVoice; Gmail keeps them, and the contacts stay. Only its owner can connect it again.`
+                          }
+                          busy={busy === box.id}
                           disabled={busy !== null}
-                          onCheckedChange={(on) => void hide(box, on)}
+                          onConfirm={() => void disconnect(box)}
                         />
-                      </Field>
-                      <FieldSeparator />
-                      <Field orientation="horizontal">
-                        <FieldContent>
-                          <FieldLabel htmlFor={`agents-${box.id}`}>
-                            Agents may use this mailbox
-                          </FieldLabel>
-                          <FieldDescription>
-                            They can search, read, draft and send from it.
-                          </FieldDescription>
-                        </FieldContent>
-                        <Switch
-                          id={`agents-${box.id}`}
-                          checked={box.agents ?? false}
-                          disabled={busy !== null}
-                          onCheckedChange={(on) => void lend(box, on)}
-                        />
-                      </Field>
-                    </FieldGroup>
-                  </>
-                ) : (
-                  <Facts
-                    rows={[
-                      ["Owner", box.owner_name ?? "A teammate"],
-                      ["Last read", read],
-                      [
-                        "Mail",
-                        box.private ? "Private" : "Shared with the team",
-                      ],
-                      ["Agents", box.agents ? "May use it" : "Not allowed"],
-                    ]}
-                  />
-                )}
-                {(box.mine || box.can_remove) && (
-                  <Disconnect
-                    title={
-                      box.mine
-                        ? `Disconnect ${box.address}?`
-                        : `Disconnect ${box.owner_name ?? "a teammate"}'s mailbox?`
-                    }
-                    description={
-                      box.mine
-                        ? "It stops being read, and agents can no longer use it. Emails already filed on contacts stay. You can connect it again later."
-                        : `${box.address} stops being read, and agents can no longer use it. Its emails leave ShipVoice; Gmail keeps them, and the contacts stay. Only its owner can connect it again.`
-                    }
-                    busy={busy === box.id}
-                    disabled={busy !== null}
-                    onConfirm={() => void disconnect(box)}
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </section>
       )}
-    </div>
+    </>
   );
 }

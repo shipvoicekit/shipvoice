@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { WithHost, fakeHost } from "@shipvoice/sdk-ui/testing";
 import { SettingsPanel } from "../src/settings.js";
 import type { Mailbox } from "../src";
@@ -57,28 +57,17 @@ function shown(list: Promise<Mailbox[]>) {
   return changes;
 }
 
-test("each person's mailboxes are listed from the host", async () => {
+test("each person's mailbox is a row, with what they chose and no switch", async () => {
   shown(Promise.resolve([mine, theirs]));
-  expect(await screen.findByText("dana@agency.test")).toBeTruthy();
-  expect(screen.getByText("You")).toBeTruthy();
-  expect(screen.getByText("Sam")).toBeTruthy();
-  expect(screen.getByText("Private")).toBeTruthy();
-  expect(screen.getAllByText("Not yet")).toHaveLength(2);
-  // Only the owner decides who sees a mailbox and whether agents use it.
-  expect(screen.getAllByRole("switch")).toHaveLength(2);
-});
-
-test("the owner keeps their mail private with one switch", async () => {
-  const changes = shown(Promise.resolve([mine]));
-  fireEvent.click(
-    await screen.findByRole("switch", { name: "Keep my mail private" }),
+  await screen.findByRole("table", { name: "Mailboxes" });
+  const rows = screen.getAllByRole("row").slice(1);
+  expect(rows[0]!.textContent).toContain(
+    "dana@agency.testYouConnectedConnectedSharedNot allowedNot yet",
   );
-  await waitFor(() => expect(changes).toEqual(["private mb_1 true"]));
-  expect(
-    screen
-      .getByRole("switch", { name: "Keep my mail private" })
-      .getAttribute("aria-checked"),
-  ).toBe("true");
+  expect(rows[1]!.textContent).toContain(
+    "sam@agency.testSamConnectedConnectedPrivate",
+  );
+  expect(screen.queryByRole("switch")).toBeNull();
 });
 
 test("no mailbox yet says how mail reaches contacts", async () => {
@@ -102,5 +91,5 @@ test("a mailbox that has to be signed in to again says why", async () => {
   expect(
     await screen.findByText("Google signed this mailbox out."),
   ).toBeTruthy();
-  expect(screen.getByText("Sign in again")).toBeTruthy();
+  expect(screen.getAllByText("Signed out")).toHaveLength(2);
 });

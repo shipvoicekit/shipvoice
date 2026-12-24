@@ -3,6 +3,7 @@
  * click, and what is theirs to decide about it is in its menu. The Google app
  * and everyone's mailboxes are on the integration's page.
  */
+import { Address } from "./address.js";
 import { useHostActions, type ConnectorProps } from "@shipvoice/sdk-ui";
 import {
   Alert,
@@ -118,7 +119,9 @@ export function Connector({ logo }: ConnectorProps) {
                 <Item key={box.id} variant="outline" role="listitem">
                   <ItemMedia>{logo}</ItemMedia>
                   <ItemContent className="min-w-0">
-                    <ItemTitle className="break-all">{box.address}</ItemTitle>
+                    <ItemTitle>
+                      <Address of={box.address} />
+                    </ItemTitle>
                     <ItemDescription>
                       {connected ? "Connected, " : "Not being read, "}
                       {box.private ? "private to you" : "shared with the team"}
