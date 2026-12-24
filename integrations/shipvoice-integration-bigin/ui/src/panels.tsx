@@ -148,7 +148,7 @@ export function SetupPanel() {
     <div className="flex flex-col gap-4">
       <div className="rounded-[22px] bg-background p-5 ring-1 ring-black/[.06]">
         <FieldGroup>
-          <Field className="max-w-sm">
+          <Field>
             <FieldLabel htmlFor="bigin-pipeline">Pipeline</FieldLabel>
             <Select
               disabled={!canChange}
@@ -200,8 +200,7 @@ export function SetupPanel() {
             />
           </Field>
           {deals && (
-            <Field className="max-w-sm">
-              <FieldLabel htmlFor="bigin-stage">Stage</FieldLabel>
+            <Field>
               <Select
                 disabled={!canChange}
                 value={settings.deal ? place(settings.deal) : ""}
@@ -212,7 +211,7 @@ export function SetupPanel() {
                   void change({ deal }, `New contacts start in ${deal.stage}.`);
                 }}
               >
-                <SelectTrigger id="bigin-stage">
+                <SelectTrigger aria-label="Stage">
                   <SelectValue placeholder="Pick a stage" />
                 </SelectTrigger>
                 <SelectContent>
@@ -281,8 +280,7 @@ export function SetupPanel() {
             />
           </Field>
           {leads && (
-            <Field className="max-w-sm">
-              <FieldLabel htmlFor="bigin-campaign">Campaign</FieldLabel>
+            <Field>
               <Select
                 disabled={!canChange}
                 value={settings.campaign ?? ""}
@@ -290,7 +288,7 @@ export function SetupPanel() {
                   void change({ campaign: name }, `New leads join ${name}.`)
                 }
               >
-                <SelectTrigger id="bigin-campaign">
+                <SelectTrigger aria-label="Campaign">
                   <SelectValue placeholder="Pick a campaign" />
                 </SelectTrigger>
                 <SelectContent>
