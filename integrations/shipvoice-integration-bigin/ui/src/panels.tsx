@@ -23,9 +23,6 @@ import {
 
 /** What the Python half's '/settings' route answers. */
 export interface Settings {
-  /** The campaign new contacts join, by name; null calls no new leads. */
-  campaign: string | null;
-  campaigns: string[];
   /** The one pipeline kept in step; null keeps every pipeline. */
   pipeline: string | null;
   /** Each with its sub-pipelines and their stages, in Bigin's order. */
@@ -48,9 +45,8 @@ export interface NewDeal {
   stage: string;
 }
 
-/** What '/settings' takes: any of the four, null to clear one. */
+/** What '/settings' takes: any of the three, null to clear one. */
 export interface SettingsChange {
-  campaign?: string | null;
   pipeline?: string | null;
   deal?: NewDeal | null;
   call_notes?: boolean;
@@ -73,9 +69,7 @@ export function SetupPanel() {
   const canChange = useCanChange();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // On before a campaign is picked: the picker shows, nothing is saved yet.
-  const [leads, setLeads] = useState(false);
-  // The same, before a stage is picked.
+  // On before a stage is picked: the picker shows, nothing is saved yet.
   const [deals, setDeals] = useState(false);
 
   useEffect(() => {
@@ -84,7 +78,6 @@ export function SetupPanel() {
       (s) => {
         if (!live) return;
         setSettings(s);
-        setLeads(s.campaign !== null);
         setDeals(s.deal !== null);
       },
       (e: unknown) =>
@@ -111,22 +104,12 @@ export function SetupPanel() {
     try {
       const saved = await api.post<Settings>("/settings", next);
       setSettings(saved);
-      setLeads(
-        saved.campaign !== null || (next.campaign === undefined && leads),
-      );
       setDeals(saved.deal !== null || (next.deal === undefined && deals));
       if (saved.refused) toast.error(saved.refused);
       else toast.success(said);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "That was not changed.");
     }
-  }
-
-  function switchLeads(on: boolean): void {
-    if (on) setLeads(true);
-    else if (settings?.campaign)
-      void change({ campaign: null }, "New Bigin leads are not called.");
-    else setLeads(false);
   }
 
   function switchDeals(on: boolean): void {
@@ -264,45 +247,6 @@ export function SetupPanel() {
               }
             />
           </Field>
-          <FieldSeparator />
-          <Field orientation="horizontal">
-            <FieldContent>
-              <FieldLabel htmlFor="bigin-leads">Call new leads</FieldLabel>
-              <FieldDescription>
-                Each new Bigin contact with a number joins a campaign.
-              </FieldDescription>
-            </FieldContent>
-            <Switch
-              id="bigin-leads"
-              checked={leads}
-              disabled={!canChange}
-              onCheckedChange={switchLeads}
-            />
-          </Field>
-          {leads && (
-            <Field>
-              <Select
-                disabled={!canChange}
-                value={settings.campaign ?? ""}
-                onValueChange={(name) =>
-                  void change({ campaign: name }, `New leads join ${name}.`)
-                }
-              >
-                <SelectTrigger aria-label="Campaign">
-                  <SelectValue placeholder="Pick a campaign" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {settings.campaigns.map((name) => (
-                      <SelectItem key={name} value={name}>
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </Field>
-          )}
         </FieldGroup>
       </div>
     </div>

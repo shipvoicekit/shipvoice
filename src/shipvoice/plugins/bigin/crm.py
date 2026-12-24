@@ -300,14 +300,6 @@ def _record_ok(name: str, body: Mapping[str, Any], what: str) -> None:
             )
 
 
-WATCHED = (
-    "Contacts.create",
-    "Contacts.edit",
-    "Contacts.delete",
-    "Pipelines.create",
-    "Pipelines.edit",
-    "Pipelines.delete",
-)
 CONTACT_FIELDS = "First_Name,Last_Name,Email,Mobile,Phone,Tag,Modified_Time"
 
 
@@ -599,66 +591,6 @@ class BiginCrm:
         body = _checked(self.name, answer, "create tasks")
         _record_ok(self.name, body, "create tasks")
         return str(body["data"][0]["details"]["id"])
-
-    # New-contact alerts (the founder, 2026-12-08): a channel Bigin keeps for
-    # a day at most, renewed before it ends.
-
-    async def watch(
-        self,
-        client: httpx.AsyncClient,
-        s: Session,
-        *,
-        channel_id: str,
-        notify_url: str,
-        token: str,
-        until: datetime,
-        renew: bool = False,
-    ) -> None:
-        """Start, or with renew stretch, the channel for new contacts."""
-        item = {
-            "channel_id": channel_id,
-            # New contacts start follow-up; every change to a contact or
-            # deal reaches its linked board (phase 132b).
-            "events": list(WATCHED),
-            "notify_url": notify_url,
-            "token": token,
-            "channel_expiry": until.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
-        }
-        tries = (client.patch, client.post) if renew else (client.post,)
-        refused = ""
-        for send in tries:
-            answer = await send(
-                self._url(s, "actions/watch"),
-                json={"watch": [item]},
-                headers=self._h(s),
-                timeout=TIMEOUT_S,
-            )
-            if answer.status_code == 401 and "SCOPE_MISMATCH" in answer.text:
-                raise CrmRefused(
-                    f"The {self.name} code was made without the scope"
-                    " ZohoBigin.notifications.ALL. Make a new code with it and"
-                    " connect again."
-                )
-            body = _checked(self.name, answer, "send new-contact alerts")
-            (result,) = body.get("watch") or [{}]
-            if str(result.get("status") or "").lower() == "success":
-                return
-            refused = str(result.get("message") or result.get("code") or "")
-        raise CrmRefused(
-            f"{self.name} refused to send new-contact alerts"
-            + (f": {refused.rstrip('.')}." if refused else ".")
-        )
-
-    async def unwatch(
-        self, client: httpx.AsyncClient, s: Session, channel_id: str
-    ) -> None:
-        answer = await client.delete(
-            self._url(s, "actions/watch"),
-            params={"channel_ids": channel_id},
-            headers=self._h(s),
-            timeout=TIMEOUT_S,
-        )
-        _checked(self.name, answer, "stop new-contact alerts")
 
     # A person found or written to by email (the founder, 2026-12-15: an
     # outbound campaign shows in Bigin, not only calls).

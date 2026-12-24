@@ -14,8 +14,6 @@ import bigin, {
 } from "../src";
 
 const SETTINGS: Settings = {
-  campaign: "New leads",
-  campaigns: ["New leads", "Reactivation"],
   pipeline: null,
   pipelines: [
     {
@@ -68,14 +66,8 @@ test("Bigin opens on Overview, and Setup holds the account", () => {
 
 test("sync shows the settings as Bigin holds them", async () => {
   show({ "GET /settings": SETTINGS });
-  const leads = await screen.findByRole("switch", { name: "Call new leads" });
-  expect(leads.getAttribute("aria-checked")).toBe("true");
-  expect(screen.getByRole("combobox", { name: "Campaign" }).textContent).toBe(
-    "New leads",
-  );
-  expect(screen.getByRole("combobox", { name: "Pipeline" }).textContent).toBe(
-    "Every pipeline",
-  );
+  const pipeline = await screen.findByRole("combobox", { name: "Pipeline" });
+  expect(pipeline.textContent).toBe("Every pipeline");
   expect(
     screen
       .getByRole("switch", { name: "Call notes" })
@@ -154,15 +146,13 @@ test("overview puts what needs attention in one line on top", async () => {
     [at(7)]: {
       ...OVERVIEW,
       problem: {
-        title: "New Bigin leads are not being called",
-        detail: "Bigin refused to send new-contact alerts: No permission.",
+        title: "New contacts start no deal",
+        detail: "Bigin no longer has the stage Proposal. Pick another.",
       },
     },
   });
-  expect(
-    await screen.findByText("New Bigin leads are not being called"),
-  ).toBeTruthy();
-  expect(screen.getByText(/No permission\./)).toBeTruthy();
+  expect(await screen.findByText("New contacts start no deal")).toBeTruthy();
+  expect(screen.getByText(/Pick another\./)).toBeTruthy();
 });
 
 test("turning call notes off saves it and says so", async () => {
@@ -183,31 +173,15 @@ test("turning call notes off saves it and says so", async () => {
   });
 });
 
-test("turning new leads off clears the campaign", async () => {
-  const host = show({
-    "GET /settings": SETTINGS,
-    "POST /settings": { ...SETTINGS, campaign: null },
-  });
-  fireEvent.click(
-    await screen.findByRole("switch", { name: "Call new leads" }),
-  );
-  await waitFor(() =>
-    expect(host.calls.at(-1)?.body).toEqual({ campaign: null }),
-  );
-  await waitFor(() =>
-    expect(screen.queryByRole("combobox", { name: "Campaign" })).toBeNull(),
-  );
-});
-
 test("a change Bigin's side refuses is said, not cheered", async () => {
   const host = show({
     "GET /settings": SETTINGS,
-    "POST /settings": { ...SETTINGS, refused: "No campaign is called Gone." },
+    "POST /settings": { ...SETTINGS, refused: "Bigin has no such pipeline." },
   });
   fireEvent.click(await screen.findByRole("switch", { name: "Call notes" }));
   await waitFor(() =>
     expect(host.toasts).toEqual([
-      { kind: "error", message: "No campaign is called Gone." },
+      { kind: "error", message: "Bigin has no such pipeline." },
     ]),
   );
 });

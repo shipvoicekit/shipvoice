@@ -1,8 +1,8 @@
-"""Bigin by Zoho for ShipVoice: log every call on the caller's contact, keep
-team pipelines and deals in step both ways, and call each new lead.
+"""Bigin by Zoho for ShipVoice: log every call on the caller's contact, and
+keep team pipelines and deals in step both ways.
 
 ShipVoice reaches Bigin through the capabilities on 'crm' (Crm,
-CrmPipelines, ContactSync, Watch); this package names no part of ShipVoice.
+CrmPipelines, ContactSync); this package names no part of ShipVoice.
 """
 
 from __future__ import annotations
@@ -11,15 +11,13 @@ from collections.abc import Mapping
 
 import httpx
 
-from shipvoice.plugins.bigin import alerts, pages
+from shipvoice.plugins.bigin import pages
 from shipvoice.plugins.bigin.crm import TIMEOUT_S, BiginCrm, zoho_swap_code
 from shipvoice.sdk.plugins import (
     CALL_NOTES,
     NEW_DEAL,
     CrmRefused,
-    Every,
     Field,
-    Hook,
     Integration,
     Outcome,
     Route,
@@ -30,11 +28,10 @@ from shipvoice.sdk.version import __version__
 # Where a Zoho account lives: the end of the address it signs in at.
 ZOHO_DATA_CENTERS = ("com", "eu", "in", "com.au", "jp", "ca")
 SCOPES = (
-    "ZohoBigin.modules.ALL, ZohoBigin.settings.ALL,"
-    " ZohoBigin.notifications.ALL and ZohoSearch.securesearch.READ"
+    "ZohoBigin.modules.ALL, ZohoBigin.settings.ALL and ZohoSearch.securesearch.READ"
 )
 
-CRM = alerts.CRM
+CRM = pages.CRM
 
 
 def _unreachable(error: Exception) -> Outcome:
@@ -77,8 +74,8 @@ plugin = Integration(
     category="CRM",
     source="the Zoho API Console",
     sign_in="Zoho Self Client",
-    does="Log every call on the caller's contact, keep team pipelines and deals in step"
-    " both ways, and call each new lead.",
+    does="Log every call on the caller's contact, and keep team pipelines and deals"
+    " in step both ways.",
     fields=(
         Field(
             "data_center",
@@ -92,13 +89,6 @@ plugin = Integration(
         Field("code", "Code", secret=True, required=False),
         Field("refresh_token", "Refresh token", secret=True, required=False),
         # The page's settings (pages.py), off the connect form.
-        Field(
-            "lead_campaign",
-            "Campaign for new leads",
-            required=False,
-            pick="campaign",
-            shown=False,
-        ),
         Field("pipeline", "Pipeline", required=False, shown=False),
         Field(NEW_DEAL, "New deals", required=False, shown=False),
         Field(CALL_NOTES, "Call notes", required=False, shown=False),
@@ -124,10 +114,6 @@ plugin = Integration(
     ),
     test=test,
     prepare=prepare,
-    on_connect=alerts.subscribe,
-    on_disconnect=alerts.unsubscribe,
-    hooks=(Hook("alert", alerts.placed, alerts.receive),),
-    every=(Every("renew_alerts", 300, alerts.renew),),
     routes=(
         Route("GET", "/overview", pages.overview),
         Route("GET", "/settings", pages.settings),
