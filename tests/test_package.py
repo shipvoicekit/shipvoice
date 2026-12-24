@@ -55,12 +55,12 @@ def test_no_extra_and_no_dependency_pulls_in_an_old_package():
 
 def test_every_plugin_and_model_has_an_extra_of_its_own():
     extras = PYPROJECT["project"]["optional-dependencies"]
-    # A plugin's extra is named for its module: enhancer.managed is noise's.
+    # A plugin's extra is named for its module: enhancer.managed is livekit-cloud's.
+    targets = PYPROJECT["project"]["entry-points"]["shipvoice.plugins"].values()
+    assert len(targets) == 59
     modules = [
-        target.split(":")[0].rsplit(".", 1)[1].replace("_", "-")
-        for target in PYPROJECT["project"]["entry-points"]["shipvoice.plugins"].values()
+        target.split(":")[0].rsplit(".", 1)[1].replace("_", "-") for target in targets
     ]
-    assert len(modules) == 59
     assert [m for m in modules if m not in extras] == []
 
 
@@ -77,7 +77,17 @@ def test_the_source_tree_leaves_the_namespace_open_and_clear_of_pros_names():
     assert not (SRC / "anysfu" / "__init__.py").exists()
     assert not (SRC / "anysfu" / "transports" / "__init__.py").exists()
     children = {p.name.removesuffix(".py") for p in SRC.iterdir()}
-    assert children == {"sdk", "plugins", "models", "anysfu", "registers"}
+    assert children == {
+        "sdk",
+        "plugins",
+        "models",
+        "anysfu",
+        "registers",
+        "memory",
+        "isolation",
+        "knowledge",
+        "vectordb",
+    }
     assert children & PRO_NAMES == set()
 
 
@@ -94,7 +104,7 @@ def test_the_wheel_holds_the_sdk_every_plugin_model_and_transport(wheel):
     code = [n for n in names if n.startswith("shipvoice/")]
     assert "shipvoice/sdk/__init__.py" in code
     plugins = {n.split("/")[2] for n in code if n.startswith("shipvoice/plugins/")}
-    assert len(plugins) == 22
+    assert len(plugins) == 16
     models = {
         n.split("/")[2]
         for n in code
@@ -122,7 +132,17 @@ def test_the_wheel_holds_the_sdk_every_plugin_model_and_transport(wheel):
         assert f"{empty}__init__.py" not in names
     assert [n for n in names if n.endswith(".md") or "/tests/" in n] == []
     top = {n.split("/")[1].removesuffix(".py") for n in code}
-    assert top == {"sdk", "plugins", "models", "anysfu", "registers"}
+    assert top == {
+        "sdk",
+        "plugins",
+        "models",
+        "anysfu",
+        "registers",
+        "memory",
+        "isolation",
+        "knowledge",
+        "vectordb",
+    }
     assert top & PRO_NAMES == set()
 
 
@@ -139,4 +159,6 @@ def test_the_wheels_metadata_is_one_package_with_no_old_ones(wheel):
     text = wheel.read(points).decode()
     assert "[console_scripts]\nshipvoice-sdk = shipvoice.sdk.cli:main" in text
     assert "\nshipvoice =" not in text
-    assert text.count(" = shipvoice.") == 60
+    assert (
+        text.count(" = shipvoice.") == 60
+    )  # 59 entry points and the shipvoice-sdk script

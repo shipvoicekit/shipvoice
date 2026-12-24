@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
+from shipvoice.sdk.feature import Feature
 from shipvoice.sdk.plugins.contract import IntegrationPlugin
 from shipvoice.sdk.plugins.serve import env_values
 
@@ -92,12 +93,23 @@ class Connection:
 
 
 def agent_tools(
-    plugin: IntegrationPlugin,
+    plugin: IntegrationPlugin | Feature,
     values: Mapping[str, str] | None = None,
     *,
     client: httpx.AsyncClient | None = None,
 ) -> list[AgentTool]:
-    """Every tool this integration gives an agent, by the roles it fills."""
+    """Every tool this integration gives an agent, by the roles it fills. A
+    memory feature (Mem0, Zep) gives remember and recall; no other feature
+    gives tools yet."""
+    if isinstance(plugin, Feature):
+        if plugin.slot != "memory":
+            raise ValueError(
+                f"{plugin.id} is a {plugin.slot} feature, which gives an agent no "
+                "tools yet; only memory features do."
+            )
+        from shipvoice.sdk.tools.memory import memory_tools
+
+        return memory_tools(plugin, values)
     from shipvoice.sdk.tools.alerts import alert_tools
     from shipvoice.sdk.tools.booking import booking_tools
     from shipvoice.sdk.tools.chats import chat_tools

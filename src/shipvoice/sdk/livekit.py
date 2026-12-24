@@ -21,19 +21,21 @@ import httpx
 from livekit.agents import RunContext
 from livekit.agents.llm import RawFunctionTool, function_tool
 
+from shipvoice.sdk.feature import Feature
 from shipvoice.sdk.plugins.contract import IntegrationPlugin
 from shipvoice.sdk.tools import AgentTool, Call, agent_tools
 
 
 def tools(
-    plugin: IntegrationPlugin,
+    plugin: IntegrationPlugin | Feature,
     values: Mapping[str, str] | None = None,
     *,
     zone: str = "UTC",
     call: Callable[[RunContext[Any]], Call] | None = None,
     client: httpx.AsyncClient | None = None,
 ) -> list[RawFunctionTool[Any, Any]]:
-    """This integration's tools, ready for Agent(tools=...)."""
+    """This integration's tools, or a memory feature's, ready for
+    Agent(tools=...)."""
     here = ZoneInfo(zone)
 
     def from_room(_context: RunContext[Any]) -> Call:

@@ -5,7 +5,9 @@ A plugin fits by shape and never inherits a class of ours. Its 'slot' and
 
 Four slots shape a call: agent, tool, provider and channel. Four more are the
 vendors behind a feature of ShipVoice Core: memory, knowledge, enhancer and
-mcp. Each feature's contract is in 'shipvoice.sdk.features'.
+mcp. A memory vendor fills shipvoice.memory.Memory, a knowledge vendor
+shipvoice.vectordb.VectorDB; the enhancer and mcp contracts are in
+'shipvoice.sdk.features'.
 """
 
 from __future__ import annotations

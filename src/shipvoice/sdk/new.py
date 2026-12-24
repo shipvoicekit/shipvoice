@@ -5,7 +5,7 @@ own that requires 'shipvoice' on this contract line. Its code goes under
 'shipvoice/plugins/<id>/', or 'shipvoice/models/<id>/' for a provider, with no
 '__init__.py' in 'shipvoice/', 'shipvoice/plugins/' or 'shipvoice/models/', so
 it shares the import path of the plugins 'shipvoice' ships:
-'from shipvoice.plugins import mem0', 'from shipvoice.models import openai'.
+'from shipvoice.plugins import calcom', 'from shipvoice.models import openai'.
 """
 
 from __future__ import annotations
@@ -86,15 +86,15 @@ def test_it_registers_as_a_provider_with_its_key():
 
 
 def _memory(plugin_id: str) -> tuple[str, str, str]:
-    code = f'''"""{plugin_id}: long-term memory behind the LongTermMemory contract."""
+    code = f'''"""{plugin_id}: caller memory behind the Memory base."""
 
 from typing import Any
 
 from shipvoice.sdk import ConfigurationError, Feature, reveal
-from shipvoice.sdk.features.memory import MemoryRecord
+from shipvoice.memory import Memory, MemoryRecord
 
 
-class Memory:
+class Store(Memory):
     def __init__(self, settings: Any) -> None:
         if not reveal(getattr(settings, "key", None)):
             raise ConfigurationError(
@@ -117,18 +117,18 @@ class Memory:
         raise NotImplementedError
 
 
-plugin = Feature(slot="memory", id="{plugin_id}", factory=Memory)
+plugin = Feature(slot="memory", id="{plugin_id}", factory=Store)
 '''
     test = f'''import pytest
 
 from shipvoice.sdk import ConfigurationError
-from shipvoice.sdk.features.memory import LongTermMemory
+from shipvoice.memory import Memory
 from shipvoice.sdk.testing import load, settings
 
 
 def test_it_builds_a_long_term_memory_with_a_key():
     memory = load("memory", "{plugin_id}").build(settings(key="k", url=""))
-    assert isinstance(memory, LongTermMemory)
+    assert isinstance(memory, Memory)
 
 
 def test_it_refuses_to_build_without_a_key():
@@ -139,37 +139,47 @@ def test_it_refuses_to_build_without_a_key():
 
 
 def _knowledge(plugin_id: str) -> tuple[str, str, str]:
-    code = f'''"""{plugin_id}: document search behind the KnowledgeStore contract."""
+    code = f'''"""{plugin_id}: a vector database behind the VectorDB base."""
 
 from typing import Any
 
 from shipvoice.sdk import Feature
-from shipvoice.sdk.features.knowledge import Document, RetrievedChunk
+from shipvoice.vectordb import Document, RetrievedChunk, VectorDB
 
 
-class Store:
+class Store(VectorDB):
+    """Stores and searches vectors; VectorDB turns the text into them."""
+
     def __init__(self, settings: Any) -> None:
+        super().__init__()
         self._settings = settings
 
-    async def index(self, collection: str, docs: list[Document]) -> int:
+    async def upsert(
+        self, collection: str, docs: list[Document], vectors: list[list[float]]
+    ) -> None:
         raise NotImplementedError
 
-    async def query(self, collection: str, text: str, top_k: int = 5) -> list[RetrievedChunk]:
+    async def search(
+        self, collection: str, vector: list[float], top_k: int, where: dict[str, Any]
+    ) -> list[RetrievedChunk]:
         raise NotImplementedError
 
     async def delete(self, collection: str, ids: list[str]) -> None:
         raise NotImplementedError
 
+    async def stored(self, collection: str) -> dict[str, dict[str, Any]]:
+        raise NotImplementedError
+
 
 plugin = Feature(slot="knowledge", id="{plugin_id}", factory=Store)
 '''
-    test = f'''from shipvoice.sdk.features.knowledge import KnowledgeStore
+    test = f'''from shipvoice.vectordb import VectorDB
 from shipvoice.sdk.testing import load, settings
 
 
 def test_it_builds_a_knowledge_store():
     store = load("knowledge", "{plugin_id}").build(settings())
-    assert isinstance(store, KnowledgeStore)
+    assert isinstance(store, VectorDB)
 '''
     return code, test, f"{plugin_id} knowledge search"
 

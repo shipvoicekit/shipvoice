@@ -2845,15 +2845,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pgvector"
-version = "0.5.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a7/ec/6eb80aebc728200f95229219882994c1b0585b956ca47da5edb9d062627a/pgvector-0.5.0.tar.gz", hash = "sha256:07a9dcf735696879406983afc6eba9a787cef7c0cf6c367ca1a5779f036dee74", size = 35170, upload-time = "2026-07-06T18:27:27.767Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/5c/e4/a5573f2c579ca9ad133293bfb624148ba0893674ca4a6eeec85ced9a6a09/pgvector-0.5.0-py3-none-any.whl", hash = "sha256:fedc9800894e6da2be51358d7b7c574bf34f247ca741a5a09513622135f5964f", size = 30958, upload-time = "2026-07-06T18:27:26.797Z" },
-]
-
-[[package]]
 name = "phonenumbers"
 version = "9.0.42"
 source = { registry = "https://pypi.org/simple" }
@@ -3857,7 +3848,7 @@ wheels = [
 
 [[package]]
 name = "shipvoice"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -3874,6 +3865,7 @@ all = [
     { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "daily-python" },
     { name = "fastapi" },
+    { name = "google-auth" },
     { name = "google-crc32c", marker = "python_full_version >= '3.12'" },
     { name = "livekit-agents" },
     { name = "livekit-plugins-ai-coustics" },
@@ -3917,7 +3909,6 @@ all = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "openai" },
-    { name = "pgvector" },
     { name = "phonenumbers" },
     { name = "photonhq-api" },
     { name = "pyee", marker = "python_full_version >= '3.12'" },
@@ -4002,6 +3993,9 @@ google = [
 google-cloud = [
     { name = "livekit-plugins-google" },
 ]
+google-drive = [
+    { name = "google-auth" },
+]
 groq = [
     { name = "livekit-plugins-groq" },
 ]
@@ -4010,6 +4004,10 @@ inworld = [
 ]
 livekit = [
     { name = "livekit-agents" },
+]
+livekit-cloud = [
+    { name = "livekit-plugins-ai-coustics" },
+    { name = "livekit-plugins-noise-cancellation" },
 ]
 lmnt = [
     { name = "livekit-plugins-lmnt" },
@@ -4065,10 +4063,6 @@ models = [
 murf = [
     { name = "livekit-plugins-murf" },
 ]
-noise = [
-    { name = "livekit-plugins-ai-coustics" },
-    { name = "livekit-plugins-noise-cancellation" },
-]
 notion = [
     { name = "mcp" },
 ]
@@ -4081,7 +4075,6 @@ perplexity = [
 pgvector = [
     { name = "asyncpg" },
     { name = "openai" },
-    { name = "pgvector" },
 ]
 phonic = [
     { name = "livekit-plugins-phonic" },
@@ -4092,12 +4085,10 @@ photon = [
 plugins = [
     { name = "aiohttp" },
     { name = "asyncpg" },
-    { name = "livekit-plugins-ai-coustics" },
-    { name = "livekit-plugins-noise-cancellation" },
+    { name = "google-auth" },
     { name = "mcp" },
     { name = "mem0ai" },
     { name = "openai" },
-    { name = "pgvector" },
     { name = "phonenumbers" },
     { name = "photonhq-api" },
     { name = "qdrant-client" },
@@ -4184,13 +4175,14 @@ requires-dist = [
     { name = "av", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==19.1.0" },
     { name = "daily-python", marker = "extra == 'daily'", specifier = "==0.40.0" },
     { name = "fastapi", marker = "extra == 'serve'", specifier = ">=0.135.0,<1" },
+    { name = "google-auth", marker = "extra == 'google-drive'", specifier = "==2.63.7" },
     { name = "google-crc32c", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==1.9.1" },
     { name = "httpx", specifier = ">=0.28.1,<1" },
     { name = "livekit-agents", marker = "extra == 'cloudflare'", specifier = ">=1.9.2,<1.10" },
     { name = "livekit-agents", marker = "extra == 'daily'", specifier = ">=1.9.2,<1.10" },
     { name = "livekit-agents", marker = "extra == 'livekit'", specifier = ">=1.9.1,<2" },
     { name = "livekit-agents", marker = "extra == 'registers'", specifier = ">=1.9.1,<2" },
-    { name = "livekit-plugins-ai-coustics", marker = "extra == 'noise'", specifier = "==0.3.1" },
+    { name = "livekit-plugins-ai-coustics", marker = "extra == 'livekit-cloud'", specifier = "==0.3.1" },
     { name = "livekit-plugins-anthropic", marker = "extra == 'anthropic'", specifier = "==1.9.6" },
     { name = "livekit-plugins-assemblyai", marker = "extra == 'assemblyai'", specifier = "==1.9.6" },
     { name = "livekit-plugins-asyncai", marker = "extra == 'asyncai'", specifier = "==1.9.6" },
@@ -4212,7 +4204,7 @@ requires-dist = [
     { name = "livekit-plugins-minimax-ai", marker = "extra == 'minimax'", specifier = "==1.9.6" },
     { name = "livekit-plugins-mistralai", marker = "extra == 'mistralai'", specifier = "==1.9.6" },
     { name = "livekit-plugins-murf", marker = "extra == 'murf'", specifier = "==1.9.6" },
-    { name = "livekit-plugins-noise-cancellation", marker = "extra == 'noise'", specifier = "==0.3.0" },
+    { name = "livekit-plugins-noise-cancellation", marker = "extra == 'livekit-cloud'", specifier = "==0.3.0" },
     { name = "livekit-plugins-openai", marker = "extra == 'openai'", specifier = "==1.9.6" },
     { name = "livekit-plugins-openai", marker = "extra == 'telnyx'", specifier = "==1.9.6" },
     { name = "livekit-plugins-openai", marker = "extra == 'together'", specifier = "==1.9.6" },
@@ -4237,7 +4229,6 @@ requires-dist = [
     { name = "openai", marker = "extra == 'pgvector'", specifier = "==3.57.0" },
     { name = "openai", marker = "extra == 'qdrant'", specifier = "==3.57.0" },
     { name = "packaging", specifier = ">=24,<27" },
-    { name = "pgvector", marker = "extra == 'pgvector'", specifier = "==0.5.0" },
     { name = "phonenumbers", marker = "extra == 'twilio'", specifier = "==9.0.42" },
     { name = "photonhq-api", marker = "extra == 'photon'", specifier = "==0.10.0" },
     { name = "pydantic", specifier = ">=2.13.4,<3" },
@@ -4267,10 +4258,11 @@ requires-dist = [
     { name = "shipvoice", extras = ["google"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["google-calendar"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["google-cloud"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["google-drive"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["groq"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["instantly"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["inworld"], marker = "extra == 'models'" },
-    { name = "shipvoice", extras = ["livekit", "serve", "plugins", "models", "anysfu", "registers"], marker = "extra == 'all'" },
+    { name = "shipvoice", extras = ["livekit", "serve", "plugins", "models", "anysfu", "registers", "livekit-cloud"], marker = "extra == 'all'" },
     { name = "shipvoice", extras = ["lmnt"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["mem0"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["meta"], marker = "extra == 'models'" },
@@ -4278,7 +4270,6 @@ requires-dist = [
     { name = "shipvoice", extras = ["minimax"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["mistralai"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["murf"], marker = "extra == 'models'" },
-    { name = "shipvoice", extras = ["noise"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["notion"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["openai"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["perplexity"], marker = "extra == 'models'" },
@@ -4308,9 +4299,9 @@ requires-dist = [
     { name = "shipvoice", extras = ["zep"], marker = "extra == 'plugins'" },
     { name = "slack-sdk", marker = "extra == 'slack'", specifier = "==3.46.0" },
     { name = "xdk", marker = "extra == 'x'", specifier = "==0.14.0" },
-    { name = "zep-cloud", marker = "extra == 'zep'", specifier = "==3.28.0" },
+    { name = "zep-cloud", marker = "extra == 'zep'", specifier = "==4.2.0" },
 ]
-provides-extras = ["livekit", "serve", "attio", "bigin", "calcom", "discord", "github", "gmail", "google-calendar", "instantly", "mem0", "meta-leads", "noise", "notion", "pgvector", "photon", "qdrant", "setmore", "slack", "teams", "treg", "twilio", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "anysfu", "registers", "all"]
+provides-extras = ["livekit", "serve", "attio", "bigin", "calcom", "discord", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "qdrant", "setmore", "slack", "teams", "treg", "twilio", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "anysfu", "registers", "all"]
 
 [[package]]
 name = "six"
@@ -4807,16 +4798,15 @@ wheels = [
 
 [[package]]
 name = "zep-cloud"
-version = "3.28.0"
+version = "4.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
     { name = "pydantic-core" },
-    { name = "python-dateutil" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ac/03/90e1ecca7eb5192d526d51dfbcd8ac8dc2646c72f59ee63b64b521a99372/zep_cloud-3.28.0.tar.gz", hash = "sha256:225d2d89eabe713bd4e3d5996b6783cd5d2f4dfae39c4e7ec841b1c71efed833", size = 107299, upload-time = "2026-08-11T21:51:42.043Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/66/c2/9efd64cc45e8fabbd907ad4dc9aa557eade2bd156f32ef4551f078611f82/zep_cloud-4.2.0.tar.gz", hash = "sha256:fc8881463299d073f9404b5b6f0daef8270775e18f40dbe93fe505deb11bdd93", size = 316558, upload-time = "2026-11-24T16:08:28.882Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5e/8b/6d7c7d92b7e25f8f3d2d69172156f60e9f02d21477763c470ff34bc6ac72/zep_cloud-3.28.0-py3-none-any.whl", hash = "sha256:12864e96a77cecd2685d069752a511ac65926184199cf2f44c23a26baced46ed", size = 188658, upload-time = "2026-08-11T21:51:40.374Z" },
+    { url = "https://files.pythonhosted.org/packages/29/37/0eea7eda162c53df5d471ef25654aaaac998c57fa079f2a958b998c53e9d/zep_cloud-4.2.0-py3-none-any.whl", hash = "sha256:8feed8e4a98270c53ba65831aa4e9049b9862d6b0758cabc10defa406950e295", size = 638239, upload-time = "2026-11-24T16:08:27.498Z" },
 ]
