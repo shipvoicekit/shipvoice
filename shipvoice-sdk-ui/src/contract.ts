@@ -63,6 +63,11 @@ export interface IntegrationUI {
   readonly Account?: ComponentType;
   /** Replaces the console's standard connect form when present. */
   readonly Connect?: ComponentType<ConnectProps>;
+  /**
+   * What each person connects of their own, such as their mailbox. The console draws it in
+   * their Settings, so a role that never opens Integrations reaches it too.
+   */
+  readonly Mine?: ComponentType;
   /** Drawn on a contact's page when present. */
   readonly ContactPanel?: ComponentType<ContactPanelProps>;
   readonly contract: typeof UI_CONTRACT_VERSION;

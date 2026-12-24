@@ -32,6 +32,7 @@ import { LayoutDashboard, Settings2, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { OverviewPanel } from "./overview.js";
+import { Returned } from "./returned.js";
 import { SettingsPanel } from "./settings.js";
 
 /** A signed-out person is told by the host itself, so the page says nothing. */
@@ -135,22 +136,7 @@ export function Gmail() {
       tab={tab}
       onTab={(id) => setTab(id)}
     >
-      {signIn?.result === "done" && (
-        <Alert>
-          <AlertDescription>
-            The mailbox is connected. The first read takes the last 30 days.
-          </AlertDescription>
-        </Alert>
-      )}
-      {signIn && signIn.result !== "done" && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            {signIn.result === "declined"
-              ? "Google sign-in was cancelled. Nothing was connected."
-              : (signIn.why ?? "Google did not accept the sign-in. Try again.")}
-          </AlertDescription>
-        </Alert>
-      )}
+      <Returned />
       {problem && !connecting && tab === "tools" && (
         <Alert variant="destructive">
           <AlertDescription>{problem}</AlertDescription>
