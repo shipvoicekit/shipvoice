@@ -214,7 +214,7 @@ export function X() {
             Connect the X account for {projectName}
           </h3>
           <p className="max-w-prose text-muted-foreground">
-            Sign in at X as the account ShipVoice AI posts and answers as. Use
+            Sign in at X as the account Hermes Agent posts and answers as. Use
             an account labelled as automated on X, not a person&apos;s own
             account. One X account per project; its posts and the people who
             write to it show here.

@@ -155,7 +155,7 @@ Run = Callable[[Context, Mapping[str, Any]], Awaitable[Mapping[str, Any]]]
 
 @dataclass(frozen=True)
 class Tool:
-    """One thing a connected integration lets an agent, or ShipVoice AI, do.
+    """One thing a connected integration lets an agent, or Hermes Agent, do.
 
     It runs in the Control Plane with the connection's Context; the call's
     agent reaches it through the host. 'id' is the snake_case name an agent

@@ -57,7 +57,7 @@ export type TregCall = {
   served_by: string | null;
   found: boolean;
   cost_usd: number;
-  /** A person's name, ShipVoice AI, or an agent's name. */
+  /** A person's name, Hermes Agent, or an agent's name. */
   asked_by: string;
 };
 
