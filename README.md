@@ -36,7 +36,7 @@ agent and add only the parts you need.
 | **Calls** | [Any SFU](#any-sfu) | Runs your agent on Cloudflare or Daily | `cloudflare`, `daily` |
 | **Knowing** | [Memory](#memory) | Remembers each caller between calls | `mem0`, `zep` |
 | | [Knowledge](#knowledge) | Answers from your own documents | `notion`, `google-drive` |
-| | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector`, `pinecone`, `weaviate`, `turbopuffer`, `zilliz` |
+| | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector`, `pinecone`, `weaviate`, `turbopuffer`, `zilliz`, `mongodb` |
 | **Doing** | [Plugins](#plugins) | Books, texts, emails and updates your CRM | one per plugin |
 | | [Build your own](#build-your-own-plugin) | Adds the service you use | |
 
@@ -212,7 +212,7 @@ It reads only what you list, and a slow database never stops the call. Sources:
 
 ### Vector databases
 
-[Qdrant](https://docs.shipvoice.dev/vectordb/qdrant), [pgvector](https://docs.shipvoice.dev/vectordb/pgvector), [Pinecone](https://docs.shipvoice.dev/vectordb/pinecone), [Weaviate](https://docs.shipvoice.dev/vectordb/weaviate), [Turbopuffer](https://docs.shipvoice.dev/vectordb/turbopuffer) and [Zilliz](https://docs.shipvoice.dev/vectordb/zilliz) work the same way in `Knowledge`,
+[Qdrant](https://docs.shipvoice.dev/vectordb/qdrant), [pgvector](https://docs.shipvoice.dev/vectordb/pgvector), [Pinecone](https://docs.shipvoice.dev/vectordb/pinecone), [Weaviate](https://docs.shipvoice.dev/vectordb/weaviate), [Turbopuffer](https://docs.shipvoice.dev/vectordb/turbopuffer), [Zilliz](https://docs.shipvoice.dev/vectordb/zilliz) and [MongoDB Atlas](https://docs.shipvoice.dev/vectordb/mongodb) work the same way in `Knowledge`,
 so you can change one for another. To bring your own, write a `shipvoice.vectordb.VectorDB`.
 
 ## Plugins
