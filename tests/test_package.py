@@ -114,7 +114,7 @@ def test_the_wheel_holds_the_sdk_every_plugin_model_and_transport(wheel):
     }
     assert len(models) == 37
     anysfu = {n.split("/")[2] for n in code if n.startswith("shipvoice/anysfu/")}
-    assert anysfu == {"_core", "transports"}
+    assert anysfu == {"_core", "dispatch", "transports"}
     transports = {
         n.split("/")[3]
         for n in code
@@ -122,7 +122,7 @@ def test_the_wheel_holds_the_sdk_every_plugin_model_and_transport(wheel):
     }
     assert transports == {"cloudflare", "daily"}
     assert "shipvoice/anysfu/transports/cloudflare/static/index.html" in code
-    for typed in ("_core", "transports/cloudflare", "transports/daily"):
+    for typed in ("_core", "dispatch", "transports/cloudflare", "transports/daily"):
         assert f"shipvoice/anysfu/{typed}/py.typed" in code
     for empty in (
         "shipvoice/",

@@ -45,6 +45,7 @@ With phone calls on: ``POST /sip/webhook`` (Cloudflare's signed SIP events),
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -57,12 +58,13 @@ import aiohttp
 from aiohttp import web
 from livekit.agents import AgentServer
 
-from shipvoice.anysfu._core.capacity import Full, Reservation
+from shipvoice.anysfu._core.capacity import RESERVE_TTL_S, Full, Reservation
 from shipvoice.anysfu._core.runner import CallRunner
 from shipvoice.anysfu._core.serve import CAPACITY, serve
 
 from . import phone as _phone
 from .api import CloudflareError, RealtimeSFU
+from .fleet import make_dispatcher
 from .phone import DialConfig, PhoneConfig, PhoneLine
 from .transport import CloudflareAdapters, CloudflareTransport
 
@@ -98,6 +100,9 @@ def run_app(
     Commands: ``start`` or ``dev`` (or none) serve; ``phone-setup`` creates the SIP dial-in
     address for phone calls and saves it to .env. With ``CF_SIP_CONFIG_ID`` and
     ``CF_SIP_SIGNING_SECRET`` set, the server answers phone calls as well as browser calls.
+
+    With ``SHIPVOICE_DISPATCH_URL`` (a Redis) on every server, they share the calls between
+    them and any load balancer will do: see ``shipvoice.anysfu.dispatch``.
     """
     app_id = app_id or os.environ.get("CF_APP_ID", "")
     app_secret = app_secret or os.environ.get("CF_APP_SECRET", "")
@@ -139,6 +144,15 @@ def run_app(
             "all the servers (the load balancer), and BOX_URL to this one's own."
         )
 
+    try:
+        _check_dispatch(
+            os.environ.get("SHIPVOICE_DISPATCH_URL", ""),
+            os.environ.get("CF_TRANSPORT", "ws"),
+            box_url,
+        )
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
+
     async def make_app(url: str) -> web.Application:
         return create_app(
             server,
@@ -159,6 +173,15 @@ def run_app(
         tunnel=tunnel,
         help_text=_HELP,
     )
+
+
+def _check_dispatch(url: str, transport: str, box_url: str) -> None:
+    if url and transport != "webrtc" and not box_url:
+        raise ValueError(
+            "SHIPVOICE_DISPATCH_URL needs CF_TRANSPORT=webrtc: in the default ws mode "
+            "Cloudflare dials the one server that has the call, and cannot tell it from "
+            "the others. (Or give every server an address of its own in BOX_URL.)"
+        )
 
 
 def _dial(args: list[str], port: int) -> int:
@@ -227,12 +250,17 @@ class _State:
         sfu: RealtimeSFU | None,
         public_url: str,
         box_url: str,
+        dispatching: bool,
     ) -> None:
         self.runner = CallRunner(server)
         self.sfu = sfu
         self.public_url = public_url
         self.box_url = box_url
-        self.shared = box_url != public_url  # many servers behind public_url
+        self.own_url = box_url != public_url  # this server has an address of its own
+        self.shared = self.own_url or dispatching  # many servers behind public_url
+        self.dispatch: Any = (
+            None  # shipvoice.anysfu.dispatch, with SHIPVOICE_DISPATCH_URL
+        )
         self.adapters: CloudflareAdapters | None = None
         self.http: aiohttp.ClientSession | None = None
         self.calls: dict[
@@ -257,19 +285,33 @@ def create_app(
     transport: str | None = None,
     dial: DialConfig | None = None,
     twilio: Any = None,
+    dispatch_url: str | None = None,
 ) -> web.Application:
     """The aiohttp app ``run_app`` serves. Use it to mount the agent in your own app, or to
     test with a stand-in ``sfu``. With ``phone``, it also answers that SIP address's calls
     and, if ``sync_webhook``, points the address's webhook at ``public_url`` on startup.
     ``box_url`` (default ``public_url``) is this server's own address when many servers sit
-    behind ``public_url``: the adapters dial it and ``/api/call`` hands it to the browser."""
+    behind ``public_url``: the adapters dial it and ``/api/call`` hands it to the browser.
+    ``dispatch_url`` (default ``SHIPVOICE_DISPATCH_URL``) is the Redis through which many
+    servers share their calls."""
     transport = transport or os.environ.get("CF_TRANSPORT", "ws")
     if transport not in ("ws", "webrtc"):
         raise ValueError(f"CF_TRANSPORT must be ws or webrtc, not {transport!r}")
+    if dispatch_url is None:
+        dispatch_url = os.environ.get("SHIPVOICE_DISPATCH_URL", "")
+    _check_dispatch(dispatch_url, transport, box_url or "")
     st = _State(
-        server, sfu, public_url.rstrip("/"), (box_url or public_url).rstrip("/")
+        server,
+        sfu,
+        public_url.rstrip("/"),
+        (box_url or public_url).rstrip("/"),
+        bool(dispatch_url),
     )
-    app = web.Application(middlewares=[_errors])
+    middlewares: list[Any] = [_errors]
+    if dispatch_url:
+        st.dispatch = make_dispatcher(dispatch_url, st, phone, dial)
+        middlewares.append(st.dispatch.middleware)
+    app = web.Application(middlewares=middlewares)
     app[_STATE] = st
     app[CAPACITY] = st.runner.capacity
 
@@ -287,7 +329,7 @@ def create_app(
         else:
             st.adapters = CloudflareAdapters(st.sfu, st.box_url)
         await st.runner.start()
-        if st.shared:
+        if st.own_url:
             logger.info(
                 "one of many servers: this one is %s, all are at %s",
                 st.box_url,
@@ -324,6 +366,14 @@ def create_app(
                     st.public_url,
                     _phone.TWIML_PATH,
                 )
+        if st.dispatch is not None:
+            # the same routes again, where what other workers pass on is run
+            private = web.Application(middlewares=[_errors])
+            private[_STATE] = st
+            add_routes(private)
+            await st.dispatch.start(private)
+            if st.phone is not None:
+                st.phone.dispatch = st.dispatch
 
     async def shutdown(_: web.Application) -> None:
         if st.phone is not None:
@@ -331,6 +381,8 @@ def create_app(
             if st.phone.twilio is not None and twilio is None:
                 await st.phone.twilio.aclose()
         await st.runner.aclose()
+        if st.dispatch is not None:
+            await st.dispatch.aclose()
         if st.adapters is not None:
             await st.adapters.close_all()
         if st.http is not None:
@@ -343,44 +395,50 @@ def create_app(
     app.on_startup.append(startup)
     app.on_shutdown.append(stopping)  # before aiohttp waits for open sockets
     app.on_cleanup.append(shutdown)
-    if playground:
-        app.router.add_get("/", _index)
-    app.router.add_post("/api/publish", _publish)
-    app.router.add_post("/api/call", _call)
-    app.router.add_post("/api/answer", _answer)
-    app.router.add_post("/api/hangup", _hangup)
-    app.router.add_post("/api/video", _video)
-    app.router.add_get("/api/events", _events)
-    app.router.add_get("/api/stats", _stats)
-    app.router.add_get("/cf-adapter/{call_id}/{direction}", _adapter_ws)
-    app.add_routes(st.runner.capacity.routes())
-    if phone is not None:
-        app.router.add_post(_phone.WEBHOOK_PATH, _sip_webhook)
-        app.router.add_get("/api/phone", _phone_stats)
 
-        async def twiml(request: web.Request) -> web.Response:
-            # With one server, a full one says so here: Twilio then tries the number's
-            # fallback URL. With many, this answer does not pick the server (the SIP webhook
-            # that follows does), so any server answers it, full or not.
-            # An outbound call (?dial=) took its place before ringing.
-            if not request.query.get("dial"):
-                reason = None if st.shared else await st.runner.capacity.reason_full()
-                if reason is not None:
-                    st.runner.capacity.refused[reason] += 1
-                    return st.runner.capacity.full_response(reason)
-            return await _phone.twiml(request, phone, st.phone)
+    def add_routes(app: web.Application) -> None:
+        if playground:
+            app.router.add_get("/", _index)
+        app.router.add_post("/api/publish", _publish)
+        app.router.add_post("/api/call", _call)
+        app.router.add_post("/api/answer", _answer)
+        app.router.add_post("/api/hangup", _hangup)
+        app.router.add_post("/api/video", _video)
+        app.router.add_get("/api/events", _events)
+        app.router.add_get("/api/stats", _stats)
+        app.router.add_get("/cf-adapter/{call_id}/{direction}", _adapter_ws)
+        app.add_routes(st.runner.capacity.routes())
+        if phone is not None:
+            app.router.add_post(_phone.WEBHOOK_PATH, _sip_webhook)
+            app.router.add_get("/api/phone", _phone_stats)
 
-        async def status(request: web.Request) -> web.Response:
-            return await _phone.twilio_status(request, phone, st.phone)
+            async def twiml(request: web.Request) -> web.Response:
+                # With one server, a full one says so here: Twilio then tries the number's
+                # fallback URL. With many, this answer does not pick the server (the SIP webhook
+                # that follows does), so any server answers it, full or not.
+                # An outbound call (?dial=) took its place before ringing.
+                if not request.query.get("dial"):
+                    reason = (
+                        None if st.shared else await st.runner.capacity.reason_full()
+                    )
+                    if reason is not None:
+                        st.runner.capacity.refused[reason] += 1
+                        return st.runner.capacity.full_response(reason)
+                return await _phone.twiml(request, phone, st.phone)
 
-        async def dial_call(request: web.Request) -> web.Response:
-            if st.phone is None:
-                raise web.HTTPServiceUnavailable()
-            return await st.phone.dial_request(request)
+            async def status(request: web.Request) -> web.Response:
+                return await _phone.twilio_status(request, phone, st.phone)
 
-        app.router.add_route("*", _phone.TWIML_PATH + "/{token}", twiml)
-        app.router.add_post(_phone.STATUS_PATH + "/{token}", status)
-        app.router.add_post(_phone.DIAL_PATH + "/{token}", dial_call)
+            async def dial_call(request: web.Request) -> web.Response:
+                if st.phone is None:
+                    raise web.HTTPServiceUnavailable()
+                return await st.phone.dial_request(request)
+
+            app.router.add_route("*", _phone.TWIML_PATH + "/{token}", twiml)
+            app.router.add_post(_phone.STATUS_PATH + "/{token}", status)
+            app.router.add_post(_phone.DIAL_PATH + "/{token}", dial_call)
+
+    add_routes(app)
     return app
 
 
@@ -437,7 +495,10 @@ async def _call(request: web.Request) -> web.Response:
     st.calls[t.id] = (browser_session, t)
     st.held[t.id] = held
     # with many servers, the rest of this call (answer, stats, hang-up) must reach this one
-    box = st.box_url if st.shared else ""
+    box = st.box_url if st.own_url else ""
+    if st.dispatch is not None:
+        await st.dispatch.own(t.id, "browser")
+        _keep_task(_disown_when_over(st, t))
     return web.json_response(
         {"callId": t.id, "offer": pulled["sessionDescription"], "box": box}
     )
@@ -502,13 +563,25 @@ async def _video(request: web.Request) -> web.Response:
     )
     # The browser starts sending only once it has this answer, so the adapter is made after
     # we reply: connect_video waits for the track's first frames at the SFU.
-    task = asyncio.create_task(_connect_video(st, t, browser_session))
-    _background.add(task)
-    task.add_done_callback(_background.discard)
+    _keep_task(_connect_video(st, t, browser_session))
     return web.json_response({"answer": answer})
 
 
 _background: set[asyncio.Task[None]] = set()
+
+
+def _keep_task(coro: Any) -> None:
+    task = asyncio.create_task(coro)
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+async def _disown_when_over(st: _State, t: CloudflareTransport) -> None:
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(t.closed.wait(), RESERVE_TTL_S)
+    if t.id in st.started:  # else the browser never answered
+        await t.closed.wait()
+    await st.dispatch.disown(t.id)
 
 
 async def _connect_video(
@@ -588,6 +661,8 @@ environment:
   PORT                       port to listen on (default 8080)
   CF_TRANSPORT               ws (default) or webrtc
   BOX_URL                    with many servers behind PUBLIC_URL: this server's own https URL
+  SHIPVOICE_DISPATCH_URL     many servers behind any load balancer: the Redis they share
+                             (experimental; needs CF_TRANSPORT=webrtc)
   CF_SIP_*                   phone calls: written by phone-setup
   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER
                              calling out (dial): Twilio places calls from that number

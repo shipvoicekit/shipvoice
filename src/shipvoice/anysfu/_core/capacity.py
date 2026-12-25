@@ -60,6 +60,7 @@ class Reservation:
 
     def release(self) -> None:
         self._capacity._reservations.discard(self)
+        self._capacity._changed()
 
 
 class Capacity:
@@ -86,6 +87,12 @@ class Capacity:
         self._idle.set()
         self._load = 0.0
         self._load_at = -math.inf
+        # set while this box shares its calls with others (shipvoice.anysfu.dispatch)
+        self.dispatcher: Any = None
+
+    def _changed(self) -> None:
+        if self.dispatcher is not None:
+            self.dispatcher.changed()
 
     @classmethod
     def from_env(cls, server: AgentServer, environ: Any = None) -> Capacity:
@@ -161,17 +168,20 @@ class Capacity:
         r = Reservation(self)
         self._reservations.add(r)
         self._idle.clear()
+        self._changed()
         return r
 
     def call_started(self) -> None:
         self.running += 1
         self.started += 1
         self._idle.clear()
+        self._changed()
 
     def call_ended(self) -> None:
         self.running = max(self.running - 1, 0)
         if self.running == 0:
             self._idle.set()
+        self._changed()
 
     # -- drain ---------------------------------------------------------------------------
 
@@ -179,6 +189,11 @@ class Capacity:
         """Refuse new calls and wait for the live ones to end, up to ``drain_timeout``.
         True if every call ended in time."""
         self.draining = True
+        self._changed()
+        if self.dispatcher is not None:
+            # a deploy stops these workers often: finish answering what was accepted
+            while self.active > self.running:
+                await asyncio.sleep(0.1)
         self._reservations.clear()  # a call not started yet won't start now
         if self.running == 0:
             return True
@@ -209,6 +224,8 @@ class Capacity:
 
     async def _readyz(self, _: web.Request) -> web.Response:
         reason = await self.reason_full()
+        if self.dispatcher is not None and reason != "draining":
+            reason = None  # full, it still passes calls on to the others
         if reason is None:
             return web.Response(text="ready\n")
         return web.Response(
@@ -270,3 +287,5 @@ class _Registry:
         yield GaugeMetricFamily(
             "shipvoice_draining", "1 while the box drains", int(c.draining)
         )
+        if c.dispatcher is not None:
+            yield from c.dispatcher.collect()

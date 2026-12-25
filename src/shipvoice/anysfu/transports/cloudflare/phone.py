@@ -25,7 +25,8 @@ Calling out (``dial``): Cloudflare SIP only receives calls, so Twilio places the
 first. Twilio calls this SIP address with ``destination=out-<dial id>``; the webhook answers
 it with the agent's track, and that leg's TwiML then dials the customer. The agent starts
 when Twilio says the customer answered, so it can speak at once. Hang-up and transfer go
-through Twilio. One server only: Cloudflare's webhook must reach the server that dialed.
+through Twilio. Cloudflare's webhook must reach the server that dialed: with many servers,
+the dispatcher (``SHIPVOICE_DISPATCH_URL``) sees to that.
 
 Limits of the beta: no DTMF (SIP INFO returns 405), no SIP transfer (REFER returns 405),
 no dial-out from Cloudflare itself, and an SFU update can drop a live call.
@@ -513,6 +514,7 @@ class PhoneLine:
         it and another box can take the call, and each box watches its own calls end."""
         self.runner = runner
         self.shared = shared
+        self.dispatch: Any = None  # shipvoice.anysfu.dispatch, set once it runs
         self.sfu = sfu
         self.adapters = adapters
         self.app_id = app_id
@@ -592,6 +594,11 @@ class PhoneLine:
                 # one box: turn the call away now, so the provider can try elsewhere
                 self._spawn(self._turn_away(call_id, e.reason))
             else:
+                if self.dispatch is not None and not await self.dispatch.own(
+                    call_id, "in"
+                ):
+                    held.release()  # the same event, sent twice: another worker has it
+                    return web.Response(status=204)
                 self._spawn(self._answer(call_id, held))
         elif kind == "sip.call_connected":
             self._connected.setdefault(call_id, asyncio.Event()).set()
@@ -649,6 +656,8 @@ class PhoneLine:
             t.sip_call_id = call_id
             dial.call_id = call_id
             dial.held = None  # this call's place is ours now
+            if self.dispatch is not None:
+                await self.dispatch.note(dial.id, alias=call_id)
         else:
             t = (
                 WebRTCPhoneTransport(self.sfu, call_id)
@@ -800,10 +809,10 @@ class PhoneLine:
                 "TWILIO_PHONE_NUMBER",
                 503,
             )
-        if self.shared:
+        if self.shared and self.dispatch is None:
             raise DialRefused(
                 "calling out works on one server only: Cloudflare's webhook must reach the "
-                "server that dialed (unset BOX_URL)",
+                "server that dialed (unset BOX_URL, or set SHIPVOICE_DISPATCH_URL)",
                 503,
             )
         if not (self.config.twiml_token and self.config.password and self.public_url):
@@ -836,6 +845,8 @@ class PhoneLine:
             id=secrets.token_hex(16), number=number, metadata=meta, t=t, held=held
         )
         self.dials[d.id] = d
+        if self.dispatch is not None:
+            await self.dispatch.own(d.id, "out")
         try:
             # the agent's track first, so the customer hears it from the first frame
             if isinstance(t, WebRTCPhoneTransport):
@@ -868,6 +879,8 @@ class PhoneLine:
             await self._finish_dial(d, "could not start")
             raise
         t.mark("bridging")
+        if self.dispatch is not None:
+            await self.dispatch.note(d.id, sid=d.sid)
         d.timer = asyncio.create_task(
             self._dial_timeout(d, BRIDGE_TIMEOUT_S + RING_S + ANSWER_GRACE_S)
         )
@@ -1071,6 +1084,11 @@ class PhoneLine:
         if d.held is not None:
             d.held.release()
             d.held = None
+        if self.dispatch is not None:
+            # after a transfer, Twilio still comes back to say how it went
+            moved = d.id in self.transfers and self.dial_config is not None
+            keep = self.dial_config.max_call_s if moved else 0
+            await self.dispatch.disown(d.id, findable_s=keep)
         if not d.call_id:  # never bridged: its transport never ran
             await d.t.aclose()
         logger.info(
@@ -1096,6 +1114,8 @@ class PhoneLine:
     def _forget(self, call_id: str) -> None:
         self.calls.pop(call_id, None)
         self._connected.pop(call_id, None)
+        if self.dispatch is not None:
+            self._spawn(self.dispatch.disown(call_id))
 
     async def _wait_connected(self, call_id: str, state: dict) -> dict:
         """Accept can return ACCEPTED before CONNECTED: wait for the webhook, or poll."""
