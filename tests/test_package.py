@@ -144,6 +144,8 @@ def test_the_wheel_holds_the_sdk_every_plugin_model_and_transport(wheel):
         "isolation",
         "knowledge",
         "vectordb",
+        "storage",
+        "cache",
     }
     assert top & PRO_NAMES == set()
 
