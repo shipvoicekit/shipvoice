@@ -45,10 +45,14 @@ class Setmore:
             return httpx.Response(
                 200,
                 json={
+                    "response": True,
                     "data": {
-                        "access_token": f"at-{self.tokens}",
-                        "expires_in": 604799,
-                    }
+                        "token": {
+                            "access_token": f"at-{self.tokens}",
+                            "token_type": "BEARER",
+                            "expires_in": 604799,
+                        }
+                    },
                 },
             )
         if not request.headers.get("authorization", "").startswith("Bearer at-"):
