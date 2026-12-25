@@ -211,6 +211,17 @@ jobs:
   all:
     name: all extras and the wheel
     runs-on: ubuntu-24.04
+    # A real Weaviate for tests/vectordb/weaviate, which skip without one.
+    services:
+      weaviate:
+        image: cr.weaviate.io/semitechnologies/weaviate:1.40.2
+        ports: ["8080:8080", "50051:50051"]
+        env:
+          AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "true"
+          PERSISTENCE_DATA_PATH: /var/lib/weaviate
+          CLUSTER_HOSTNAME: node1
+    env:
+      SHIPVOICE_TEST_WEAVIATE: "127.0.0.1:8080:50051"
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
