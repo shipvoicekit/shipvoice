@@ -319,6 +319,36 @@ async def test_what_the_agent_says_reaches_a_page_on_another_worker(browsers):
     assert ws.closed
 
 
+async def test_a_crash_elsewhere_leaves_a_calls_captions_alone(browsers):
+    f = browsers
+    call_id = await browser_call(f)
+    (name,) = [n for n in NAMES if call_id in f.st(n).calls]
+    healthy, dead = f.others(name)
+    path = f"api/events?callId={call_id}"
+    ws = await f.lb.ws_connect(f"/{healthy}/{path}")
+    t = f.st(name).calls[call_id][1]
+    await wait_for(lambda: t.text._subscribers)
+    gone = f.dispatcher(dead).id
+    await f.crash(dead)
+    link = f.dispatcher(name).link
+
+    async def cleaned() -> bool:
+        return gone not in await link.redis.smembers(link.keys.workers)
+
+    for _ in range(100):
+        if await cleaned():
+            break
+        await asyncio.sleep(0.1)
+    assert await cleaned()
+    # a page whose own socket was on the crashed worker opens it again, anywhere
+    again = await f.lb.ws_connect(f"/{healthy}/{path}")
+    await wait_for(lambda: len(t.text._subscribers) == 2)
+    t.text.emit({"type": "test", "n": 1})
+    for page in (ws, again):
+        while json.loads((await page.receive(timeout=5)).data)["type"] != "test":
+            pass
+
+
 async def test_a_stopping_worker_keeps_its_call_and_gets_no_new_one(browsers):
     f = browsers
     call_id = await browser_call(f)
