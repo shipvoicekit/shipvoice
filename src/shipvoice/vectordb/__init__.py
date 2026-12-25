@@ -10,7 +10,7 @@ with OpenAI by default, or with any embedding function you pass:
 
 A database here is three calls, `index`, `query` and `delete`, plus `stored`,
 which says what a collection holds so `Knowledge.sync` can skip what has not
-changed.
+changed. `check` tells whether the credentials work, without writing.
 
 Each stored document records which embedding made its vector. Writing to, or
 searching, a collection with a different embedding or vector size raises
@@ -29,6 +29,9 @@ from pydantic import BaseModel
 #: Turns texts into vectors, one per text, in order.
 Embed = Callable[[list[str]], Awaitable[list[list[float]]]]
 
+
+#: The collection `VectorDB.check` reads; nothing is ever written to it.
+CHECK_COLLECTION = "shipvoice-check"
 
 #: The metadata key that records which embedding made a document's vector.
 EMBEDDING_KEY = "embedding"
@@ -156,6 +159,12 @@ class VectorDB(ABC):
             )
         return signature
 
+    async def check(self) -> None:
+        """Raise if the database can't be reached with these credentials: the
+        cheap call a settings page makes when the key is saved. It reads one
+        collection that is never written, and changes nothing."""
+        await self.stored(CHECK_COLLECTION)
+
     @abstractmethod
     async def upsert(
         self, collection: str, docs: list[Document], vectors: list[list[float]]
@@ -183,6 +192,7 @@ class VectorDB(ABC):
 
 
 __all__ = [
+    "CHECK_COLLECTION",
     "EMBEDDING_KEY",
     "Document",
     "Embed",
