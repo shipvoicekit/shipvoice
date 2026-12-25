@@ -1,0 +1,17 @@
+[project]
+name = "example-cloudflare-meeting"
+version = "0.1.0"
+description = "A LiveKit Agents voice agent in a Cloudflare RealtimeKit meeting via ShipVoice transports"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+    "shipvoice[cloudflare]",
+    "livekit-plugins-silero>=1.9,<2",
+    "python-dotenv>=1.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+shipvoice = { path = "../../..", editable = true }

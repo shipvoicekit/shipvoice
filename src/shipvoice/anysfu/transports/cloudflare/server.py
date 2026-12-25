@@ -65,6 +65,7 @@ from shipvoice.anysfu._core.serve import CAPACITY, serve
 from . import phone as _phone
 from .api import CloudflareError, RealtimeSFU
 from .fleet import make_dispatcher
+from .mode import check_options, hint, pick_mode
 from .phone import DialConfig, PhoneConfig, PhoneLine
 from .transport import CloudflareAdapters, CloudflareTransport
 
@@ -81,12 +82,23 @@ def run_app(
     app_secret: str | None = None,
     public_url: str | None = None,
     box_url: str | None = None,
-    host: str = "0.0.0.0",
+    host: str | None = None,
     port: int | None = None,
-    tunnel: bool = True,
-    playground: bool = True,
+    tunnel: bool | None = None,
+    playground: bool | None = None,
+    mode: str | None = None,
+    engine: str | None = None,
+    rtk_app_id: str | None = None,
+    meeting_id: str | None = None,
+    agent_name: str | None = None,
 ) -> None:
-    """Serve ``server``'s entrypoint on Cloudflare Realtime SFU (blocking).
+    """Serve ``server``'s entrypoint on Cloudflare (blocking).
+
+    ``mode="call"``, the default, answers browser and phone calls on Realtime SFU.
+    ``mode="meeting"`` (experimental) joins one RealtimeKit meeting instead: see
+    ``realtimekit``. ``mode`` falls back to CF_MODE. ``engine``, ``rtk_app_id``,
+    ``meeting_id`` and ``agent_name`` (the name people see) belong to meetings, everything
+    else here to calls, and neither mode takes the other's options.
 
     Arguments fall back to the environment: ``app_id`` CF_APP_ID, ``app_secret``
     CF_APP_SECRET, ``public_url`` PUBLIC_URL, ``box_url`` BOX_URL, ``port`` PORT (8080).
@@ -101,15 +113,48 @@ def run_app(
     address for phone calls and saves it to .env. With ``CF_SIP_CONFIG_ID`` and
     ``CF_SIP_SIGNING_SECRET`` set, the server answers phone calls as well as browser calls.
 
-    With ``SHIPVOICE_DISPATCH_URL`` (a Redis) on every server, they share the calls between
+    With ``SHIPVOICE_DISPATCH_URL`` (a Redis) on every server, they share their calls between
     them and any load balancer will do: see ``shipvoice.anysfu.dispatch``.
     """
+    command = sys.argv[1] if len(sys.argv) > 1 else "start"
+    mode = pick_mode(mode, os.environ)
+    check_options(
+        mode,
+        {
+            "app_id": app_id,
+            "app_secret": app_secret,
+            "public_url": public_url,
+            "box_url": box_url,
+            "host": host,
+            "port": port,
+            "tunnel": tunnel,
+            "playground": playground,
+            "engine": engine,
+            "rtk_app_id": rtk_app_id,
+            "meeting_id": meeting_id,
+            "agent_name": agent_name,
+        },
+        command,
+    )
+    if mode == "meeting":
+        from . import realtimekit  # only here: calls never load it
+
+        realtimekit.run_app(
+            server,
+            engine=engine,
+            rtk_app_id=rtk_app_id,
+            meeting_id=meeting_id,
+            agent_name=agent_name,
+        )
+        return
+    host = "0.0.0.0" if host is None else host
+    tunnel = True if tunnel is None else tunnel
+    playground = True if playground is None else playground
     app_id = app_id or os.environ.get("CF_APP_ID", "")
     app_secret = app_secret or os.environ.get("CF_APP_SECRET", "")
     port = port or int(os.environ.get("PORT", "8080"))
     public_url = public_url or os.environ.get("PUBLIC_URL", "")
     box_url = (box_url or os.environ.get("BOX_URL", "")).rstrip("/")
-    command = sys.argv[1] if len(sys.argv) > 1 else "start"
     if command not in ("-h", "--help", "help"):
         missing = [
             n
@@ -119,6 +164,14 @@ def run_app(
         if missing:
             raise SystemExit(
                 f"missing {', '.join(missing)} (Cloudflare Realtime SFU app)"
+                + hint(
+                    "call",
+                    {
+                        **os.environ,
+                        "CF_APP_ID": app_id,
+                        "CF_APP_SECRET": app_secret,
+                    },
+                )
             )
     if command == "phone-setup":
         if not logging.getLogger().handlers:
@@ -679,4 +732,7 @@ environment:
 
   /healthz, /readyz and /metrics report health, readiness and load. The first SIGTERM or
   Ctrl-C stops new calls and waits for live ones; a second stops at once.
+
+To join a RealtimeKit meeting instead, pass mode="meeting" to run_app or set
+CF_MODE=meeting, then run this again for that mode's help.
 """
