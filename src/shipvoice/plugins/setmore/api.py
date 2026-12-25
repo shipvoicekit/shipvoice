@@ -6,10 +6,10 @@ Setmore for API access and pastes the refresh token Setmore emails them; it
 does not end. It buys an access token that lives about 7 days, kept here per
 refresh token and bought again when Setmore says it ended.
 
-One connection books one staff member (the lawyer) for one free service,
-the way a Cal.com connection books one event type. A paid consult is never
-booked by phone: the agent sends the service's own booking page, where the
-caller pays.
+One calendar here books one staff member for one service, the way a Cal.com
+connection books one event type. The account's owner says what agents do with
+each service: book it on the call, send the booking page (where the caller can
+pay), or not offer it (offer).
 
 Setmore v2 cannot find a customer by phone, so a returning caller's customer
 is read off their earlier booking (customer_of), and a new caller is made a
@@ -21,11 +21,12 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -40,6 +41,7 @@ from shipvoice.sdk.plugins.booking import (
 
 SETMORE = "https://developer.setmore.com/api/v2"
 TIMEOUT_S = 10.0
+NOT_OPEN = "That time is not open. Offer the caller the next open times."
 # Setmore's access token lives 604,799 seconds; it is bought again an hour
 # before that, or as soon as Setmore answers 401.
 TOKEN_S = 604_799
@@ -75,6 +77,14 @@ def _at(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
+def _length(booking: dict[str, Any], otherwise: int) -> int:
+    """How long a booking runs, in minutes."""
+    start, end = booking.get("start_at"), booking.get("end_at")
+    if not start or not end:
+        return otherwise
+    return int((_at(end) - _at(start)).total_seconds() // 60)
+
+
 def _stamp(moment: datetime) -> str:
     """RFC 3339 with its offset, in whole seconds, as Setmore takes it."""
     return moment.replace(microsecond=0).isoformat()
@@ -96,8 +106,10 @@ async def access_token(client: httpx.AsyncClient, refresh_token: str) -> str:
             params={"refreshToken": refresh_token.strip()},
             timeout=TIMEOUT_S,
         )
-        got = _data(answer) if answer.status_code == 200 else {}
-        token = got.get("access_token") if isinstance(got, dict) else None
+        data = _data(answer) if answer.status_code == 200 else {}
+        got = data.get("token") if isinstance(data, dict) else None
+        got = got if isinstance(got, dict) else {}
+        token = got.get("access_token")
         if not token:
             said = _said(answer)
             raise CalendarRefused(
@@ -120,14 +132,40 @@ def forget_all() -> None:
 
 
 @dataclass(frozen=True)
-class ConsultType:
-    """A service of the staff member's, as the agent tells a caller about it."""
+class Service:
+    """A service on the account, as the agent tells a caller about it."""
 
     id: str
     title: str
     minutes: int
     cost: float
     currency: str
+    # Who on the account does it.
+    staff_ids: tuple[str, ...] = ()
+
+
+Offer = Literal["book", "link", "off"]
+OFFERS: tuple[Offer, ...] = ("book", "link", "off")
+# The connection's value that keeps the choices made, as JSON: service id to offer.
+CHOICES = "services"
+
+
+def choices(values: Mapping[str, str]) -> dict[str, Offer]:
+    """What was chosen for each service, by the service's id."""
+    try:
+        kept = json.loads(values.get(CHOICES) or "{}")
+    except ValueError:
+        return {}
+    if not isinstance(kept, dict):
+        return {}
+    return {str(k): v for k, v in kept.items() if v in OFFERS}
+
+
+def offer(values: Mapping[str, str], service: Service) -> Offer:
+    """What an agent does with a service on a call. Until someone chooses, a
+    free one is booked and a paid one is sent as the booking page, where the
+    caller can pay."""
+    return choices(values).get(service.id) or ("link" if service.cost else "book")
 
 
 @dataclass(frozen=True)
@@ -168,15 +206,26 @@ class SetmoreCalendar:
         self, client: httpx.AsyncClient, day: date, zone: ZoneInfo
     ) -> list[datetime]:
         service = await self._service(client)
+        minutes = int(service.get("duration") or 30)
+        return await self._slots(client, service["account_id"], minutes, day, zone)
+
+    async def _slots(
+        self,
+        client: httpx.AsyncClient,
+        account_id: str,
+        minutes: int,
+        day: date,
+        zone: ZoneInfo,
+    ) -> list[datetime]:
         start = datetime.combine(day, datetime.min.time(), tzinfo=zone)
         answer = await self.request(
             client,
             "GET",
             "/slots",
             params={
-                "account_id": service["account_id"],
+                "account_id": account_id,
                 "provider_id": self.staff_id,
-                "duration": int(service.get("duration") or 30),
+                "duration": minutes,
                 "start_at": _stamp(start),
                 "end_at": _stamp(start + timedelta(days=1)),
                 "timezone": str(zone),
@@ -281,6 +330,34 @@ class SetmoreCalendar:
         found = await self._booking(client, external_id)
         return "cancelled" if found.get("status") == "CANCELLED" else None
 
+    async def _offers(
+        self,
+        client: httpx.AsyncClient,
+        found: dict[str, Any],
+        minutes: int,
+        start: datetime,
+        zone: ZoneInfo,
+    ) -> bool:
+        """Whether the booking's own staff member is open for it at a time."""
+        with_them = replace(self, staff_id=str(found.get("provider_id") or ""))
+        day = start.astimezone(zone).date()
+        account = str(found.get("account_id") or "")
+        times = await with_them._slots(client, account, minutes, day, zone)
+        return any(abs((t - start).total_seconds()) < 60 for t in times)
+
+    async def can_move(
+        self,
+        client: httpx.AsyncClient,
+        external_id: str,
+        *,
+        start: datetime,
+        zone: ZoneInfo,
+    ) -> bool:
+        """Whether a booking can move to a time: open in the staff member's
+        working hours and clear of their other bookings."""
+        found = await self._booking(client, external_id)
+        return await self._offers(client, found, _length(found, 30), start, zone)
+
     async def move(
         self,
         client: httpx.AsyncClient,
@@ -290,13 +367,12 @@ class SetmoreCalendar:
         zone: ZoneInfo,
         minutes: int,
     ) -> Booked:
-        """Setmore's update takes the whole booking, so it is read first."""
+        """Setmore's update takes the whole booking, so it is read first. Its
+        docs do not say it refuses a time that is taken, so that is read too."""
         found = await self._booking(client, external_id)
-        length = minutes
-        if found.get("start_at") and found.get("end_at"):
-            length = int(
-                (_at(found["end_at"]) - _at(found["start_at"])).total_seconds() // 60
-            )
+        length = _length(found, minutes)
+        if not await self._offers(client, found, length, start, zone):
+            raise CalendarRefused(NOT_OPEN)
         body = {
             key: found[key]
             for key in (
@@ -328,23 +404,36 @@ class SetmoreCalendar:
         if answer.status_code not in (200, 202, 204, 404):
             raise CalendarRefused(CANCEL_FAILED)
 
-    async def consult_types(self, client: httpx.AsyncClient) -> list[ConsultType]:
-        """The staff member's services: name, length and price, from Setmore."""
-        answer = await self.request(
-            client, "GET", "/services", params={"provider_id": self.staff_id}
-        )
-        if answer.status_code != 200:
-            raise CalendarRefused("The services could not be read just now.")
+    async def services(
+        self, client: httpx.AsyncClient, *, everyone: bool = False
+    ) -> list[Service]:
+        """The staff member's services, or everyone's on the account: name,
+        length and price, from Setmore, page by page. Not its classes, which
+        are not booked as an appointment."""
+        found: list[dict[str, Any]] = []
+        params: dict[str, Any] = {"limit": 100}
+        if not everyone:
+            params["provider_id"] = self.staff_id
+        for _ in range(20):
+            answer = await self.request(client, "GET", "/services", params=params)
+            if answer.status_code != 200:
+                raise CalendarRefused("The services could not be read just now.")
+            body = answer.json()
+            found += body.get("data") or []
+            if not body.get("cursor"):
+                break
+            params["cursor"] = body["cursor"]
         return [
-            ConsultType(
+            Service(
                 id=str(s.get("id") or ""),
                 title=str(s.get("title") or ""),
                 minutes=int(s.get("duration") or 0),
                 cost=float(s.get("cost") or 0),
                 currency=str(s.get("currency") or ""),
+                staff_ids=tuple(str(p) for p in s.get("provider_ids") or []),
             )
-            for s in _data(answer) or []
-            if s.get("visibility") != "UNAVAILABLE"
+            for s in found
+            if s.get("visibility") != "UNAVAILABLE" and s.get("type") != "CLASS"
         ]
 
     async def bookings(
@@ -405,9 +494,11 @@ async def staff(client: httpx.AsyncClient, refresh_token: str) -> list[dict[str,
     return [s for s in out if s["id"]]
 
 
-async def check(client: httpx.AsyncClient, values: Mapping[str, str]) -> str:
-    """The token, then the staff and services it reads, named with their IDs so
-    the person connecting can pick the right ones. Raises CalendarRefused."""
+async def check(client: httpx.AsyncClient, values: Mapping[str, str]) -> str | None:
+    """The token, then the staff and services it reads. What agents book, such
+    as "Free consult with Ada K", or None when nothing is picked yet. A key
+    Setmore does not have is refused with the ones it does. Raises
+    CalendarRefused."""
     token = await access_token(client, values.get("refresh_token", ""))
     headers = {"Authorization": f"Bearer {token}"}
     staff = await client.get(f"{SETMORE}/staff", headers=headers, timeout=TIMEOUT_S)
@@ -429,6 +520,8 @@ async def check(client: httpx.AsyncClient, values: Mapping[str, str]) -> str:
     kinds = {str(s.get("id")): str(s.get("title") or "") for s in _data(services) or []}
     wanted_staff = values.get("staff_id", "").strip()
     wanted_service = values.get("service_id", "").strip()
+    if not wanted_staff and not wanted_service:
+        return None
     if wanted_staff not in people:
         raise CalendarRefused(
             ("No staff member has that key" if wanted_staff else "Name the staff key")
@@ -443,7 +536,4 @@ async def check(client: httpx.AsyncClient, values: Mapping[str, str]) -> str:
             + "; ".join(f"{n} ({i})" for i, n in kinds.items())
             + "."
         )
-    return (
-        f"Setmore knows this token. Agents book {kinds[wanted_service]} "
-        f"with {people[wanted_staff] or 'that staff member'}."
-    )
+    return f"{kinds[wanted_service]} with {people[wanted_staff] or 'that staff member'}"
