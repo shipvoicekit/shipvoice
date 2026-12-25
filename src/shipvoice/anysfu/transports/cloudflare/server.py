@@ -556,6 +556,10 @@ async def _video(request: web.Request) -> web.Response:
     if entry is None:
         raise web.HTTPNotFound()
     browser_session, t = entry
+    if not isinstance(st.adapters, CloudflareAdapters):
+        return web.json_response(
+            {"error": "video needs CF_TRANSPORT=ws (the default)"}, status=501
+        )
     answer = await st.sfu.publish_tracks(
         browser_session,
         body["sdp"],
