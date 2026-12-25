@@ -79,37 +79,6 @@ takes your own callback for typed messages. The page gets them over one WebSocke
 Video, captions and chat are Cloudflare only; Daily calls are audio only for now. Phones can
 share the camera but not the screen.
 
-## Meetings (experimental)
-
-[`meeting_agent.py`](meeting_agent.py) puts the same agent in a
-[RealtimeKit](https://developers.cloudflare.com/realtime/realtimekit/) meeting, next to the
-people in it:
-
-```python
-cloudflare.run_app(server, mode="meeting")
-```
-
-It needs four keys in `.env`, and none of the ones above except `OPENAI_API_KEY`:
-
-- `CF_ACCOUNT_ID`, and `CF_API_TOKEN` with the Realtime Admin permission
-- `RTK_APP_ID` and `RTK_MEETING_ID`, your RealtimeKit app and the meeting to join
-- `RTK_PRESET` if your app has no `group_call_participant` preset
-
-```sh
-uv run meeting_agent.py meeting-setup   # once: installs Cloudflare's RealtimeKit SDK
-uv run meeting_agent.py
-```
-
-This runs Cloudflare's own web SDK, unchanged. Cloudflare doesn't support or endorse using it
-this way. The SDK is JavaScript, so it needs Node.js 20 or newer. It runs in a headless Chrome by
-default. `engine="node"` runs it in Node alone, with no browser and much less memory; it is
-newer, so try it on your own meetings first.
-
-The agent joins at once and starts talking when someone else is there. It hears everyone as
-one voice, and your entrypoint runs once for the whole group, with the first person as the
-participant. When everyone has left, that session ends and the agent waits for the next
-people. When a host mutes the agent, nobody hears it; when a host removes it, it stops.
-
 ## Phone calls (beta)
 
 The same `agent.py` answers phone calls through Cloudflare's SIP dial-in:

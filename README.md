@@ -164,8 +164,8 @@ if __name__ == "__main__":
 
 On Cloudflare the agent can also see the caller's camera or screen, send live captions and take
 typed chat: see [video, captions and chat](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/cloudflare#video-captions-and-chat).
-It can join a RealtimeKit meeting too: see
-[meetings](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/cloudflare#meetings-experimental).
+It can join a RealtimeKit meeting too, which is experimental: see the
+[meeting example](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/cloudflare-meeting).
 
 Going live? Read [Any SFU in production](https://docs.shipvoice.dev/anysfu/production).
 
