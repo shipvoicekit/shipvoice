@@ -26,7 +26,8 @@ Set `SHIPVOICE_SETMORE_REFRESH_TOKEN`, `SHIPVOICE_SETMORE_STAFF_ID` and `SHIPVOI
 
 - `list_people`: the one calendar there is.
 - `find_free_slots`: open times on a day.
-- `book_appointment`, `move_appointment`, `cancel_appointment`: the caller's booking.
+- `book_appointment`, `cancel_appointment`: the caller's booking.
+- `move_appointment`: to a time that is open for that staff member.
 - `find_appointment`: bookings this agent made, by the caller's number or name.
 
 </details>

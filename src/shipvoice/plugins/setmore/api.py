@@ -23,7 +23,7 @@ import asyncio
 import hashlib
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -40,6 +40,7 @@ from shipvoice.sdk.plugins.booking import (
 
 SETMORE = "https://developer.setmore.com/api/v2"
 TIMEOUT_S = 10.0
+NOT_OPEN = "That time is not open. Offer the caller the next open times."
 # Setmore's access token lives 604,799 seconds; it is bought again an hour
 # before that, or as soon as Setmore answers 401.
 TOKEN_S = 604_799
@@ -73,6 +74,14 @@ def _said(answer: httpx.Response) -> str:
 
 def _at(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def _length(booking: dict[str, Any], otherwise: int) -> int:
+    """How long a booking runs, in minutes."""
+    start, end = booking.get("start_at"), booking.get("end_at")
+    if not start or not end:
+        return otherwise
+    return int((_at(end) - _at(start)).total_seconds() // 60)
 
 
 def _stamp(moment: datetime) -> str:
@@ -130,6 +139,8 @@ class ConsultType:
     minutes: int
     cost: float
     currency: str
+    # Who on the account does it.
+    staff_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -170,15 +181,26 @@ class SetmoreCalendar:
         self, client: httpx.AsyncClient, day: date, zone: ZoneInfo
     ) -> list[datetime]:
         service = await self._service(client)
+        minutes = int(service.get("duration") or 30)
+        return await self._slots(client, service["account_id"], minutes, day, zone)
+
+    async def _slots(
+        self,
+        client: httpx.AsyncClient,
+        account_id: str,
+        minutes: int,
+        day: date,
+        zone: ZoneInfo,
+    ) -> list[datetime]:
         start = datetime.combine(day, datetime.min.time(), tzinfo=zone)
         answer = await self.request(
             client,
             "GET",
             "/slots",
             params={
-                "account_id": service["account_id"],
+                "account_id": account_id,
                 "provider_id": self.staff_id,
-                "duration": int(service.get("duration") or 30),
+                "duration": minutes,
                 "start_at": _stamp(start),
                 "end_at": _stamp(start + timedelta(days=1)),
                 "timezone": str(zone),
@@ -283,6 +305,34 @@ class SetmoreCalendar:
         found = await self._booking(client, external_id)
         return "cancelled" if found.get("status") == "CANCELLED" else None
 
+    async def _offers(
+        self,
+        client: httpx.AsyncClient,
+        found: dict[str, Any],
+        minutes: int,
+        start: datetime,
+        zone: ZoneInfo,
+    ) -> bool:
+        """Whether the booking's own staff member is open for it at a time."""
+        with_them = replace(self, staff_id=str(found.get("provider_id") or ""))
+        day = start.astimezone(zone).date()
+        account = str(found.get("account_id") or "")
+        times = await with_them._slots(client, account, minutes, day, zone)
+        return any(abs((t - start).total_seconds()) < 60 for t in times)
+
+    async def can_move(
+        self,
+        client: httpx.AsyncClient,
+        external_id: str,
+        *,
+        start: datetime,
+        zone: ZoneInfo,
+    ) -> bool:
+        """Whether a booking can move to a time: open in the staff member's
+        working hours and clear of their other bookings."""
+        found = await self._booking(client, external_id)
+        return await self._offers(client, found, _length(found, 30), start, zone)
+
     async def move(
         self,
         client: httpx.AsyncClient,
@@ -292,13 +342,12 @@ class SetmoreCalendar:
         zone: ZoneInfo,
         minutes: int,
     ) -> Booked:
-        """Setmore's update takes the whole booking, so it is read first."""
+        """Setmore's update takes the whole booking, so it is read first. Its
+        docs do not say it refuses a time that is taken, so that is read too."""
         found = await self._booking(client, external_id)
-        length = minutes
-        if found.get("start_at") and found.get("end_at"):
-            length = int(
-                (_at(found["end_at"]) - _at(found["start_at"])).total_seconds() // 60
-            )
+        length = _length(found, minutes)
+        if not await self._offers(client, found, length, start, zone):
+            raise CalendarRefused(NOT_OPEN)
         body = {
             key: found[key]
             for key in (
@@ -330,10 +379,17 @@ class SetmoreCalendar:
         if answer.status_code not in (200, 202, 204, 404):
             raise CalendarRefused(CANCEL_FAILED)
 
-    async def consult_types(self, client: httpx.AsyncClient) -> list[ConsultType]:
-        """The staff member's services: name, length and price, from Setmore."""
+    async def consult_types(
+        self, client: httpx.AsyncClient, *, everyone: bool = False
+    ) -> list[ConsultType]:
+        """The staff member's services, or everyone's on the account: name,
+        length and price, from Setmore. Not its classes, which are not booked
+        as an appointment."""
         answer = await self.request(
-            client, "GET", "/services", params={"provider_id": self.staff_id}
+            client,
+            "GET",
+            "/services",
+            params={} if everyone else {"provider_id": self.staff_id},
         )
         if answer.status_code != 200:
             raise CalendarRefused("The services could not be read just now.")
@@ -344,9 +400,10 @@ class SetmoreCalendar:
                 minutes=int(s.get("duration") or 0),
                 cost=float(s.get("cost") or 0),
                 currency=str(s.get("currency") or ""),
+                staff_ids=tuple(str(p) for p in s.get("provider_ids") or []),
             )
             for s in _data(answer) or []
-            if s.get("visibility") != "UNAVAILABLE"
+            if s.get("visibility") != "UNAVAILABLE" and s.get("type") != "CLASS"
         ]
 
     async def bookings(

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -15,6 +15,7 @@ import pytest
 from shipvoice.plugins.setmore import BOOKING, plugin, team_calendar
 from shipvoice.plugins.setmore import test as check_values
 from shipvoice.sdk.plugins import Booking, CalendarProvider
+from shipvoice.sdk.plugins.booking import CalendarRefused
 from shipvoice.sdk.plugins.testing import load_integration
 
 ZONE = ZoneInfo("America/Toronto")
@@ -33,6 +34,7 @@ class Setmore:
         self.bookings: dict[str, dict[str, Any]] = {}
         self.customers: dict[str, dict[str, Any]] = {}
         self.expire_once = False
+        self.slots: list[dict[str, str]] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/api/v2")
@@ -67,24 +69,28 @@ class Setmore:
                 json={"data": [{"id": STAFF, "first_name": "Ada", "last_name": "K"}]},
             )
         if path == "/services" and method == "GET":
+            who = request.url.params.get("provider_id")
+            services = [
+                ("svc-free", "Free consult", 15, 0, STAFF, "SERVICE"),
+                ("svc-paid", "Paid consult", 60, 150, STAFF, "SERVICE"),
+                ("svc-lit", "Litigation consult", 30, 70, "staff-2", "SERVICE"),
+                ("svc-class", "Group talk", 60, 0, STAFF, "CLASS"),
+            ]
             return httpx.Response(
                 200,
                 json={
                     "data": [
                         {
-                            "id": FREE,
-                            "title": "Free consult",
-                            "duration": 15,
-                            "cost": 0,
+                            "id": id_,
+                            "title": title,
+                            "duration": minutes,
+                            "cost": cost,
                             "currency": "CAD",
-                        },
-                        {
-                            "id": "svc-paid",
-                            "title": "Paid consult",
-                            "duration": 60,
-                            "cost": 150,
-                            "currency": "CAD",
-                        },
+                            "provider_ids": [staff],
+                            "type": kind,
+                        }
+                        for id_, title, minutes, cost, staff, kind in services
+                        if who in (None, staff)
                     ]
                 },
             )
@@ -101,6 +107,7 @@ class Setmore:
                 },
             )
         if path == "/slots":
+            self.slots.append(dict(request.url.params))
             day = request.url.params["start_at"][:10]
             return httpx.Response(
                 200,
@@ -224,6 +231,59 @@ def test_the_free_consult_is_booked_moved_and_cancelled():
         "shipvoice_call": "call-1"
     }
     assert attendance == "cancelled"
+
+
+def test_a_booking_moves_only_to_a_time_that_is_open():
+    vendor = Setmore()
+    vendor.bookings["bk-1"] = {
+        "id": "bk-1",
+        "type": "APPOINTMENT",
+        "account_id": "acct-1",
+        "provider_id": "staff-2",
+        "consumer_ids": ["cus-1"],
+        "start_at": "2026-12-22T14:00:00Z",
+        "end_at": "2026-12-22T15:00:00Z",
+    }
+    before = dict(vendor.bookings["bk-1"])
+    taken = datetime(2026, 12, 23, 20, tzinfo=UTC)
+    free = datetime(2026, 12, 23, 14, tzinfo=UTC)
+
+    async def body(c: httpx.AsyncClient) -> Any:
+        calendar = BOOKING.calendar(VALUES)
+        assert calendar is not None
+        with pytest.raises(CalendarRefused, match="not open"):
+            await calendar.move(c, "bk-1", start=taken, zone=ZONE, minutes=60)
+        assert vendor.bookings["bk-1"] == before
+        can = [
+            await calendar.can_move(c, "bk-1", start=at, zone=ZONE)
+            for at in (taken, free)
+        ]
+        return can, await calendar.move(c, "bk-1", start=free, zone=ZONE, minutes=60)
+
+    can, moved = _run(vendor, body)
+    assert can == [False, True]
+    assert (moved.starts_at, moved.minutes) == (free, 60)
+    # The times read are the booking's own staff member's, for its own length.
+    assert {(s["provider_id"], s["duration"]) for s in vendor.slots} == {
+        ("staff-2", "60")
+    }
+
+
+def test_everyones_services_are_told_and_a_class_is_not():
+    async def body(c: httpx.AsyncClient) -> Any:
+        calendar = BOOKING.calendar(VALUES)
+        assert calendar is not None
+        return await calendar.consult_types(c), await calendar.consult_types(
+            c, everyone=True
+        )
+
+    own, everyones = _run(Setmore(), body)
+    assert [k.title for k in own] == ["Free consult", "Paid consult"]
+    assert [(k.title, k.staff_ids) for k in everyones] == [
+        ("Free consult", (STAFF,)),
+        ("Paid consult", (STAFF,)),
+        ("Litigation consult", ("staff-2",)),
+    ]
 
 
 def test_an_ended_access_token_is_bought_again_once():
