@@ -45,7 +45,7 @@ jobs:
           from shipvoice.sdk.registry import discover, installed_ids
 
           ours = [i for i in discover() if i.package == "shipvoice"]
-          assert len(ours) == 67, len(ours)
+          assert len(ours) == 68, len(ours)
           assert "calcom" in installed_ids("integration")
           assert "slack" not in installed_ids("integration")
           assert "mem0" not in installed_ids("memory")

@@ -748,6 +748,23 @@ wheels = [
 ]
 
 [[package]]
+name = "cloudflare"
+version = "5.11.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "distro" },
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "sniffio" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/65/44/83a3c95ae37ab969f21d5afa753c4056deddc81c882f79b87811fcd8db9d/cloudflare-5.11.0.tar.gz", hash = "sha256:672ad748a498e3b2dc64aa3a8c370c858b3b44c913b994915bc83db0f0496bb3", size = 3916354, upload-time = "2026-12-01T20:20:00.946Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9e/e0/4b6b2756c1bc69eb3ee158d74b0f3d41d580286aa94bb4cb8150e46f8f95/cloudflare-5.11.0-py3-none-any.whl", hash = "sha256:8bad55d00776eb30c63d1cd34b519fee71477894a4dcf529210fb896a43acb75", size = 8156217, upload-time = "2026-12-01T20:19:58.853Z" },
+]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -4539,6 +4556,7 @@ all = [
     { name = "asyncpg" },
     { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "azure-search-documents" },
+    { name = "cloudflare" },
     { name = "daily-python" },
     { name = "elasticsearch", extra = ["async"] },
     { name = "fastapi" },
@@ -4786,6 +4804,7 @@ plugins = [
     { name = "aiohttp" },
     { name = "asyncpg" },
     { name = "azure-search-documents" },
+    { name = "cloudflare" },
     { name = "elasticsearch", extra = ["async"] },
     { name = "google-auth" },
     { name = "mcp" },
@@ -4869,6 +4888,10 @@ twilio = [
 ultravox = [
     { name = "livekit-plugins-ultravox" },
 ]
+vectorize = [
+    { name = "cloudflare" },
+    { name = "openai" },
+]
 weaviate = [
     { name = "openai" },
     { name = "weaviate-client" },
@@ -4899,6 +4922,7 @@ requires-dist = [
     { name = "asyncpg", marker = "extra == 'pgvector'", specifier = "==0.31.0" },
     { name = "av", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==19.1.0" },
     { name = "azure-search-documents", marker = "extra == 'azure-search'", specifier = "==12.1.0" },
+    { name = "cloudflare", marker = "extra == 'vectorize'", specifier = "==5.11.0" },
     { name = "daily-python", marker = "extra == 'daily'", specifier = "==0.40.0" },
     { name = "elasticsearch", extras = ["async"], marker = "extra == 'elastic'", specifier = "==9.6.2" },
     { name = "fastapi", marker = "extra == 'serve'", specifier = ">=0.135.0,<1" },
@@ -4961,6 +4985,7 @@ requires-dist = [
     { name = "openai", marker = "extra == 'qdrant'", specifier = "==3.57.0" },
     { name = "openai", marker = "extra == 'redis'", specifier = "==3.57.0" },
     { name = "openai", marker = "extra == 'turbopuffer'", specifier = "==3.57.0" },
+    { name = "openai", marker = "extra == 'vectorize'", specifier = "==3.57.0" },
     { name = "openai", marker = "extra == 'weaviate'", specifier = "==3.57.0" },
     { name = "openai", marker = "extra == 'zilliz'", specifier = "==3.57.0" },
     { name = "packaging", specifier = ">=24,<27" },
@@ -5039,6 +5064,7 @@ requires-dist = [
     { name = "shipvoice", extras = ["turbopuffer"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["twilio"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["ultravox"], marker = "extra == 'models'" },
+    { name = "shipvoice", extras = ["vectorize"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["weaviate"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["x"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["xai"], marker = "extra == 'models'" },
@@ -5050,7 +5076,7 @@ requires-dist = [
     { name = "xdk", marker = "extra == 'x'", specifier = "==0.14.0" },
     { name = "zep-cloud", marker = "extra == 'zep'", specifier = "==4.2.0" },
 ]
-provides-extras = ["livekit", "serve", "attio", "bigin", "azure-search", "calcom", "discord", "elastic", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "mongodb", "pinecone", "turbopuffer", "weaviate", "zilliz", "qdrant", "redis", "setmore", "slack", "teams", "treg", "twilio", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "anysfu", "registers", "all"]
+provides-extras = ["livekit", "serve", "attio", "bigin", "azure-search", "calcom", "discord", "elastic", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "mongodb", "pinecone", "turbopuffer", "weaviate", "zilliz", "qdrant", "redis", "setmore", "slack", "teams", "treg", "twilio", "vectorize", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "anysfu", "registers", "all"]
 
 [[package]]
 name = "six"
