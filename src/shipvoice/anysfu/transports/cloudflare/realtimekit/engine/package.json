@@ -1,0 +1,9 @@
+{
+  "name": "shipvoice-realtimekit-engine",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cloudflare/realtimekit": "2.2.0",
+    "@roamhq/wrtc": "0.10.0"
+  }
+}

@@ -1,6 +1,7 @@
 """Cloudflare Realtime SFU (Serverless SFU) transport.
 
-``run_app(server)`` serves a LiveKit ``AgentServer`` here. ``create_app`` is the same server
+``run_app(server)`` serves a LiveKit ``AgentServer`` here, and with ``mode="meeting"`` it
+joins a RealtimeKit meeting instead (``realtimekit``, loaded only then). ``create_app`` is the same server
 as an aiohttp app. ``CloudflareAdapters`` and ``CloudflareTransport`` are the lower-level
 pieces for running your own server. ``phone`` adds phone calls through SIP dial-in.
 ``latest_frame`` and ``with_latest_frame`` hand the caller's video to the LLM.
