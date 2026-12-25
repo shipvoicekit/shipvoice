@@ -49,6 +49,8 @@ function show(
     read: async () => state,
     save,
     upcoming: async () => rows,
+    bookings: async () => ({ days: [], agents: 0, others: 0, read_at: null }),
+    readNow: async () => undefined,
   };
   render(
     <WithHost host={fakeHost({ actions: { reminders } })}>
@@ -104,6 +106,7 @@ test("Overview says who is coming up and where their reminders stand", async () 
     title: "Consult",
     starts_at: "2027-01-05T15:00:00Z",
     contact_id: null,
+    with: "Dana Ray",
   };
   show(OverviewPanel, {}, [
     { ...base, id: "1", name: "Ana", standing: "answered", next: null },

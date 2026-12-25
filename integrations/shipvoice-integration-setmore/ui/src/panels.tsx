@@ -4,12 +4,10 @@
  * them. Both are the host's, read through its 'reminders' action.
  */
 import {
-  HostLink,
   reasonOf,
   useCanChange,
   useHostActions,
   useToast,
-  useWhen,
 } from "@shipvoice/sdk-ui";
 import {
   Alert,
@@ -34,29 +32,20 @@ import {
   ItemTitle,
   Skeleton,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from "@shipvoice/sdk-ui/kit";
-import { Mail, MessageSquare, Phone, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type {
   Reminder,
-  ReminderChannel,
   RemindersActions,
   RemindersSettings,
   RemindersState,
-  UpcomingAppointment,
 } from "./host.js";
+import { Overview } from "./overview.js";
 import { ReminderDialog } from "./ReminderDialog.js";
+import { ICONS, PANEL } from "./look.js";
 import { beforeName, CHANNELS, missing, newReminder } from "./words.js";
-
-const PANEL = "rounded-[22px] bg-background p-5 ring-1 ring-black/[.06]";
-const ICONS = { call: Phone, text: MessageSquare, email: Mail };
 
 const ALONE = (
   <p className={`${PANEL} text-[14px] text-muted-foreground`}>
@@ -66,7 +55,7 @@ const ALONE = (
 
 export function OverviewPanel() {
   const { reminders } = useHostActions();
-  return reminders ? <Upcoming actions={reminders} /> : ALONE;
+  return reminders ? <Overview actions={reminders} /> : ALONE;
 }
 
 export function SettingsPanel() {
@@ -268,118 +257,5 @@ function ReminderRow({
         </ItemActions>
       )}
     </Item>
-  );
-}
-
-const NEXT: Record<ReminderChannel, string> = {
-  call: "Call",
-  text: "Text",
-  email: "Email",
-};
-
-function Upcoming({ actions }: { actions: RemindersActions }) {
-  const when = useWhen({
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  const [found, setFound] = useState<UpcomingAppointment[] | null>(null);
-  const [failing, setFailing] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    actions.upcoming().then(
-      (rows) => {
-        if (!live) return;
-        setFound(rows);
-        setFailing(false);
-      },
-      () => live && setFailing(true),
-    );
-    return () => {
-      live = false;
-    };
-  }, [actions]);
-
-  function standing(a: UpcomingAppointment): string {
-    if (a.standing === "waiting" && a.next) {
-      return `${NEXT[a.next.channel]} on ${when(a.next.at)}`;
-    }
-    return {
-      waiting: "Waiting",
-      answered: "Answered",
-      done: "All sent",
-      opted_out: "Asked not to be contacted",
-      none: "No reminder",
-    }[a.standing];
-  }
-
-  return (
-    <section
-      className={`${PANEL} flex flex-col gap-4`}
-      aria-labelledby="upcoming-title"
-    >
-      <h3 id="upcoming-title" className="text-[15px] font-semibold">
-        Coming up
-      </h3>
-      {failing ? (
-        <p className="text-[14px] text-muted-foreground">
-          The appointments could not be read.
-        </p>
-      ) : !found ? (
-        <Skeleton className="h-24 w-full" />
-      ) : found.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>No appointments coming up</EmptyTitle>
-            <EmptyDescription>
-              Setmore is read every 15 minutes.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Who</TableHead>
-              <TableHead>Appointment</TableHead>
-              <TableHead className="max-sm:hidden">Reminder</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {found.map((a) => (
-              <TableRow key={a.id}>
-                <TableCell className="font-medium whitespace-normal">
-                  {a.contact_id ? (
-                    <HostLink
-                      to={{ contact: a.contact_id }}
-                      className="hover:underline"
-                    >
-                      {a.name}
-                    </HostLink>
-                  ) : (
-                    a.name
-                  )}
-                </TableCell>
-                <TableCell className="whitespace-normal">
-                  {when(a.starts_at)}
-                  <span className="block text-[13px] text-muted-foreground">
-                    {a.title}
-                  </span>
-                  <span className="block text-[13px] text-muted-foreground sm:hidden">
-                    {standing(a)}
-                  </span>
-                </TableCell>
-                <TableCell className="text-muted-foreground max-sm:hidden">
-                  {standing(a)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </section>
   );
 }

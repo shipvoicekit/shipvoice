@@ -28,7 +28,8 @@
   },
   "dependencies": {
     "@shipvoice/sdk-ui": "0.1.3",
-    "lucide-react": "1.52.0"
+    "lucide-react": "1.52.0",
+    "recharts": "3.8.0"
   },
   "peerDependencies": {
     "react": "19.2.0",
