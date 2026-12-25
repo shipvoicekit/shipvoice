@@ -70,6 +70,7 @@ const log = (m) => { $("log").textContent += `[${((performance.now() - t0) / 100
 
 let pc, stream, callId, statsTimer, meterTimer, audioCtx, events, videoSender, videoTrack;
 let box = ""; // with many servers, the one that owns this call
+let gone = 0; // checks in a row that found the call over
 const v2v = [];
 
 const fmt = (v, unit = " ms") => (v === null || v === undefined || Number.isNaN(v) ? "-" : `${Math.round(v)}${unit}`);
@@ -137,6 +138,7 @@ async function pollStats() {
   ]);
 
   const r = await fetch(`${box}/api/stats?callId=${callId}`);
+  gone = r.status === 404 ? gone + 1 : 0;
   if (!r.ok) return;
   const s = await r.json();
   const t = s.turns.summary, last = s.turns.turns[s.turns.turns.length - 1] || {};
@@ -212,6 +214,7 @@ function caption(id, cls, who, text, final) {
 }
 
 function openEvents() {
+  const id = callId;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const base = box ? box.replace(/^http/, "ws") : `${proto}://${location.host}`;
   events = new WebSocket(`${base}/api/events?callId=${callId}`);
@@ -222,6 +225,8 @@ function openEvents() {
     else if (ev.type === "chat") caption(`chat-${chats++}`, "chat", "You (chat)", ev.text, true);
     else if (ev.type === "state") $("state").textContent = `agent: ${ev.state}`;
   };
+  // the socket can drop while the call goes on (the server it reached restarted): reopen it
+  events.onclose = () => setTimeout(() => { if (callId && callId === id) openEvents(); }, 1000);
 }
 
 $("chat").onsubmit = (e) => {
@@ -329,7 +334,11 @@ async function start() {
     openEvents();
     $("live").style.display = "block";
     $("metrics").style.display = "block";
-    statsTimer = setInterval(() => pollStats().catch(() => {}), 1000);
+    gone = 0;
+    statsTimer = setInterval(async () => {
+      await pollStats().catch(() => {});
+      if (gone >= 5 && !$("stop").disabled) { log("the call is over on the server"); await stop(); }
+    }, 1000);
     $("stop").disabled = false;
   } catch (e) {
     log(`error: ${e.message}`);

@@ -5,6 +5,7 @@ customer answered. Every Twilio request is signed; tests sign them as Twilio wou
 
 import asyncio
 import json
+import re
 import threading
 
 import pytest
@@ -17,7 +18,10 @@ from shipvoice.anysfu.transports.cloudflare import phone as phone_mod
 from shipvoice.anysfu.transports.cloudflare.phone import (
     DialConfig,
     DialControl,
+    caller_from_state,
     phone_setup,
+    twilio_from_env,
+    twilio_leg,
 )
 from shipvoice.anysfu.transports.cloudflare.server import _dial
 from shipvoice.anysfu.transports.daily.twilio import twilio_signature
@@ -725,3 +729,56 @@ async def test_outbound_calls_trim_the_first_reply(env):
     await talking(client, cf, jobs)
     (d,) = line(client).dials.values()
     assert d.t.audio_output._trimming
+
+
+# -- an incoming call the agent ends -----------------------------------------------------------
+
+LEG = "CA" + "0123456789abcdef" * 2
+
+
+async def incoming(client, cf, jobs, call_id="call-1") -> str:
+    """A caller, through the TwiML route: what it returns is what Cloudflare is told."""
+    r = await client.post(f"/sip/twiml/{TOKEN}", data={"To": OURS, "CallSid": LEG})
+    destination = re.search(r"destination=([^<;]*)", await r.text()).group(1)
+    assert destination == f"{OURS[1:]}.{LEG}"
+    assert (
+        await send_event(
+            client, cf, "sip.incoming_call", call_id, destination=destination
+        )
+        == 204
+    )
+    await wait_for(lambda: len(jobs.ctx) == 1)
+    return next(iter(jobs.ctx))
+
+
+async def test_the_agent_hanging_up_hangs_up_the_caller_on_twilio(env):
+    client, cf, tw, jobs = env
+    room = await incoming(client, cf, jobs)
+    end_job(jobs, room)
+    await wait_for(lambda: tw.updates == [(LEG, "", "completed")])
+    assert ("terminate", "call-1", "agent_hangup") in cf.log
+
+
+async def test_a_caller_who_hung_up_needs_nothing_from_twilio(env):
+    client, cf, tw, jobs = env
+    await incoming(client, cf, jobs)
+    await send_event(client, cf, "sip.call_ended")
+    await wait_for(lambda: jobs.shutdowns == 1 and not line(client).calls)
+    assert tw.updates == []
+
+
+async def test_stopping_the_server_hangs_up_the_caller_on_twilio(env):
+    client, cf, tw, jobs = env
+    await incoming(client, cf, jobs)
+    await line(client).aclose()
+    assert tw.updates == [(LEG, "", "completed")]
+
+
+def test_the_twilio_leg_in_the_destination():
+    assert twilio_leg(f"15550100009.{LEG}") == LEG
+    assert twilio_leg("15550100009") == twilio_leg("support.eu") == ""
+    c = caller_from_state("call-1", {"destination": f"15550100009.{LEG}"})
+    assert c.attributes["sip.trunkPhoneNumber"] == "+15550100009"
+    assert twilio_from_env({"TWILIO_ACCOUNT_SID": "AC0"}) is None
+    env = {"TWILIO_ACCOUNT_SID": "AC0", "TWILIO_AUTH_TOKEN": "t"}
+    assert twilio_from_env(env) is not None

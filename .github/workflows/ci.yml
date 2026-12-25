@@ -186,13 +186,20 @@ jobs:
       matrix:
         transport: [cloudflare, daily]
         livekit: [lowest, newest]
+    # A Redis for tests/anysfu/test_dispatch.py.
+    services:
+      redis:
+        image: redis:8.12.2
+        ports: ["6379:6379"]
+    env:
+      SHIPVOICE_TEST_REDIS: "redis://127.0.0.1:6379"
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
         with:
           python-version: "3.13"
-      - name: Sync this transport's extra
-        run: uv sync --locked --extra ${{ matrix.transport }}
+      - name: Sync this transport's extra, and the dispatcher's
+        run: uv sync --locked --extra ${{ matrix.transport }} --extra dispatch
       - name: Pick livekit-agents
         run: |
           if [ "${{ matrix.livekit }}" = "lowest" ]; then
