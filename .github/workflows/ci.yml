@@ -45,7 +45,7 @@ jobs:
           from shipvoice.sdk.registry import discover, installed_ids
 
           ours = [i for i in discover() if i.package == "shipvoice"]
-          assert len(ours) == 65, len(ours)
+          assert len(ours) == 66, len(ours)
           assert "calcom" in installed_ids("integration")
           assert "slack" not in installed_ids("integration")
           assert "mem0" not in installed_ids("memory")
@@ -211,8 +211,8 @@ jobs:
   all:
     name: all extras and the wheel
     runs-on: ubuntu-24.04
-    # Real Weaviate, MongoDB and Elasticsearch for tests/vectordb, which skip
-    # without them.
+    # Real Weaviate, MongoDB, Elasticsearch and Redis for tests/vectordb, which
+    # skip without them.
     services:
       weaviate:
         image: cr.weaviate.io/semitechnologies/weaviate:1.40.2
@@ -236,10 +236,15 @@ jobs:
         options: >-
           --health-cmd "curl -fs http://localhost:9200/_cluster/health"
           --health-interval 5s --health-retries 30
+      # A Redis with the Query Engine for tests/vectordb/redis.
+      redis:
+        image: redis:8.12.2
+        ports: ["6379:6379"]
     env:
       SHIPVOICE_TEST_WEAVIATE: "127.0.0.1:8080:50051"
       SHIPVOICE_TEST_MONGODB: "mongodb://127.0.0.1:27017/?directConnection=true"
       SHIPVOICE_TEST_ELASTIC: "http://127.0.0.1:9200"
+      SHIPVOICE_TEST_REDIS: "redis://127.0.0.1:6379"
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
