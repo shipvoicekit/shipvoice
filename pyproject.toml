@@ -33,6 +33,7 @@ attio = []
 bigin = []
 calcom = []
 discord = []
+elastic = ["elasticsearch[async]==9.6.2", "openai==3.57.0"]
 github = []
 gmail = []
 google-calendar = []
@@ -60,7 +61,7 @@ treg = ["mcp==1.30.0"]
 twilio = ["phonenumbers==9.0.42"]
 x = ["requests==2.34.2", "xdk==0.14.0"]
 zep = ["zep-cloud==4.2.0"]
-plugins = ["shipvoice[attio]", "shipvoice[bigin]", "shipvoice[calcom]", "shipvoice[discord]", "shipvoice[github]", "shipvoice[gmail]", "shipvoice[google-calendar]", "shipvoice[google-drive]", "shipvoice[instantly]", "shipvoice[mem0]", "shipvoice[meta-leads]", "shipvoice[mongodb]", "shipvoice[notion]", "shipvoice[pgvector]", "shipvoice[photon]", "shipvoice[pinecone]", "shipvoice[qdrant]", "shipvoice[setmore]", "shipvoice[slack]", "shipvoice[teams]", "shipvoice[treg]", "shipvoice[turbopuffer]", "shipvoice[twilio]", "shipvoice[weaviate]", "shipvoice[x]", "shipvoice[zep]", "shipvoice[zilliz]"]
+plugins = ["shipvoice[attio]", "shipvoice[bigin]", "shipvoice[calcom]", "shipvoice[discord]", "shipvoice[elastic]", "shipvoice[github]", "shipvoice[gmail]", "shipvoice[google-calendar]", "shipvoice[google-drive]", "shipvoice[instantly]", "shipvoice[mem0]", "shipvoice[meta-leads]", "shipvoice[mongodb]", "shipvoice[notion]", "shipvoice[pgvector]", "shipvoice[photon]", "shipvoice[pinecone]", "shipvoice[qdrant]", "shipvoice[setmore]", "shipvoice[slack]", "shipvoice[teams]", "shipvoice[treg]", "shipvoice[turbopuffer]", "shipvoice[twilio]", "shipvoice[weaviate]", "shipvoice[x]", "shipvoice[zep]", "shipvoice[zilliz]"]
 
 # One extra per model vendor: LiveKit's own plugin for it.
 anthropic = ["livekit-plugins-anthropic==1.9.6"]
@@ -151,6 +152,7 @@ shipvoice-sdk = "shipvoice.sdk.cli:main"
 "knowledge.turbopuffer" = "shipvoice.vectordb.turbopuffer:plugin"
 "knowledge.zilliz" = "shipvoice.vectordb.zilliz:plugin"
 "knowledge.mongodb" = "shipvoice.vectordb.mongodb:plugin"
+"knowledge.elastic" = "shipvoice.vectordb.elastic:plugin"
 "knowledge.qdrant" = "shipvoice.vectordb.qdrant:plugin"
 "memory.mem0" = "shipvoice.memory.mem0:plugin"
 "memory.zep" = "shipvoice.memory.zep:plugin"
