@@ -266,9 +266,9 @@ async def test_chat_reaches_the_call():
         await until(lambda: run.jobs.started)
         got = []
         run.meeting._call.text.receive_chat = got.append
-        run.tell("say hello Kai")
+        run.tell("say hello George")
         await until(lambda: got)
-        assert got == ["hello Kai"]
+        assert got == ["hello George"]
 
 
 @pytest.mark.parametrize(("how", "reason"), [("end", "ended"), ("crash", "failed")])
@@ -402,12 +402,12 @@ async def rtk():
 async def test_adding_and_removing_the_agent(rtk):
     url, seen = rtk
     async with RealtimeKitAPI("acct", "key", "app", base_url=url) as api:
-        added = await api.add_participant("m1", name="Kai", preset="host")
+        added = await api.add_participant("m1", name="George", preset="host")
         assert added == ("a", "t")
         await api.remove_participant("m1", "a")
     base = "/accounts/acct/realtime/kit/app/meetings/m1/participants"
     body = {
-        "name": "Kai",
+        "name": "George",
         "preset_name": "host",
         "custom_participant_id": "shipvoice-agent",
     }
@@ -421,10 +421,10 @@ async def test_api_errors_say_what_to_fix(rtk):
     url, _ = rtk
     async with RealtimeKitAPI("acct", "bad", "app", base_url=url) as api:
         with pytest.raises(RealtimeKitError, match="Realtime Admin"):
-            await api.add_participant("m1", name="Kai", preset="host")
+            await api.add_participant("m1", name="George", preset="host")
     async with RealtimeKitAPI("acct", "key", "app", base_url=url) as api:
         with pytest.raises(RealtimeKitError, match="404: No such meeting"):
-            await api.add_participant("nope", name="Kai", preset="host")
+            await api.add_participant("nope", name="George", preset="host")
 
 
 # -- run_app ---------------------------------------------------------------------------------
@@ -479,10 +479,10 @@ def app(monkeypatch):
 def test_run_app_joins_talks_and_leaves_nothing_behind(app, monkeypatch):
     server, calls, _ = app
     monkeypatch.setenv("RTK_AGENT_NAME", "from the environment")
-    cloudflare.run_app(server, mode="meeting", meeting_id="m1", agent_name="Kai")
+    cloudflare.run_app(server, mode="meeting", meeting_id="m1", agent_name="George")
     assert calls == [
         ("cf_account_id", "cf_api_token", "rtk_app_id"),
-        ("m1", "Kai", "group_call_participant"),
+        ("m1", "George", "group_call_participant"),
         ("removed", "m1", "a"),
     ]
 

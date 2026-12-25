@@ -39,7 +39,7 @@
       id: "agent-1",
       userId: "agent",
       customParticipantId: "shipvoice-agent",
-      name: "Kai",
+      name: "George",
       audioEnabled: false,
       async enableAudio(track) {
         self.audioEnabled = true;
@@ -55,11 +55,11 @@
       });
     chat.sendTextMessage = async (text) => {
       say(self.userId, text); // the SDK echoes your own messages too
-      if (text === "hello") say("john", "hi Kai");
+      if (text === "hello") say("john", "hi George");
       else if (text === "mute") joined.emit("audioUpdate", Object.assign(john, { audioEnabled: false }));
       else if (text === "reconnect") {
         self.emit("roomLeft", { state: "disconnected" });
-        people.set("agent-0", { id: "agent-0", name: "Kai", customParticipantId: "shipvoice-agent" });
+        people.set("agent-0", { id: "agent-0", name: "George", customParticipantId: "shipvoice-agent" });
         people.set("kai-2", { id: "kai-2", name: "Kai Two", audioEnabled: false });
         self.emit("roomJoined", { reconnected: true });
       } else if (text === "host-mutes") {

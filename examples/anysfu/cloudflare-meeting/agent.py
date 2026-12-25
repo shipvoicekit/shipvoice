@@ -20,8 +20,8 @@ async def entrypoint(ctx: JobContext):
     await session.start(
         agent=Agent(
             instructions=(
-                "You are a friendly voice assistant in a meeting. Keep every answer to one "
-                "or two short sentences, because your words are spoken aloud."
+                "You are George, a friendly voice assistant in a meeting. Keep every answer "
+                "to one or two short sentences, because your words are spoken aloud."
             )
         ),
         room=ctx.room,
@@ -31,4 +31,4 @@ async def entrypoint(ctx: JobContext):
 
 
 if __name__ == "__main__":
-    cloudflare.run_app(server, mode="meeting", agent_name="Kai")
+    cloudflare.run_app(server, mode="meeting", agent_name="George")

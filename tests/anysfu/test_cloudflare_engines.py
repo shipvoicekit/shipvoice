@@ -128,7 +128,7 @@ async def test_people_chat_mute_and_reconnect(seat):
     await seat.until(lambda: "chat" in seat.types())
     # its own message is not repeated to it
     assert [e for e in seat.events if e["type"] == "chat"] == [
-        {"type": "chat", "id": "john", "name": "John Doe", "text": "hi Kai"}
+        {"type": "chat", "id": "john", "name": "John Doe", "text": "hi George"}
     ]
     seat.chat("fail")
     await seat.until(lambda: "log" in seat.types())
