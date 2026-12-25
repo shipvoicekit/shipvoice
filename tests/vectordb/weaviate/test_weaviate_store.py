@@ -92,6 +92,27 @@ def test_settings_fail_fast_with_problem_cause_fix():
     assert db.url == "https://x.weaviate.cloud" and db.collection_name
 
 
+def test_a_url_and_key_reach_the_cluster_when_the_extra_is_installed(monkeypatch):
+    weaviate = pytest.importorskip("weaviate")
+    asked = {}
+
+    class Cluster:
+        def is_connected(self):
+            return "connected" in asked
+
+        async def connect(self):
+            asked["connected"] = True
+
+    def cloud(cluster_url, auth_credentials):
+        asked["url"] = cluster_url
+        return Cluster()
+
+    monkeypatch.setattr(weaviate, "use_async_with_weaviate_cloud", cloud)
+    db = Weaviate(url="https://x.weaviate.cloud", api_key="k", embed=letters)
+    asyncio.run(db._client())
+    assert asked == {"url": "https://x.weaviate.cloud", "connected": True}
+
+
 def test_env_vars_and_missing_values(monkeypatch):
     monkeypatch.delenv("SHIPVOICE_WEAVIATE_URL", raising=False)
     monkeypatch.delenv("WEAVIATE_URL", raising=False)

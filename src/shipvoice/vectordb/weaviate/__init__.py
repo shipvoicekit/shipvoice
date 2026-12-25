@@ -125,7 +125,7 @@ class Weaviate(VectorDB):
 
     async def _client(self) -> Any:
         if self._client_obj is None:
-            require("weaviate", "Weaviate", "weaviate-client")
+            require("weaviate", "Weaviate", "weaviate")
             import weaviate
             from weaviate.classes.init import Auth
 
