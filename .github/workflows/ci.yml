@@ -45,7 +45,7 @@ jobs:
           from shipvoice.sdk.registry import discover, installed_ids
 
           ours = [i for i in discover() if i.package == "shipvoice"]
-          assert len(ours) == 62, len(ours)
+          assert len(ours) == 63, len(ours)
           assert "calcom" in installed_ids("integration")
           assert "slack" not in installed_ids("integration")
           assert "mem0" not in installed_ids("memory")
@@ -231,5 +231,6 @@ jobs:
         run: uv run --no-sync shipvoice-sdk check shipvoice
       - name: Build the wheel
         run: uv build --wheel --out-dir dist
+      # milvus-lite serves tests/vectordb/zilliz a local Milvus.
       - name: Pytest, the wheel included
-        run: SHIPVOICE_WHEEL="$(ls dist/shipvoice-*.whl)" uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q
+        run: SHIPVOICE_WHEEL="$(ls dist/shipvoice-*.whl)" uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 --with milvus-lite==3.2.2 pytest -q
