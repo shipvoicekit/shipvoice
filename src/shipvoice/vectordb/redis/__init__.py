@@ -141,9 +141,12 @@ class Redis(VectorDB):
             try:
                 info = await self._ft.info()
             except ResponseError as error:
-                if (
-                    "unknown index" not in str(error).lower()
-                    and "no such index" not in str(error).lower()
+                # Each Redis says it its own way: Redis Stack "Unknown index
+                # name", Redis 8 "Index not found".
+                said = str(error).lower()
+                if not any(
+                    known in said
+                    for known in ("unknown index", "no such index", "index not found")
                 ):
                     raise
                 if size is None:
