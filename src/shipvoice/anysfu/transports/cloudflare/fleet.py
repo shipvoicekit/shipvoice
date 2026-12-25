@@ -75,7 +75,7 @@ def make_dispatcher(
         elif st.phone is not None and key in st.phone.dials:
             await st.phone.hangup_dial(st.phone.dials[key])
         elif st.phone is not None and key in st.phone.calls:
-            await st.phone.calls[key].aclose()  # the job ends, and hangs up
+            await st.phone.end_call(key)
         else:
             return False
         return True

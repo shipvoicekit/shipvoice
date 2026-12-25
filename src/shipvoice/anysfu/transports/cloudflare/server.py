@@ -400,9 +400,11 @@ def create_app(
                 twilio=twilio,
                 public_url=st.public_url,
             )
+            if twilio is None:
+                st.phone.twilio = (
+                    dial.twilio_rest() if dial is not None else _phone.twilio_from_env()
+                )
             if dial is not None:
-                if twilio is None:
-                    st.phone.twilio = dial.twilio_rest()
                 logger.info(
                     "phone: calling out from %s (python %s dial +1...)",
                     dial.from_number,
@@ -722,7 +724,9 @@ environment:
                              (experimental; needs CF_TRANSPORT=webrtc)
   CF_SIP_*                   phone calls: written by phone-setup
   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER
-                             calling out (dial): Twilio places calls from that number
+                             calling out (dial): Twilio places calls from that number. The
+                             first two also hang up a Twilio caller when the agent ends
+                             the call
   CF_PHONE_ALLOW             number prefixes calls and transfers may go to (+1,+44); unset
                              allows any
   CF_PHONE_MAX_CALL_S        the longest outbound call, in seconds (default 3600)

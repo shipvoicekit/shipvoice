@@ -76,7 +76,8 @@ DRAIN_TIMEOUT=3600
 
 A new call goes to the least busy server with room, whichever server the request reached.
 A full server passes calls on, a stopping one finishes its calls, and if one crashes the
-others hang up its phone calls so nobody stays on a silent line. On Railway, set the health
+others hang up its phone calls so nobody stays on a silent line. With Twilio, that needs
+`TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` on every server. On Railway, set the health
 check to `/healthz` and `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=3600`.
 
 Place, list and end calls from your own backend:

@@ -494,6 +494,21 @@ async def test_a_crashed_workers_calls_are_ended_by_one_other(phones):
         assert [c.id for c in await api.list_calls()] == ["call-0", "call-2"]
 
 
+async def test_the_caller_is_hung_up_on_twilio_too(phones):
+    """Cloudflare's own hang-up may not reach Twilio, whichever worker ends the call."""
+    f, cf = phones
+    legs = ["CA" + str(i) * 32 for i in range(2)]
+    for i, leg in enumerate(legs):
+        out = {"destination": f"15550100009.{leg}"}
+        await deliver(f, cf, "sip.incoming_call", f"call-{i}", **out)
+        await wait_for(lambda i=i: len(f.calls.ctx) == i + 1)
+    async with DispatchAPI(f.url, agent_name=f.agent) as api:
+        await api.end_call("call-0")
+    assert f.twilio.updates == [(legs[0], "", "completed")]
+    await f.crash(f.owner("call-1"))
+    await wait_for(lambda: (legs[1], "", "completed") in f.twilio.updates)
+
+
 # -- calling out -----------------------------------------------------------------------------
 
 
