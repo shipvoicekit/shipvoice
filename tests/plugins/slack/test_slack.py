@@ -186,3 +186,12 @@ def test_the_test_names_the_workspace(slack, monkeypatch):
     monkeypatch.setattr(module, "ALERTS", _alerts(slack))
     found = _run(lambda c: check_values(c, {"bot_token": GOOD_TOKEN}))
     assert found.ok and "Kai's agency" in found.message
+
+
+@pytest.mark.parametrize("name", ["webhook", "webhook_url"])
+def test_the_test_reads_the_webhook(slack, monkeypatch, name):
+    import shipvoice.plugins.slack as module
+
+    monkeypatch.setattr(module, "ALERTS", _alerts(slack))
+    assert _run(lambda c: check_values(c, {name: SLACK_HOOK})).ok
+    assert not _run(lambda c: check_values(c, {name: "https://x.example"})).ok

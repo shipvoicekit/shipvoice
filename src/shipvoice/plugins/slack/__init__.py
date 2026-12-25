@@ -19,6 +19,7 @@ from shipvoice.plugins.slack.alerts import (
     SlackAlerts,
 )
 from shipvoice.sdk.plugins import AlertsRefused, Integration, Outcome
+from shipvoice.sdk.plugins.alerts import webhook_of
 from shipvoice.sdk.version import __version__
 
 ALERTS = SlackAlerts()
@@ -26,8 +27,8 @@ ALERTS = SlackAlerts()
 
 async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
     """The bot token or the webhook, asked without posting."""
-    way = BOT_TOKEN if values.get("bot_token") else WEBHOOK
-    secret = values.get(way if way == BOT_TOKEN else "webhook_url") or ""
+    token = values.get("bot_token") or ""
+    way, secret = (BOT_TOKEN, token) if token else (WEBHOOK, webhook_of(values))
     wrong = ALERTS.refuses(way, secret)
     if wrong:
         return Outcome(False, wrong)

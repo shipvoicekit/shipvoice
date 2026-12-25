@@ -15,7 +15,7 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
-from shipvoice.sdk.plugins.alerts import Alerts
+from shipvoice.sdk.plugins.alerts import Alerts, webhook_of
 from shipvoice.sdk.tools import AgentTool, Call, Connection
 from shipvoice.sdk.tools.booking import _schema, _string, _text
 
@@ -40,7 +40,8 @@ def _reach(
     prefix = f"SHIPVOICE_{connection.plugin.id}_".upper()
     values = connection.values
     for way in alerts.ways:
-        secret = values.get(way) or os.environ.get(prefix + way.upper(), "")
+        given = webhook_of(values) if way == "webhook" else values.get(way)
+        secret = given or os.environ.get(prefix + way.upper(), "")
         if secret:
             channel = values.get("channel") or os.environ.get(prefix + "CHANNEL")
             return way, secret.strip(), (channel or "").strip() or None

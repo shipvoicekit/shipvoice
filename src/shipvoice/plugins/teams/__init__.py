@@ -17,6 +17,7 @@ from shipvoice.plugins.teams.alerts import (
     is_teams_webhook,
 )
 from shipvoice.sdk.plugins import Integration, Outcome
+from shipvoice.sdk.plugins.alerts import webhook_of
 from shipvoice.sdk.version import __version__
 
 ALERTS = TeamsAlerts()
@@ -24,7 +25,7 @@ ALERTS = TeamsAlerts()
 
 async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
     """The webhook's address. Teams cannot be asked without posting."""
-    wrong = ALERTS.refuses(WEBHOOK, values.get("webhook_url") or "")
+    wrong = ALERTS.refuses(WEBHOOK, webhook_of(values))
     if wrong:
         return Outcome(False, wrong)
     return Outcome(

@@ -11,6 +11,7 @@ httpx.AsyncClient); a plugin on its vendor's own SDK may leave it unused.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -25,6 +26,12 @@ class AlertsRefused(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+def webhook_of(values: Mapping[str, str]) -> str:
+    """The webhook in a connection's values: 'webhook', as in
+    SHIPVOICE_<ID>_WEBHOOK, or 'webhook_url'. Empty when there is none."""
+    return (values.get("webhook") or values.get("webhook_url") or "").strip()
 
 
 @dataclass(frozen=True)

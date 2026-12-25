@@ -31,7 +31,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 
 from shipvoice.sdk.contracts import SLOTS
 from shipvoice.sdk.errors import ConfigurationError
-from shipvoice.sdk.version import CONTRACT_VERSION, __version__, contract_line
+from shipvoice.sdk.version import CONTRACT_VERSION, contract_line
 
 GROUP = "shipvoice.plugins"
 # The name an integration's entry point starts with. Not a voice slot.
@@ -234,14 +234,15 @@ _LOWER = re.compile(r"(?:==|>=)\s*([0-9][0-9A-Za-z.]*)")
 _UPPER = re.compile(r"<\s*[0-9]")
 
 
-def sdk_requirement(version: str = __version__) -> str:
-    """What a plugin built on SDK 'version' requires: that version up to the next contract line."""
-    line = contract_line(version)
-    if line.startswith("0."):
-        upper = f"0.{int(line.split('.')[1]) + 1}"
-    else:
-        upper = str(int(line) + 1)
-    return f"{SDK_PACKAGE}>={version},<{upper}"
+def sdk_requirement(contract: str = CONTRACT_VERSION) -> str:
+    """What a plugin built on 'contract' requires.
+
+    The lower bound names the contract. The upper bound is the next major of
+    the package, whose releases move faster than the contract: 0.18.0 still
+    runs contract 0.5.
+    """
+    numbers = [*contract.split("."), "0", "0"][:3]
+    return f"{SDK_PACKAGE}>={'.'.join(numbers)},<{int(numbers[0]) + 1}"
 
 
 def _sdk_spec(dist: Distribution) -> str | None:

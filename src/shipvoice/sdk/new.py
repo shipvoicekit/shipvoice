@@ -1,7 +1,7 @@
 """'shipvoice-sdk new <slot> <id>': a plugin package that installs, loads and passes its test.
 
 The package lands in 'plugins/<kind>/shipvoice-plugins-<id>/', a package of its
-own that requires 'shipvoice' on this contract line. Its code goes under
+own that requires 'shipvoice' from this contract up to the next major. Its code goes under
 'shipvoice/plugins/<id>/', or 'shipvoice/models/<id>/' for a provider, with no
 '__init__.py' in 'shipvoice/', 'shipvoice/plugins/' or 'shipvoice/models/', so
 it shares the import path of the plugins 'shipvoice' ships:

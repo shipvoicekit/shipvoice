@@ -69,7 +69,8 @@ def test_a_refused_post_is_said_not_raised():
     assert said == "Teams answered 400"
 
 
-def test_the_test_reads_the_address():
-    ok = asyncio.run(check_values(httpx.AsyncClient(), {"webhook_url": HOOK}))
-    bad = asyncio.run(check_values(httpx.AsyncClient(), {"webhook_url": "http://x"}))
+@pytest.mark.parametrize("name", ["webhook", "webhook_url"])
+def test_the_test_reads_the_address(name):
+    ok = asyncio.run(check_values(httpx.AsyncClient(), {name: HOOK}))
+    bad = asyncio.run(check_values(httpx.AsyncClient(), {name: "http://x"}))
     assert ok.ok and not bad.ok

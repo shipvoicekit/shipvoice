@@ -8,17 +8,15 @@ import pytest
 
 from shipvoice.sdk.cli import main
 from shipvoice.sdk.new import NewError, module, new_package
-from shipvoice.sdk.version import __version__
+from shipvoice.sdk.registry import sdk_requirement
 
 
 @pytest.mark.parametrize("slot", ["provider", "memory", "knowledge", "tool"])
-def test_new_writes_a_package_that_pins_this_sdk_and_compiles(tmp_path, slot):
+def test_new_writes_a_package_that_names_this_contract_and_compiles(tmp_path, slot):
     folder = new_package(slot, "acme", tmp_path)
     project = tomllib.loads((folder / "pyproject.toml").read_text())["project"]
     assert project["name"] == "shipvoice-plugins-acme"
-    major, minor, _ = __version__.split(".")
-    below = f"{major}.{int(minor) + 1}"
-    assert f"shipvoice>={__version__},<{below}" in project["dependencies"]
+    assert sdk_requirement() in project["dependencies"]
     assert project["entry-points"]["shipvoice.plugins"] == {
         f"{slot}.acme": f"{module(slot, 'acme')}:plugin"
     }
