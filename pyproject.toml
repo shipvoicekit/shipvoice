@@ -6,7 +6,7 @@
 # pytest==9.1.1 (see .github/workflows/ci.yml).
 [project]
 name = "shipvoice"
-version = "0.16.0"
+version = "0.17.0"
 description = "Open source plugins, models, transports and registers for LiveKit Agents voice agents, and the SDK to build your own"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -31,6 +31,8 @@ serve = ["fastapi>=0.135.0,<1"]
 # one, so 'shipvoice[calcom]' works like 'shipvoice[slack]'.
 attio = []
 bigin = []
+# Azure AI Search for Knowledge: the async client runs on aiohttp.
+azure-search = ["azure-search-documents==12.1.0", "aiohttp==3.14.5", "openai==3.57.0"]
 calcom = []
 discord = []
 elastic = ["elasticsearch[async]==9.6.2", "openai==3.57.0"]
@@ -62,7 +64,7 @@ treg = ["mcp==1.30.0"]
 twilio = ["phonenumbers==9.0.42"]
 x = ["requests==2.34.2", "xdk==0.14.0"]
 zep = ["zep-cloud==4.2.0"]
-plugins = ["shipvoice[attio]", "shipvoice[bigin]", "shipvoice[calcom]", "shipvoice[discord]", "shipvoice[elastic]", "shipvoice[github]", "shipvoice[gmail]", "shipvoice[google-calendar]", "shipvoice[google-drive]", "shipvoice[instantly]", "shipvoice[mem0]", "shipvoice[meta-leads]", "shipvoice[mongodb]", "shipvoice[notion]", "shipvoice[pgvector]", "shipvoice[photon]", "shipvoice[pinecone]", "shipvoice[qdrant]", "shipvoice[redis]", "shipvoice[setmore]", "shipvoice[slack]", "shipvoice[teams]", "shipvoice[treg]", "shipvoice[turbopuffer]", "shipvoice[twilio]", "shipvoice[weaviate]", "shipvoice[x]", "shipvoice[zep]", "shipvoice[zilliz]"]
+plugins = ["shipvoice[attio]", "shipvoice[azure-search]", "shipvoice[bigin]", "shipvoice[calcom]", "shipvoice[discord]", "shipvoice[elastic]", "shipvoice[github]", "shipvoice[gmail]", "shipvoice[google-calendar]", "shipvoice[google-drive]", "shipvoice[instantly]", "shipvoice[mem0]", "shipvoice[meta-leads]", "shipvoice[mongodb]", "shipvoice[notion]", "shipvoice[pgvector]", "shipvoice[photon]", "shipvoice[pinecone]", "shipvoice[qdrant]", "shipvoice[redis]", "shipvoice[setmore]", "shipvoice[slack]", "shipvoice[teams]", "shipvoice[treg]", "shipvoice[turbopuffer]", "shipvoice[twilio]", "shipvoice[weaviate]", "shipvoice[x]", "shipvoice[zep]", "shipvoice[zilliz]"]
 
 # One extra per model vendor: LiveKit's own plugin for it.
 anthropic = ["livekit-plugins-anthropic==1.9.6"]
@@ -153,6 +155,7 @@ shipvoice-sdk = "shipvoice.sdk.cli:main"
 "knowledge.turbopuffer" = "shipvoice.vectordb.turbopuffer:plugin"
 "knowledge.zilliz" = "shipvoice.vectordb.zilliz:plugin"
 "knowledge.mongodb" = "shipvoice.vectordb.mongodb:plugin"
+"knowledge.azure_search" = "shipvoice.vectordb.azure_search:plugin"
 "knowledge.elastic" = "shipvoice.vectordb.elastic:plugin"
 "knowledge.redis" = "shipvoice.vectordb.redis:plugin"
 "knowledge.qdrant" = "shipvoice.vectordb.qdrant:plugin"

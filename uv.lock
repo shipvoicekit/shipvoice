@@ -449,6 +449,33 @@ wheels = [
 ]
 
 [[package]]
+name = "azure-core"
+version = "1.41.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "requests" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a6/f3/b416179e408990df5db0d516283022dde0f5d0111d98c1a848e41853e81c/azure_core-1.41.0.tar.gz", hash = "sha256:f46ff5dfcd230f25cf1c19e8a34b8dc08a337b2503e268bb600a16c00db8ad5a", size = 381042, upload-time = "2026-05-07T23:30:54.302Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5b/db/325c6d7312d2200251c52323878281045aaffcb5586612296484e4280eaa/azure_core-1.41.0-py3-none-any.whl", hash = "sha256:522b4011e8180b1a3dcd2024396a4e7fe9ac37fb8597db47163d230b5efe892d", size = 220920, upload-time = "2026-05-07T23:30:56.357Z" },
+]
+
+[[package]]
+name = "azure-search-documents"
+version = "12.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "azure-core" },
+    { name = "isodate" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a8/06/97a6190e93c9b9b4569f891785420c9c6ca52fa3d55d8c358b80c566bd1d/azure_search_documents-12.1.0.tar.gz", hash = "sha256:ba4694c321cd9318ed02dea9078d4fa2f582ae93a33e800c7d7b8f99cb95ac6e", size = 632400, upload-time = "2026-11-11T00:03:18.841Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/50/cc/73f4b7fe9221d863dc7bacb26ed359966a6cbfef83669e2a700fa4d5dac9/azure_search_documents-12.1.0-py3-none-any.whl", hash = "sha256:28b6e56f70822771bc782c4b85ffa9799b1c6e25285a3b965cbd652b29134cfb", size = 485087, upload-time = "2026-11-11T00:03:21.156Z" },
+]
+
+[[package]]
 name = "cachetools"
 version = "8.0.5"
 source = { registry = "https://pypi.org/simple" }
@@ -1380,6 +1407,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/e8/ac/fb4c578f4a3256561548cd825646680edcadb9440f3f68add95ade1eb791/ifaddr-0.2.0.tar.gz", hash = "sha256:cc0cbfcaabf765d44595825fb96a99bb12c79716b73b44330ea38ee2b0c4aed4", size = 10485, upload-time = "2022-06-15T21:40:27.561Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/9c/1f/19ebc343cc71a7ffa78f17018535adc5cbdd87afb31d7c34874680148b32/ifaddr-0.2.0-py3-none-any.whl", hash = "sha256:085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748", size = 12314, upload-time = "2022-06-15T21:40:25.756Z" },
+]
+
+[[package]]
+name = "isodate"
+version = "0.7.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/54/4d/e940025e2ce31a8ce1202635910747e5a87cc3a6a6bb2d00973375014749/isodate-0.7.2.tar.gz", hash = "sha256:4cd1aa0f43ca76f4a6c6c0292a85f40b35ec2e43e315b59f06e6d32171a953e6", size = 29705, upload-time = "2024-10-08T23:04:11.5Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/15/aa/0aca39a37d3c7eb941ba736ede56d689e7be91cab5d9ca846bde3999eba6/isodate-0.7.2-py3-none-any.whl", hash = "sha256:28009937d8031054830160fce6d409ed342816b543597cece116d966c6d99e15", size = 22320, upload-time = "2024-10-08T23:04:09.501Z" },
 ]
 
 [[package]]
@@ -4487,7 +4523,7 @@ wheels = [
 
 [[package]]
 name = "shipvoice"
-version = "0.16.0"
+version = "0.17.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -4502,6 +4538,7 @@ all = [
     { name = "aiortc", marker = "python_full_version >= '3.12'" },
     { name = "asyncpg" },
     { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "azure-search-documents" },
     { name = "daily-python" },
     { name = "elasticsearch", extra = ["async"] },
     { name = "fastapi" },
@@ -4586,6 +4623,11 @@ assemblyai = [
 ]
 asyncai = [
     { name = "livekit-plugins-asyncai" },
+]
+azure-search = [
+    { name = "aiohttp" },
+    { name = "azure-search-documents" },
+    { name = "openai" },
 ]
 baseten = [
     { name = "livekit-plugins-baseten" },
@@ -4743,6 +4785,7 @@ pinecone = [
 plugins = [
     { name = "aiohttp" },
     { name = "asyncpg" },
+    { name = "azure-search-documents" },
     { name = "elasticsearch", extra = ["async"] },
     { name = "google-auth" },
     { name = "mcp" },
@@ -4847,6 +4890,7 @@ zilliz = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiohttp", marker = "extra == 'azure-search'", specifier = "==3.14.5" },
     { name = "aiohttp", marker = "extra == 'cloudflare'", specifier = ">=3.10" },
     { name = "aiohttp", marker = "extra == 'daily'", specifier = ">=3.10" },
     { name = "aiohttp", marker = "extra == 'slack'", specifier = "==3.14.5" },
@@ -4854,6 +4898,7 @@ requires-dist = [
     { name = "aiortc", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==1.17.2" },
     { name = "asyncpg", marker = "extra == 'pgvector'", specifier = "==0.31.0" },
     { name = "av", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==19.1.0" },
+    { name = "azure-search-documents", marker = "extra == 'azure-search'", specifier = "==12.1.0" },
     { name = "daily-python", marker = "extra == 'daily'", specifier = "==0.40.0" },
     { name = "elasticsearch", extras = ["async"], marker = "extra == 'elastic'", specifier = "==9.6.2" },
     { name = "fastapi", marker = "extra == 'serve'", specifier = ">=0.135.0,<1" },
@@ -4908,6 +4953,7 @@ requires-dist = [
     { name = "mem0ai", marker = "extra == 'mem0'", specifier = "==2.0.18" },
     { name = "numpy", marker = "extra == 'cloudflare'", specifier = ">=1.26" },
     { name = "numpy", marker = "extra == 'daily'", specifier = ">=1.26" },
+    { name = "openai", marker = "extra == 'azure-search'", specifier = "==3.57.0" },
     { name = "openai", marker = "extra == 'elastic'", specifier = "==3.57.0" },
     { name = "openai", marker = "extra == 'mongodb'", specifier = "==3.57.0" },
     { name = "openai", marker = "extra == 'pgvector'", specifier = "==3.57.0" },
@@ -4933,6 +4979,7 @@ requires-dist = [
     { name = "shipvoice", extras = ["assemblyai"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["asyncai"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["attio"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["azure-search"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["baseten"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["bigin"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["calcom"], marker = "extra == 'plugins'" },
@@ -5003,7 +5050,7 @@ requires-dist = [
     { name = "xdk", marker = "extra == 'x'", specifier = "==0.14.0" },
     { name = "zep-cloud", marker = "extra == 'zep'", specifier = "==4.2.0" },
 ]
-provides-extras = ["livekit", "serve", "attio", "bigin", "calcom", "discord", "elastic", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "mongodb", "pinecone", "turbopuffer", "weaviate", "zilliz", "qdrant", "redis", "setmore", "slack", "teams", "treg", "twilio", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "anysfu", "registers", "all"]
+provides-extras = ["livekit", "serve", "attio", "bigin", "azure-search", "calcom", "discord", "elastic", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "mongodb", "pinecone", "turbopuffer", "weaviate", "zilliz", "qdrant", "redis", "setmore", "slack", "teams", "treg", "twilio", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "anysfu", "registers", "all"]
 
 [[package]]
 name = "six"
