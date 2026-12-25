@@ -96,8 +96,10 @@ async def access_token(client: httpx.AsyncClient, refresh_token: str) -> str:
             params={"refreshToken": refresh_token.strip()},
             timeout=TIMEOUT_S,
         )
-        got = _data(answer) if answer.status_code == 200 else {}
-        token = got.get("access_token") if isinstance(got, dict) else None
+        data = _data(answer) if answer.status_code == 200 else {}
+        got = data.get("token") if isinstance(data, dict) else None
+        got = got if isinstance(got, dict) else {}
+        token = got.get("access_token")
         if not token:
             said = _said(answer)
             raise CalendarRefused(
