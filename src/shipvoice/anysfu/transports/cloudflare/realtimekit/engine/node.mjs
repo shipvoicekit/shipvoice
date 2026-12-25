@@ -104,7 +104,7 @@ const meeting = createMeeting({
 });
 
 // the SDK's own background work must not take the call down with it
-process.on("unhandledRejection", (e) => console.error("unhandled:", e?.message || e));
+process.on("unhandledRejection", (e) => console.error("unhandled:", e?.stack || e));
 process.on("SIGTERM", () => meeting.command({ type: "leave" }));
 
 readFrames({

@@ -19,7 +19,12 @@
     const [a, b] = [new RTCPeerConnection(), new RTCPeerConnection()];
     a.onicecandidate = ({ candidate }) => candidate && b.addIceCandidate(candidate);
     b.onicecandidate = ({ candidate }) => candidate && a.addIceCandidate(candidate);
-    const heard = new Promise((resolve) => (b.ontrack = (e) => resolve(e.track)));
+    const heard = new Promise((resolve, reject) =>
+      b.addEventListener("track", (e) => {
+        // the SDK may ask before the answer is even made
+        e.receiver.getStats().then(() => resolve(e.track), reject);
+      }),
+    );
     const { sender } = a.addTransceiver(track, { direction: "sendonly" }); // as the SDK does
     await sender.getStats();
     await a.setLocalDescription(await a.createOffer());

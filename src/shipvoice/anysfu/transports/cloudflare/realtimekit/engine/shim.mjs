@@ -89,17 +89,22 @@ export function installBrowserGlobals(wrtc) {
   }
   // wrtc has no statistics for one track; the SDK asks every few seconds and each one fails
   const getStats = { value: async () => new Map(), configurable: true };
+  const withStats = (transceiver) => {
+    Object.defineProperty(transceiver.sender, "getStats", getStats);
+    Object.defineProperty(transceiver.receiver, "getStats", getStats);
+    return transceiver;
+  };
   class RTCPeerConnection extends wrtc.RTCPeerConnection {
-    addTransceiver(...args) {
-      const transceiver = super.addTransceiver(...args);
-      Object.defineProperty(transceiver.sender, "getStats", getStats);
-      return transceiver;
+    constructor(...args) {
+      super(...args);
+      // first in line, so the SDK never sees a person's track without it
+      this.addEventListener("track", ({ transceiver }) => withStats(transceiver));
     }
-    async setRemoteDescription(...args) {
-      await super.setRemoteDescription(...args);
-      for (const { receiver } of this.getTransceivers()) {
-        Object.defineProperty(receiver, "getStats", getStats);
-      }
+    addTransceiver(...args) {
+      return withStats(super.addTransceiver(...args));
+    }
+    getTransceivers() {
+      return super.getTransceivers().map(withStats);
     }
   }
   define("RTCPeerConnection", RTCPeerConnection);
