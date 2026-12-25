@@ -286,3 +286,25 @@ def test_the_key_and_index_come_from_the_environment(monkeypatch):
     monkeypatch.delenv("PINECONE_API_KEY", raising=False)
     with pytest.raises(ValueError, match="SHIPVOICE_PINECONE_API_KEY"):
         Pinecone(index="knowledge")
+
+
+def test_check_passes_with_a_working_key_and_raises_on_a_refused_one(
+    pinecone_service: Service,
+):
+    service = pinecone_service
+    service.on("GET", "/indexes/knowledge", described(service))
+    service.on("POST", "/namespaces/shipvoice-check/documents/list", no_documents)
+    asyncio.run(make(service).check())
+    assert service.made("POST", "/namespaces/shipvoice-check/documents/list")
+
+    service.on(
+        "GET",
+        "/indexes/knowledge",
+        lambda call: (
+            401,
+            {"error": {"code": "UNAUTHENTICATED", "message": "Invalid API Key"}},
+        ),
+    )
+    with pytest.raises(Exception, match=r"(?i)api key|unauthori"):
+        asyncio.run(make(service).check())
+    assert service.made("POST", f"{DOCS}/upsert") == []
