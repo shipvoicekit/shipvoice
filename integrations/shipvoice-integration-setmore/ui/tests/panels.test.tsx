@@ -1,63 +1,48 @@
 import "@testing-library/jest-dom/vitest";
 import { WithHost, fakeHost } from "@shipvoice/sdk-ui/testing";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 
 import setmore, {
   OverviewPanel,
-  SettingsPanel,
-  type RemindersActions,
-  type RemindersState,
+  type SetmoreActions,
   type UpcomingAppointment,
 } from "../src/index.js";
 
-// Radix measures its switch, which jsdom cannot.
+// The chart measures itself, which jsdom cannot.
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}
   disconnect() {}
 };
 
-const STATE: RemindersState = {
-  on: false,
-  agent_id: null,
-  mailbox_id: null,
-  reminders: [],
-  agents: [{ id: "a1", name: "Reminders", number: "+15550100001" }],
-  mailboxes: [],
-};
-const CALL = {
-  id: "r1",
-  channel: "call" as const,
-  before: 2880,
-  subject: "",
-  body: "",
+const CONSULT: UpcomingAppointment = {
+  id: "1",
+  name: "Ana Silva",
+  title: "Consult",
+  with: "Dana Ray",
+  starts_at: "2027-01-05T15:00:00Z",
+  contact_id: null,
 };
 
-function show(
-  Panel: () => React.JSX.Element,
-  start: Partial<RemindersState> = {},
-  rows: UpcomingAppointment[] = [],
-) {
-  let state = { ...STATE, ...start };
-  const save = vi.fn<RemindersActions["save"]>(async (change) => {
-    state = { ...state, ...change };
-    return state;
-  });
-  const reminders: RemindersActions = {
-    read: async () => state,
-    save,
-    upcoming: async () => rows,
-    bookings: async () => ({ days: [], agents: 0, others: 0, read_at: null }),
+function show(actions: Partial<SetmoreActions> = {}) {
+  const all: SetmoreActions = {
+    upcoming: async () => [],
+    bookings: async () => ({
+      days: [{ day: "2027-01-04", agents: 3, others: 2 }],
+      agents: 3,
+      others: 2,
+      read_at: "2027-01-04T15:00:00Z",
+    }),
     readNow: async () => undefined,
+    ...actions,
   };
   render(
-    <WithHost host={fakeHost({ actions: { reminders } })}>
-      <Panel />
+    <WithHost host={fakeHost({ actions: { setmore: all } })}>
+      <OverviewPanel />
     </WithHost>,
   );
-  return save;
 }
 
 test("Setmore opens on Overview, and Settings holds the account", () => {
@@ -67,58 +52,23 @@ test("Setmore opens on Overview, and Settings holds the account", () => {
   ]);
 });
 
-test("reminders cannot be turned on until there is one and somebody to send it", async () => {
-  show(SettingsPanel, { reminders: [CALL] });
-  expect(
-    await screen.findByText("Choose which agent calls and texts."),
-  ).toBeVisible();
-  expect(screen.getByRole("switch", { name: "Reminders" })).toBeDisabled();
-});
-
-test("turning reminders on saves only that", async () => {
-  const save = show(SettingsPanel, { reminders: [CALL], agent_id: "a1" });
-  await userEvent.click(
-    await screen.findByRole("switch", { name: "Reminders" }),
-  );
-  expect(save).toHaveBeenCalledWith({ on: true });
-  await waitFor(() =>
-    expect(screen.getByRole("switch", { name: "Reminders" })).toBeChecked(),
+test("Overview says who is coming up and who each appointment is with", async () => {
+  show({ upcoming: async () => [CONSULT] });
+  const row = await screen.findByRole("row", { name: /Ana Silva/ });
+  expect(row).toHaveTextContent("Dana Ray");
+  expect(screen.getByText("Booked by agents").nextSibling).toHaveTextContent(
+    "3",
   );
 });
 
-test("removing the last reminder turns them off", async () => {
-  const save = show(SettingsPanel, {
-    on: true,
-    reminders: [CALL],
-    agent_id: "a1",
+test("reading Setmore now shows an appointment made since", async () => {
+  let rows: UpcomingAppointment[] = [];
+  const readNow = vi.fn(async () => {
+    rows = [CONSULT];
   });
-  await userEvent.click(
-    await screen.findByRole("button", { name: /Configure Call/ }),
-  );
-  await userEvent.click(
-    within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }),
-  );
-  expect(save).toHaveBeenCalledWith({ reminders: [], on: false });
-});
-
-test("Overview says who is coming up and where their reminders stand", async () => {
-  const base = {
-    title: "Consult",
-    starts_at: "2027-01-05T15:00:00Z",
-    contact_id: null,
-    with: "Dana Ray",
-  };
-  show(OverviewPanel, {}, [
-    { ...base, id: "1", name: "Ana", standing: "answered", next: null },
-    {
-      ...base,
-      id: "2",
-      name: "Bo",
-      standing: "waiting",
-      next: { channel: "text", at: "2027-01-04T15:00:00Z" },
-    },
-  ]);
-  const ana = await screen.findByRole("row", { name: /Ana/ });
-  expect(within(ana).getAllByText("Answered").length).toBeGreaterThan(0);
-  expect(screen.getByRole("row", { name: /Bo/ })).toHaveTextContent("Text on");
+  show({ upcoming: async () => rows, readNow });
+  expect(await screen.findByText("No appointments coming up")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Read now" }));
+  await waitFor(() => expect(screen.getByText("Ana Silva")).toBeVisible());
+  expect(readNow).toHaveBeenCalledOnce();
 });

@@ -1,8 +1,14 @@
 /**
  * Setmore's Overview: the appointments booked over a period, by agents and by
- * everyone else, then who is coming up and where their reminders stand.
+ * everyone else, then who is coming up. Setmore reminds them itself.
  */
-import { HostLink, reasonOf, useToast, useWhen } from "@shipvoice/sdk-ui";
+import {
+  HostLink,
+  reasonOf,
+  useHostActions,
+  useToast,
+  useWhen,
+} from "@shipvoice/sdk-ui";
 import {
   Alert,
   AlertDescription,
@@ -26,18 +32,13 @@ import {
   TableHeader,
   TableRow,
 } from "@shipvoice/sdk-ui/kit";
-import { Ban, Check, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { BOOKED, BookingChart } from "./chart.js";
-import type {
-  Bookings,
-  RemindersActions,
-  UpcomingAppointment,
-} from "./host.js";
-import { ICONS, PANEL } from "./look.js";
-import { CHANNELS } from "./words.js";
+import type { Bookings, SetmoreActions, UpcomingAppointment } from "./host.js";
 
+const PANEL = "rounded-[22px] bg-background p-5 ring-1 ring-black/[.06]";
 const PERIODS = [
   { value: "7", label: "Last 7 days" },
   { value: "14", label: "Last 14 days" },
@@ -46,7 +47,18 @@ const PERIODS = [
 
 type Read = { booked: Bookings; coming: UpcomingAppointment[] };
 
-export function Overview({ actions }: { actions: RemindersActions }) {
+export function OverviewPanel() {
+  const { setmore } = useHostActions();
+  return setmore ? (
+    <Overview actions={setmore} />
+  ) : (
+    <p className={`${PANEL} text-[14px] text-muted-foreground`}>
+      Appointments show here inside ShipVoice Pro.
+    </p>
+  );
+}
+
+function Overview({ actions }: { actions: SetmoreActions }) {
   const when = useWhen();
   const toast = useToast();
   const [period, setPeriod] = useState("7");
@@ -201,7 +213,6 @@ function ComingUp({ rows }: { rows: UpcomingAppointment[] }) {
               <TableHead>Who</TableHead>
               <TableHead>When</TableHead>
               <TableHead className="max-sm:hidden">With</TableHead>
-              <TableHead className="max-sm:hidden">Reminder</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -217,7 +228,7 @@ function ComingUp({ rows }: { rows: UpcomingAppointment[] }) {
                         {a.name}
                       </HostLink>
                     ) : (
-                      a.name
+                      (a.name ?? "No phone or email")
                     )}
                   </span>
                   <span className="block text-[13px] text-muted-foreground">
@@ -229,55 +240,13 @@ function ComingUp({ rows }: { rows: UpcomingAppointment[] }) {
                   <span className="block text-[13px] text-muted-foreground sm:hidden">
                     {a.with}
                   </span>
-                  <span className="mt-1 block text-[13px] sm:hidden">
-                    <Standing appointment={a} when={when} />
-                  </span>
                 </TableCell>
                 <TableCell className="max-sm:hidden">{a.with}</TableCell>
-                <TableCell className="max-sm:hidden">
-                  <Standing appointment={a} when={when} />
-                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
     </section>
-  );
-}
-
-const SAID = {
-  waiting: "Waiting",
-  answered: "Answered",
-  done: "All sent",
-  opted_out: "Asked not to be contacted",
-  none: "No reminder",
-};
-
-function Standing({
-  appointment: { standing, next },
-  when,
-}: {
-  appointment: UpcomingAppointment;
-  when: (at: string) => string;
-}) {
-  const waits = standing === "waiting" && next;
-  const Icon = waits
-    ? ICONS[next.channel]
-    : standing === "answered" || standing === "done"
-      ? Check
-      : standing === "opted_out"
-        ? Ban
-        : null;
-  return (
-    <span className="inline-flex items-center gap-2 text-muted-foreground">
-      {Icon && (
-        <Icon
-          aria-hidden="true"
-          className={`size-4 shrink-0 ${standing === "answered" ? "text-success" : ""}`}
-        />
-      )}
-      {waits ? `${CHANNELS[next.channel]} on ${when(next.at)}` : SAID[standing]}
-    </span>
   );
 }

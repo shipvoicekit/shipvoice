@@ -1,7 +1,7 @@
 {
   "name": "@shipvoice/integration-setmore",
   "version": "0.1.0",
-  "description": "Setmore's page in the ShipVoice Pro console: reminders before an appointment, and who is coming up.",
+  "description": "Setmore's page in the ShipVoice Pro console: what was booked, and who is coming up.",
   "license": "MIT",
   "repository": {
     "type": "git",

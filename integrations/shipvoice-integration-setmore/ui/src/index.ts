@@ -1,7 +1,7 @@
 import { defineIntegrationUI } from "@shipvoice/sdk-ui";
 import { LayoutDashboard, Settings2 } from "lucide-react";
 
-import { OverviewPanel, SettingsPanel } from "./panels.js";
+import { OverviewPanel } from "./overview.js";
 
 export default defineIntegrationUI({
   id: "setmore",
@@ -13,13 +13,14 @@ export default defineIntegrationUI({
       Panel: OverviewPanel,
     },
     {
+      // Only the account, which the host draws.
       id: "settings",
       label: "Settings",
       icon: Settings2,
-      Panel: SettingsPanel,
+      Panel: () => null,
       account: true,
     },
   ],
 });
-export { OverviewPanel, SettingsPanel };
+export { OverviewPanel };
 export type * from "./host.js";
