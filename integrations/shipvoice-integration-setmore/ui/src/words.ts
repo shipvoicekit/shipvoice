@@ -20,7 +20,7 @@ export function beforeName(minutes: number): string {
 }
 
 const TEXT =
-  "Hi {first_name}, a reminder of your appointment with {business} on {appointment_date} at {appointment_time}.";
+  "Hi {first_name}, a reminder of your appointment with {business_name} on {appointment_date} at {appointment_time}.";
 
 /** What each channel starts with. A call says it itself and leaves no voicemail. */
 export function wordsFor(channel: ReminderChannel): {

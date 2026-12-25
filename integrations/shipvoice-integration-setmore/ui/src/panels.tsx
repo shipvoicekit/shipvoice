@@ -1,6 +1,7 @@
 /**
- * Setmore's own tab: the reminders that go out before an appointment, and who
- * is coming up. Both are the host's, read through its 'reminders' action.
+ * Setmore's own tabs: Overview, who is coming up, and Settings, the reminders
+ * that go out before an appointment, with the account the host draws beside
+ * them. Both are the host's, read through its 'reminders' action.
  */
 import {
   HostLink,
@@ -57,15 +58,20 @@ import { beforeName, CHANNELS, missing, newReminder } from "./words.js";
 const PANEL = "rounded-[22px] bg-background p-5 ring-1 ring-black/[.06]";
 const ICONS = { call: Phone, text: MessageSquare, email: Mail };
 
-export function RemindersPanel() {
+const ALONE = (
+  <p className={`${PANEL} text-[14px] text-muted-foreground`}>
+    Appointments and reminders show here inside ShipVoice Pro.
+  </p>
+);
+
+export function OverviewPanel() {
   const { reminders } = useHostActions();
-  return reminders ? (
-    <Reminders actions={reminders} />
-  ) : (
-    <p className={`${PANEL} text-[14px] text-muted-foreground`}>
-      Reminders show here inside ShipVoice Pro.
-    </p>
-  );
+  return reminders ? <Upcoming actions={reminders} /> : ALONE;
+}
+
+export function SettingsPanel() {
+  const { reminders } = useHostActions();
+  return reminders ? <Reminders actions={reminders} /> : ALONE;
 }
 
 function Reminders({ actions }: { actions: RemindersActions }) {
@@ -127,14 +133,23 @@ function Reminders({ actions }: { actions: RemindersActions }) {
   const ordered = [...state.reminders].sort((a, b) => b.before - a.before);
   const known = state.reminders.some((r) => r.id === open?.id);
   return (
-    <div className="flex flex-col gap-4">
-      <div className={PANEL}>
+    <>
+      <section
+        className={`${PANEL} flex flex-col gap-4`}
+        aria-labelledby="reminders-title"
+      >
         <Field orientation="horizontal">
           <FieldContent>
-            <FieldLabel htmlFor="reminders-on">
-              Remind people before their appointment
+            <FieldLabel
+              id="reminders-title"
+              htmlFor="reminders-on"
+              className="text-[15px] font-semibold"
+            >
+              Reminders
             </FieldLabel>
-            {needs && !state.on && <FieldDescription>{needs}</FieldDescription>}
+            <FieldDescription>
+              {needs && !state.on ? needs : "Sent before each appointment."}
+            </FieldDescription>
           </FieldContent>
           <Switch
             id="reminders-on"
@@ -143,27 +158,6 @@ function Reminders({ actions }: { actions: RemindersActions }) {
             onCheckedChange={(on) => void save({ on })}
           />
         </Field>
-      </div>
-
-      <section
-        className={`${PANEL} flex flex-col gap-4`}
-        aria-labelledby="reminders-title"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <h3 id="reminders-title" className="text-[15px] font-semibold">
-            Reminders
-          </h3>
-          {canChange && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setOpen(newReminder(state.reminders))}
-            >
-              <Plus data-icon="inline-start" aria-hidden="true" />
-              Add
-            </Button>
-          )}
-        </div>
         {ordered.length === 0 ? (
           <Empty>
             <EmptyHeader>
@@ -191,9 +185,18 @@ function Reminders({ actions }: { actions: RemindersActions }) {
             </p>
           </>
         )}
+        {canChange && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="self-start"
+            onClick={() => setOpen(newReminder(state.reminders))}
+          >
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            Add a reminder
+          </Button>
+        )}
       </section>
-
-      <Upcoming actions={actions} settings={state} />
 
       {open && (
         <ReminderDialog
@@ -217,7 +220,7 @@ function Reminders({ actions }: { actions: RemindersActions }) {
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -274,13 +277,7 @@ const NEXT: Record<ReminderChannel, string> = {
   email: "Email",
 };
 
-function Upcoming({
-  actions,
-  settings,
-}: {
-  actions: RemindersActions;
-  settings: RemindersSettings;
-}) {
+function Upcoming({ actions }: { actions: RemindersActions }) {
   const when = useWhen({
     weekday: "short",
     month: "short",
@@ -291,7 +288,6 @@ function Upcoming({
   const [found, setFound] = useState<UpcomingAppointment[] | null>(null);
   const [failing, setFailing] = useState(false);
 
-  // Read again when a change moves who is reminded, and when.
   useEffect(() => {
     let live = true;
     actions.upcoming().then(
@@ -305,7 +301,7 @@ function Upcoming({
     return () => {
       live = false;
     };
-  }, [actions, settings]);
+  }, [actions]);
 
   function standing(a: UpcomingAppointment): string {
     if (a.standing === "waiting" && a.next) {

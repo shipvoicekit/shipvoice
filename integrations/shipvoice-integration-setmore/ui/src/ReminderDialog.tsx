@@ -34,7 +34,7 @@ import type {
 import { BEFORE, CHANNELS, wordsFor } from "./words.js";
 
 const VOICEMAIL =
-  "Hi {first_name}, this is {business}, calling about your appointment on {appointment_date} at {appointment_time}.";
+  "Hi {first_name}, this is {business_name}, calling about your appointment on {appointment_date} at {appointment_time}.";
 
 export function ReminderDialog({
   reminder,
