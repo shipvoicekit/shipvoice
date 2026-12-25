@@ -57,7 +57,7 @@ def test_every_plugin_and_model_has_an_extra_of_its_own():
     extras = PYPROJECT["project"]["optional-dependencies"]
     # A plugin's extra is named for its module: enhancer.managed is livekit-cloud's.
     targets = PYPROJECT["project"]["entry-points"]["shipvoice.plugins"].values()
-    assert len(targets) == 61
+    assert len(targets) == 62
     modules = [
         target.split(":")[0].rsplit(".", 1)[1].replace("_", "-") for target in targets
     ]
@@ -160,5 +160,5 @@ def test_the_wheels_metadata_is_one_package_with_no_old_ones(wheel):
     assert "[console_scripts]\nshipvoice-sdk = shipvoice.sdk.cli:main" in text
     assert "\nshipvoice =" not in text
     assert (
-        text.count(" = shipvoice.") == 62
-    )  # 61 entry points and the shipvoice-sdk script
+        text.count(" = shipvoice.") == 63
+    )  # 62 entry points and the shipvoice-sdk script
