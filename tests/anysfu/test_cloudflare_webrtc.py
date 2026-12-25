@@ -9,9 +9,12 @@ import pytest
 aiortc = pytest.importorskip("aiortc")
 av = pytest.importorskip("av")
 
+from aiohttp import WSMsgType  # noqa: E402
+from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
 from livekit import rtc  # noqa: E402
+from livekit.agents import AgentServer, JobContext  # noqa: E402
 
-from shipvoice.anysfu.transports.cloudflare import webrtc  # noqa: E402
+from shipvoice.anysfu.transports.cloudflare import server, webrtc  # noqa: E402
 from shipvoice.anysfu.transports.cloudflare.api import CloudflareError  # noqa: E402
 
 RATE = 48000
@@ -168,4 +171,36 @@ async def test_caller_gone_ends_the_call(monkeypatch):
             await sender.stop()  # the caller goes quiet without hanging up
     await asyncio.wait_for(t.closed.wait(), 5)
     await connector.close_all()
+    await sfu.pc.close()
+
+
+async def test_the_page_gets_captions_and_a_clear_no_for_video():
+    sfu = PeerSFU()
+    agents = AgentServer()
+
+    @agents.rtc_session(agent_name="test")
+    async def entry(ctx: JobContext) -> None: ...
+
+    app = server.create_app(
+        agents, sfu=sfu, public_url="https://x.example", transport="webrtc"
+    )
+    async with TestClient(TestServer(app)) as client:
+        t = webrtc.WebRTCTransport(sfu)
+        app[server._STATE].calls["c1"] = ("browser-session", t)
+        ws = await client.ws_connect("/api/events?callId=c1")
+        while not t.text._subscribers:
+            await asyncio.sleep(0.01)
+        t.text.emit({"type": "state", "state": "speaking"})
+        assert await ws.receive_json(timeout=5) == {
+            "type": "state",
+            "state": "speaking",
+        }
+        r = await client.post(
+            "/api/video", json={"callId": "c1", "sdp": "x", "mid": "1"}
+        )
+        assert r.status == 501
+        assert "CF_TRANSPORT=ws" in (await r.json())["error"]
+
+        await t.aclose()
+        assert (await ws.receive(timeout=5)).type == WSMsgType.CLOSE
     await sfu.pc.close()

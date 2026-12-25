@@ -92,7 +92,12 @@ Send your number's calls to the SIP URI with `CF_SIP_USERNAME` and `CF_SIP_PASSW
 Twilio, use the TwiML Bin that `phone-setup` prints, or set the number's voice URL to
 `<PUBLIC_URL>/sip/twiml/<CF_SIP_TWIML_TOKEN>` (with a quick tunnel the URL changes on every
 start; the server logs it). The caller's number is the SIP participant's `sip.phoneNumber`
-attribute. On incoming calls: no DTMF, no transfer, no hang-up.
+attribute. On incoming calls: no DTMF and no transfer.
+
+`ctx.shutdown()` ends an incoming call. Cloudflare's hang-up may not reach the provider (a
+known issue in its beta), and the caller then hears silence for about a minute. With Twilio,
+use the voice URL above and set `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN`, and the server
+hangs up the Twilio side too.
 
 ### Calling out
 

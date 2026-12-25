@@ -31,6 +31,7 @@ from aiohttp import web
 
 from shipvoice.anysfu._core.audio import PcmAudioInput, PcmAudioOutput
 from shipvoice.anysfu._core.stats import CallStats
+from shipvoice.anysfu._core.text import CallText
 
 from .api import CloudflareError, RealtimeSFU
 from .transport import WIRE_FORMAT
@@ -165,6 +166,7 @@ class WebRTCTransport:
             label="CF-WebRTC",
             on_disconnected=self._lost,
         )
+        self.text = CallText()
 
         @self.pc.on("track")
         def _on_track(track: Any) -> None:
@@ -282,6 +284,7 @@ class WebRTCTransport:
         self.closed.set()
         if self._reader is not None:
             self._reader.cancel()
+        self.text.close()
         self.audio_input.close()
         await self.audio_output.aclose()
         self.out.stop()

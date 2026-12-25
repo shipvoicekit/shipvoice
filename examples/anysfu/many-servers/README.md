@@ -50,4 +50,45 @@ Stop and update one server at a time. `systemctl restart agent` sends SIGTERM:
 - Live calls finish, up to `DRAIN_TIMEOUT`.
 - Then the server stops and starts again on the new code.
 
+## Without a load balancer of your own (experimental)
+
+On a host that gives replicas no address of their own, such as Railway, let the Cloudflare
+servers share the calls through a Redis instead. No Caddy, no `BOX_URL`, the same `agent.py`:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/shipvoicekit/shipvoice/main/docs/assets/dispatcher-dark.png">
+    <img src="https://raw.githubusercontent.com/shipvoicekit/shipvoice/main/docs/assets/dispatcher-light.png" alt="A new call lands on worker 1, which is full. Its dispatcher asks Redis who is free, and worker 2 takes the call. All three workers are replicas of one service, each with your agent and a dispatcher inside." width="100%">
+  </picture>
+</p>
+
+```sh
+pip install "shipvoice[cloudflare,dispatch]"   # Python 3.12 or newer
+```
+
+```sh
+PUBLIC_URL=https://agent.example.com      # the same on every server
+SHIPVOICE_DISPATCH_URL=redis://...        # the same on every server
+CF_TRANSPORT=webrtc
+MAX_CALLS=10                              # calls one server takes
+DRAIN_TIMEOUT=3600
+```
+
+A new call goes to the least busy server with room, whichever server the request reached.
+A full server passes calls on, a stopping one finishes its calls, and if one crashes the
+others hang up its phone calls so nobody stays on a silent line. With Twilio, that needs
+`TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` on every server. On Railway, set the health
+check to `/healthz` and `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=3600`.
+
+Place, list and end calls from your own backend:
+
+```python
+from shipvoice.anysfu.dispatch import DispatchAPI
+
+async with DispatchAPI() as dispatch:  # reads SHIPVOICE_DISPATCH_URL
+    call = await dispatch.dial("+15551234567", metadata={"name": "John Doe"})
+    print(await dispatch.list_calls())
+    await dispatch.end_call(call.id)
+```
+
 See [Any SFU in production](https://docs.shipvoice.dev/anysfu/production) for what each setting does.

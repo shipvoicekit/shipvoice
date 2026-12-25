@@ -4589,7 +4589,7 @@ wheels = [
 
 [[package]]
 name = "shipvoice"
-version = "0.20.0"
+version = "0.21.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -4685,6 +4685,7 @@ anysfu = [
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pyee", marker = "python_full_version >= '3.12'" },
     { name = "pylibsrtp", marker = "python_full_version >= '3.12'" },
+    { name = "redis" },
 ]
 assemblyai = [
     { name = "livekit-plugins-assemblyai" },
@@ -4733,6 +4734,9 @@ daily = [
 ]
 deepgram = [
     { name = "livekit-plugins-deepgram" },
+]
+dispatch = [
+    { name = "redis" },
 ]
 elastic = [
     { name = "elasticsearch", extra = ["async"] },
@@ -5057,6 +5061,7 @@ requires-dist = [
     { name = "pymongo", marker = "extra == 'mongodb'", specifier = "==4.20.3" },
     { name = "qdrant-client", marker = "extra == 'qdrant'", specifier = "==1.19.0" },
     { name = "redis", marker = "extra == 'cache'", specifier = ">=5.3.1,<9" },
+    { name = "redis", marker = "extra == 'dispatch'", specifier = ">=5.3.1,<9" },
     { name = "redis", marker = "extra == 'redis'", specifier = "==8.2.1" },
     { name = "requests", marker = "extra == 'x'", specifier = "==2.34.2" },
     { name = "shipvoice", extras = ["anthropic"], marker = "extra == 'models'" },
@@ -5071,7 +5076,7 @@ requires-dist = [
     { name = "shipvoice", extras = ["cambai"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["cartesia"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["cerebras"], marker = "extra == 'models'" },
-    { name = "shipvoice", extras = ["cloudflare", "daily"], marker = "extra == 'anysfu'" },
+    { name = "shipvoice", extras = ["cloudflare", "daily", "dispatch"], marker = "extra == 'anysfu'" },
     { name = "shipvoice", extras = ["deepgram"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["discord"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["elastic"], marker = "extra == 'plugins'" },
@@ -5137,7 +5142,7 @@ requires-dist = [
     { name = "xdk", marker = "extra == 'x'", specifier = "==0.14.0" },
     { name = "zep-cloud", marker = "extra == 'zep'", specifier = "==4.2.0" },
 ]
-provides-extras = ["livekit", "serve", "attio", "bigin", "azure-search", "cache", "calcom", "discord", "elastic", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "mongodb", "pinecone", "turbopuffer", "weaviate", "zilliz", "qdrant", "redis", "s3", "setmore", "slack", "teams", "treg", "twilio", "vectorize", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "anysfu", "registers", "all"]
+provides-extras = ["livekit", "serve", "attio", "bigin", "azure-search", "cache", "calcom", "discord", "elastic", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "mongodb", "pinecone", "turbopuffer", "weaviate", "zilliz", "qdrant", "redis", "s3", "setmore", "slack", "teams", "treg", "twilio", "vectorize", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "dispatch", "anysfu", "registers", "all"]
 
 [[package]]
 name = "six"
