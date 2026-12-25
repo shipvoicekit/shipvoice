@@ -185,7 +185,9 @@ def test_the_test_names_the_staff_and_services_when_a_key_is_missing():
     found = _run(Setmore(), lambda c: check_values(c, {"refresh_token": REFRESH}))
     assert not found.ok and f"Ada K ({STAFF})" in found.message
     named = _run(Setmore(), lambda c: check_values(c, VALUES))
-    assert named.ok and "Free consult" in named.message and "Ada K" in named.message
+    assert named.ok and "Free consult with Ada K" in named.message
+    # What Settings shows, so nobody has to read a key.
+    assert named.detail == "Free consult with Ada K"
 
 
 def test_a_wrong_refresh_token_is_refused_in_setmores_words():

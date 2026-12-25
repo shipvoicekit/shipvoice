@@ -25,7 +25,7 @@ BOOKING = SetmoreBooking()
 async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
     """Setmore's token, and the staff member and service it names."""
     try:
-        said = await check(client, values)
+        books = await check(client, values)
     except CalendarRefused as refused:
         return Outcome(False, str(refused))
     except httpx.HTTPError as error:
@@ -34,14 +34,16 @@ async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
             f"Could not reach Setmore ({type(error).__name__}). Check the address "
             "and that this server can reach the internet, then test again.",
         )
-    return Outcome(True, said)
+    return Outcome(
+        True, f"Setmore knows this token. Agents book {books}.", detail=books
+    )
 
 
 plugin = Integration(
     id="setmore",
     name="Setmore",
     category="Calendar",
-    source="Setmore, under Settings, Integrations, API",
+    source="Setmore, which emails it to the account's owner",
     sign_in="Refresh token",
     does="Book, move and cancel the caller's appointment, and send the paid consult's page.",
     fields=(
@@ -49,7 +51,7 @@ plugin = Integration(
             "refresh_token",
             "Refresh token",
             secret=True,
-            hint="Setmore: Settings, Integrations, API.",
+            hint="On Setmore Pro, write to api@setmore.com from the account's email. Setmore emails it back.",
         ),
         Field(
             "staff_id",

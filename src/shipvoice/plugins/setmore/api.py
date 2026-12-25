@@ -466,7 +466,8 @@ async def staff(client: httpx.AsyncClient, refresh_token: str) -> list[dict[str,
 
 async def check(client: httpx.AsyncClient, values: Mapping[str, str]) -> str:
     """The token, then the staff and services it reads, named with their IDs so
-    the person connecting can pick the right ones. Raises CalendarRefused."""
+    the person connecting can pick the right ones. What agents book, such as
+    "Free consult with Ada K". Raises CalendarRefused."""
     token = await access_token(client, values.get("refresh_token", ""))
     headers = {"Authorization": f"Bearer {token}"}
     staff = await client.get(f"{SETMORE}/staff", headers=headers, timeout=TIMEOUT_S)
@@ -502,7 +503,4 @@ async def check(client: httpx.AsyncClient, values: Mapping[str, str]) -> str:
             + "; ".join(f"{n} ({i})" for i, n in kinds.items())
             + "."
         )
-    return (
-        f"Setmore knows this token. Agents book {kinds[wanted_service]} "
-        f"with {people[wanted_staff] or 'that staff member'}."
-    )
+    return f"{kinds[wanted_service]} with {people[wanted_staff] or 'that staff member'}"
