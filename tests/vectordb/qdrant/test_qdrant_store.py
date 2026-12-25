@@ -89,6 +89,7 @@ def test_qdrant_fails_fast_without_embedding_key():
 def test_index_makes_the_collection_and_stores_any_document_id(store, service: Service):
     service.on("GET", "/collections/faq/exists", *ok({"exists": False})[1:])
     service.on("PUT", "/collections/faq", *ok(True)[1:])
+    service.on("PUT", "/collections/faq/index", *ok({"status": "completed"})[1:])
     service.on("PUT", "/collections/faq/points", uuid_ids)
 
     docs = [Document(id="d1", text="hours 9 to 5", metadata={"src": "faq"})]
@@ -108,6 +109,30 @@ def test_index_makes_the_collection_and_stores_any_document_id(store, service: S
         "text": "hours 9 to 5",
         "metadata": {"src": "faq", "embedding": "openai/text-embedding-3-small:4"},
     }
+
+
+def test_the_keys_a_search_filters_on_are_indexed_once(store, service: Service):
+    """Qdrant Cloud refuses a filter on a key with no index."""
+    service.on("GET", "/collections/faq/exists", *ok({"exists": True})[1:])
+    service.on("PUT", "/collections/faq/index", *ok({"status": "completed"})[1:])
+    service.on("PUT", "/collections/faq/points", uuid_ids)
+    doc = Document(id="d1", text="hours")
+
+    async def twice():
+        await store.upsert("faq", [doc], [VECTOR])
+        await store.upsert("faq", [doc], [VECTOR])
+
+    asyncio.run(twice())
+
+    asked = [
+        (c.body["field_name"], c.body["field_schema"])
+        for c in service.made("PUT", "/collections/faq/index")
+    ]
+    assert asked == [
+        ("metadata.source", "keyword"),
+        ("metadata.item", "keyword"),
+        ("metadata.parent", "keyword"),
+    ]
 
 
 def test_query_returns_the_documents_own_id(store, service: Service):
@@ -140,6 +165,7 @@ def test_query_returns_the_documents_own_id(store, service: Service):
 
 def test_delete_removes_the_points_index_made(store, service: Service):
     service.on("GET", "/collections/faq/exists", *ok({"exists": True})[1:])
+    service.on("PUT", "/collections/faq/index", *ok({"status": "completed"})[1:])
     service.on("PUT", "/collections/faq/points", uuid_ids)
     service.on("POST", "/collections/faq/points/delete", uuid_ids)
     service.on("POST", "/collections/faq/points/scroll", scroll([]))

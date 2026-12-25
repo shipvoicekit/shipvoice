@@ -87,6 +87,8 @@ def test_the_source_tree_leaves_the_namespace_open_and_clear_of_pros_names():
         "isolation",
         "knowledge",
         "vectordb",
+        "storage",
+        "cache",
     }
     assert children & PRO_NAMES == set()
 

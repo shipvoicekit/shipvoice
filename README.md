@@ -37,6 +37,7 @@ agent and add only the parts you need.
 | **Knowing** | [Memory](#memory) | Remembers each caller between calls | `mem0`, `zep` |
 | | [Knowledge](#knowledge) | Answers from your own documents | `notion`, `google-drive` |
 | | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector`, `pinecone`, `weaviate`, `turbopuffer`, `zilliz`, `mongodb`, `elastic`, `redis`, `azure-search`, `vectorize` |
+| **Keeping** | [Storage and cache](#storage-and-cache) | Keeps files in your bucket and answers in your cache | `s3`, `cache` |
 | **Doing** | [Plugins](#plugins) | Books, texts, emails and updates your CRM | one per plugin |
 | | [Build your own](#build-your-own-plugin) | Adds the service you use | |
 
@@ -214,6 +215,23 @@ It reads only what you list, and a slow database never stops the call. Sources:
 
 [Qdrant](https://docs.shipvoice.dev/vectordb/qdrant), [pgvector](https://docs.shipvoice.dev/vectordb/pgvector), [Pinecone](https://docs.shipvoice.dev/vectordb/pinecone), [Weaviate](https://docs.shipvoice.dev/vectordb/weaviate), [Turbopuffer](https://docs.shipvoice.dev/vectordb/turbopuffer), [Zilliz](https://docs.shipvoice.dev/vectordb/zilliz), [MongoDB Atlas](https://docs.shipvoice.dev/vectordb/mongodb), [Elastic](https://docs.shipvoice.dev/vectordb/elastic), [Redis](https://docs.shipvoice.dev/vectordb/redis), [Azure AI Search](https://docs.shipvoice.dev/vectordb/azure_search) and [Cloudflare Vectorize](https://docs.shipvoice.dev/vectordb/vectorize) work the same way in `Knowledge`,
 so you can change one for another. To bring your own, write a `shipvoice.vectordb.VectorDB`.
+
+## Storage and cache
+
+[S3](https://docs.shipvoice.dev/storage/s3) keeps files in a bucket of your own: AWS S3, Cloudflare R2, Railway or any
+S3-compatible store. [Redis or Valkey](https://docs.shipvoice.dev/cache/redis) keeps an answer for a while, shared by every worker:
+
+```sh
+pip install "shipvoice[s3,cache]"
+```
+
+```python
+from shipvoice.cache.redis import RedisCache
+from shipvoice.storage.s3 import S3
+
+await S3().put("calls/1.ogg", audio)
+await RedisCache().set("hours", b"9 to 5", seconds=60)
+```
 
 ## Plugins
 

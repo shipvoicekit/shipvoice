@@ -9,6 +9,9 @@ A collection is made on first write, sized to the embedding. Qdrant takes only
 a UUID or a whole number as a point's id, and a document's id is any text, so
 each point's id is a UUID made from the document's id, and the document's own
 id rides in the point's payload.
+
+Qdrant Cloud refuses a filter on a key with no index, so a write first makes an
+index for each key in `filters`: the ones Knowledge filters on, and any you add.
 """
 
 from __future__ import annotations
@@ -31,6 +34,9 @@ from shipvoice.vectordb import (
 # Point ids are UUIDs derived from document ids in this namespace.
 _POINTS = uuid.UUID("8f6a3c52-3c1e-4c55-9c2b-5d2f0e7a1b44")
 
+#: The metadata keys a search may filter on, each given an index.
+FILTERS = ("source", "item", "parent")
+
 #: How many points one scroll of `stored` reads.
 PAGE = 256
 
@@ -46,9 +52,14 @@ class Qdrant(VectorDB):
         api_key: str | None = None,
         *,
         embed: Embed | None = None,
+        filters: tuple[str, ...] = FILTERS,
         client: Any = None,
     ) -> None:
+        """`filters` are the metadata keys a search may filter on. Name yours
+        beside the default ones if you search with `where` on another key."""
         super().__init__(embed=embed)
+        self.filters = tuple(filters)
+        self._indexed: set[str] = set()
         self.url = url or os.environ.get("SHIPVOICE_QDRANT_URL", "")
         if not self.url and client is None:
             raise ValueError(
@@ -77,6 +88,15 @@ class Qdrant(VectorDB):
                 collection_name=collection,
                 vectors_config={"size": len(vectors[0]), "distance": "Cosine"},
             )
+        if collection not in self._indexed:
+            # Asking again for an index that is there changes nothing.
+            for key in self.filters:
+                await client.create_payload_index(
+                    collection_name=collection,
+                    field_name=f"metadata.{key}",
+                    field_schema="keyword",
+                )
+            self._indexed.add(collection)
         points = [
             {
                 "id": _point_id(d.id),
