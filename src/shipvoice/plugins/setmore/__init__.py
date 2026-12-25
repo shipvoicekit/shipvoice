@@ -13,7 +13,7 @@ from collections.abc import Mapping
 import httpx
 
 from shipvoice.plugins.setmore import pages
-from shipvoice.plugins.setmore.api import ConsultType, SetmoreCalendar, check
+from shipvoice.plugins.setmore.api import Service, SetmoreCalendar, check
 from shipvoice.plugins.setmore.booking import SetmoreBooking
 from shipvoice.plugins.setmore.team import team_calendar
 from shipvoice.sdk.plugins import Field, Integration, Outcome, Route
@@ -24,7 +24,7 @@ BOOKING = SetmoreBooking()
 
 
 async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
-    """Setmore's token, and the staff member and service picked, when they are."""
+    """Setmore's token, and the staff member and service named, when they are."""
     try:
         books = await check(client, values)
     except CalendarRefused as refused:
@@ -35,8 +35,8 @@ async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
             f"Could not reach Setmore ({type(error).__name__}). Check the address "
             "and that this server can reach the internet, then test again.",
         )
-    said = f"Agents book {books}." if books else "Pick what agents book in Settings."
-    return Outcome(True, f"Setmore knows this token. {said}")
+    said = f" Agents book {books}." if books else ""
+    return Outcome(True, f"Setmore knows this token.{said}")
 
 
 plugin = Integration(
@@ -45,7 +45,7 @@ plugin = Integration(
     category="Calendar",
     source="Setmore, which emails it to the account's owner",
     sign_in="Refresh token",
-    does="Book, move and cancel the caller's appointment, and send the paid consult's page.",
+    does="Book, move and cancel the caller's appointment, and send the booking page.",
     fields=(
         Field(
             "refresh_token",
@@ -53,10 +53,14 @@ plugin = Integration(
             secret=True,
             hint="On Setmore Pro, write to api@setmore.com from the account's email. Setmore emails it back.",
         ),
-        # The page's settings (pages.py), off the connect form.
+        # One staff member's one service, for an agent outside ShipVoice Pro.
         Field("staff_id", "Staff key", required=False, shown=False),
         Field("service_id", "Service key", required=False, shown=False),
-        Field("booking_link", "Paid consult page", required=False, shown=False),
+        # The page's settings (pages.py), off the connect form.
+        Field(
+            "services", "What agents do with each service", required=False, shown=False
+        ),
+        Field("booking_link", "Booking page", required=False, shown=False),
     ),
     test=test,
     routes=(
@@ -69,7 +73,7 @@ plugin = Integration(
 
 __all__ = [
     "BOOKING",
-    "ConsultType",
+    "Service",
     "SetmoreBooking",
     "SetmoreCalendar",
     "__version__",

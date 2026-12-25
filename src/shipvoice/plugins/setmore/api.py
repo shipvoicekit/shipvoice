@@ -6,10 +6,10 @@ Setmore for API access and pastes the refresh token Setmore emails them; it
 does not end. It buys an access token that lives about 7 days, kept here per
 refresh token and bought again when Setmore says it ended.
 
-One connection books one staff member (the lawyer) for one free service,
-the way a Cal.com connection books one event type. A paid consult is never
-booked by phone: the agent sends the service's own booking page, where the
-caller pays.
+One calendar here books one staff member for one service, the way a Cal.com
+connection books one event type. The account's owner says what agents do with
+each service: book it on the call, send the booking page (where the caller can
+pay), or not offer it (offer).
 
 Setmore v2 cannot find a customer by phone, so a returning caller's customer
 is read off their earlier booking (customer_of), and a new caller is made a
@@ -21,11 +21,12 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -131,8 +132,8 @@ def forget_all() -> None:
 
 
 @dataclass(frozen=True)
-class ConsultType:
-    """A service of the staff member's, as the agent tells a caller about it."""
+class Service:
+    """A service on the account, as the agent tells a caller about it."""
 
     id: str
     title: str
@@ -141,6 +142,30 @@ class ConsultType:
     currency: str
     # Who on the account does it.
     staff_ids: tuple[str, ...] = ()
+
+
+Offer = Literal["book", "link", "off"]
+OFFERS: tuple[Offer, ...] = ("book", "link", "off")
+# The connection's value that keeps the choices made, as JSON: service id to offer.
+CHOICES = "services"
+
+
+def choices(values: Mapping[str, str]) -> dict[str, Offer]:
+    """What was chosen for each service, by the service's id."""
+    try:
+        kept = json.loads(values.get(CHOICES) or "{}")
+    except ValueError:
+        return {}
+    if not isinstance(kept, dict):
+        return {}
+    return {str(k): v for k, v in kept.items() if v in OFFERS}
+
+
+def offer(values: Mapping[str, str], service: Service) -> Offer:
+    """What an agent does with a service on a call. Until someone chooses, a
+    free one is booked and a paid one is sent as the booking page, where the
+    caller can pay."""
+    return choices(values).get(service.id) or ("link" if service.cost else "book")
 
 
 @dataclass(frozen=True)
@@ -379,22 +404,27 @@ class SetmoreCalendar:
         if answer.status_code not in (200, 202, 204, 404):
             raise CalendarRefused(CANCEL_FAILED)
 
-    async def consult_types(
+    async def services(
         self, client: httpx.AsyncClient, *, everyone: bool = False
-    ) -> list[ConsultType]:
+    ) -> list[Service]:
         """The staff member's services, or everyone's on the account: name,
-        length and price, from Setmore. Not its classes, which are not booked
-        as an appointment."""
-        answer = await self.request(
-            client,
-            "GET",
-            "/services",
-            params={} if everyone else {"provider_id": self.staff_id},
-        )
-        if answer.status_code != 200:
-            raise CalendarRefused("The services could not be read just now.")
+        length and price, from Setmore, page by page. Not its classes, which
+        are not booked as an appointment."""
+        found: list[dict[str, Any]] = []
+        params: dict[str, Any] = {"limit": 100}
+        if not everyone:
+            params["provider_id"] = self.staff_id
+        for _ in range(20):
+            answer = await self.request(client, "GET", "/services", params=params)
+            if answer.status_code != 200:
+                raise CalendarRefused("The services could not be read just now.")
+            body = answer.json()
+            found += body.get("data") or []
+            if not body.get("cursor"):
+                break
+            params["cursor"] = body["cursor"]
         return [
-            ConsultType(
+            Service(
                 id=str(s.get("id") or ""),
                 title=str(s.get("title") or ""),
                 minutes=int(s.get("duration") or 0),
@@ -402,7 +432,7 @@ class SetmoreCalendar:
                 currency=str(s.get("currency") or ""),
                 staff_ids=tuple(str(p) for p in s.get("provider_ids") or []),
             )
-            for s in _data(answer) or []
+            for s in found
             if s.get("visibility") != "UNAVAILABLE" and s.get("type") != "CLASS"
         ]
 

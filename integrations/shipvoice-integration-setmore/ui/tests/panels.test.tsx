@@ -7,10 +7,15 @@ import { expect, test, vi } from "vitest";
 import setmore, {
   OverviewPanel,
   SettingsPanel,
+  type Service,
   type Settings,
   type SetmoreActions,
   type UpcomingAppointment,
 } from "../src/index.js";
+
+// Radix's menu asks for these, which jsdom has not.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.scrollIntoView ??= () => undefined;
 
 // The chart measures itself, which jsdom cannot.
 globalThis.ResizeObserver ??= class {
@@ -47,7 +52,7 @@ function show(actions: Partial<SetmoreActions> = {}) {
   );
 }
 
-test("Setmore opens on Overview, and Settings sits beside the account", () => {
+test("Setmore opens on Overview, and Settings holds the account", () => {
   expect(setmore.tabs?.map((t) => [t.label, t.account ?? false])).toEqual([
     ["Overview", false],
     ["Settings", true],
@@ -75,39 +80,84 @@ test("reading Setmore now shows an appointment made since", async () => {
   expect(readNow).toHaveBeenCalledOnce();
 });
 
+const service = (
+  id: string,
+  title: string,
+  cost: number,
+  offer: Service["offer"],
+): Service => ({
+  id,
+  title,
+  minutes: 30,
+  cost,
+  currency: "USD",
+  people: ["Dana Ray"],
+  offer,
+});
+
 const SETTINGS: Settings = {
-  consult: { staff: "s1", service: "free" },
-  people: [
-    {
-      id: "s1",
-      name: "Dana Ray",
-      consults: [{ id: "free", title: "Free consult" }],
-    },
+  services: [
+    service("s1", "Haircut", 40, "book"),
+    service("s2", "Colour", 120, "link"),
   ],
-  paid_page: "https://acme.setmore.com",
+  booking_page: "https://acme.setmore.com",
   problem: null,
   refused: null,
 };
 
-test("Settings names the consult agents book, and saves another paid page", async () => {
-  const next = "https://acme.setmore.com/paid";
+function settings(after: Settings, before = SETTINGS) {
   const host = fakeHost({
-    responses: {
-      "GET /settings": SETTINGS,
-      "POST /settings": { ...SETTINGS, paid_page: next },
-    },
+    responses: { "GET /settings": before, "POST /settings": after },
   });
   render(
     <WithHost host={host}>
       <SettingsPanel />
     </WithHost>,
   );
-  expect(
-    await screen.findByRole("combobox", { name: "Consult agents book" }),
-  ).toHaveTextContent("Free consult with Dana Ray");
-  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  return host;
+}
 
-  const page = screen.getByLabelText("Paid consult page");
+test("Settings lists every service, and changes what agents do with one", async () => {
+  const host = settings({
+    ...SETTINGS,
+    services: [SETTINGS.services[0]!, service("s2", "Colour", 120, "off")],
+  });
+  const row = await screen.findByRole("row", { name: /Colour/ });
+  expect(row).toHaveTextContent("Dana Ray");
+  expect(row).toHaveTextContent("$120");
+  const pick = screen.getByRole("combobox", { name: "Colour" });
+  expect(pick).toHaveTextContent("Send link");
+
+  await userEvent.click(pick);
+  await userEvent.click(screen.getByRole("option", { name: "Don't offer" }));
+
+  await waitFor(() =>
+    expect(host.calls).toContainEqual({
+      method: "POST",
+      path: "/settings",
+      body: { service: { id: "s2", offer: "off" } },
+    }),
+  );
+  await waitFor(() => expect(pick).toHaveTextContent("Don't offer"));
+});
+
+test("a long list of services can be searched", async () => {
+  const many = Array.from({ length: 12 }, (_, i) =>
+    service(`m${i}`, `Treatment ${i}`, 10, "book"),
+  );
+  settings(SETTINGS, { ...SETTINGS, services: many });
+  await userEvent.type(
+    await screen.findByRole("searchbox", { name: "Search services" }),
+    "treatment 11",
+  );
+  expect(screen.getAllByRole("combobox")).toHaveLength(1);
+});
+
+test("Settings saves another booking page", async () => {
+  const next = "https://acme.setmore.com/paid";
+  const host = settings({ ...SETTINGS, booking_page: next });
+  const page = await screen.findByLabelText("Booking page");
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   await userEvent.clear(page);
   await userEvent.type(page, next);
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -116,7 +166,7 @@ test("Settings names the consult agents book, and saves another paid page", asyn
     expect(host.calls).toContainEqual({
       method: "POST",
       path: "/settings",
-      body: { paid_page: next },
+      body: { booking_page: next },
     }),
   );
   await waitFor(() =>

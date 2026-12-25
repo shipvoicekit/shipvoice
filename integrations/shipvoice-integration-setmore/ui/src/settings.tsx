@@ -6,9 +6,7 @@ import {
   Button,
   Field,
   FieldDescription,
-  FieldGroup,
   FieldLabel,
-  FieldSeparator,
   Input,
   Select,
   SelectContent,
@@ -17,26 +15,35 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@shipvoice/sdk-ui/kit";
 import { useEffect, useState } from "react";
 
-/** A staff member's service, by Setmore's own ids. */
-export interface Consult {
-  staff: string;
-  service: string;
+/** What an agent does with a service on a call. */
+export type Offer = "book" | "link" | "off";
+
+/** One of the account's services, as Setmore has it. */
+export interface Service {
+  id: string;
+  title: string;
+  minutes: number;
+  cost: number;
+  currency: string;
+  /** Who does it. */
+  people: string[];
+  offer: Offer;
 }
 
 /** What the Python half's '/settings' route answers. */
 export interface Settings {
-  /** What agents book on a call; null until one is picked. */
-  consult: Consult | null;
-  /** Each staff member with the free consults they do. */
-  people: {
-    id: string;
-    name: string;
-    consults: { id: string; title: string }[];
-  }[];
-  paid_page: string;
+  services: Service[];
+  /** The page agents send for a service that is not booked on the call. */
+  booking_page: string;
   /** What needs attention, in plain words. */
   problem: string | null;
   /** Why the last change was not made, when it was not. */
@@ -45,18 +52,32 @@ export interface Settings {
 
 /** What '/settings' takes: either or both. */
 export interface SettingsChange {
-  consult?: Consult;
-  paid_page?: string;
+  service?: { id: string; offer: Offer };
+  booking_page?: string;
 }
 
-/** One value for the picker, and back. */
-const place = (c: Consult): string => JSON.stringify([c.staff, c.service]);
-const placed = (value: string): Consult => {
-  const [staff, service] = JSON.parse(value) as [string, string];
-  return { staff, service };
-};
+const OFFERS: { value: Offer; label: string }[] = [
+  { value: "book", label: "Book it" },
+  { value: "link", label: "Send link" },
+  { value: "off", label: "Don't offer" },
+];
 
-/** The settings, beside the account the console draws. */
+/** More services than this, and the list can be searched. */
+const FEW = 8;
+
+function price({ cost, currency }: Service): string {
+  if (!cost) return "Free";
+  const digits = Number.isInteger(cost) ? 0 : 2;
+  const style = currency ? { style: "currency", currency } : {};
+  return new Intl.NumberFormat(undefined, {
+    ...style,
+    currencyDisplay: "narrowSymbol",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  } as Intl.NumberFormatOptions).format(cost);
+}
+
+/** The settings, above the account the console draws. */
 export function SettingsPanel() {
   const api = useHostApi();
   const toast = useToast();
@@ -65,6 +86,7 @@ export function SettingsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -72,7 +94,7 @@ export function SettingsPanel() {
       (s) => {
         if (!live) return;
         setSettings(s);
-        setPage(s.paid_page);
+        setPage(s.booking_page);
       },
       (e: unknown) =>
         live && setError(e instanceof Error ? e.message : String(e)),
@@ -108,7 +130,11 @@ export function SettingsPanel() {
     }
   }
 
-  const changed = page.trim() !== settings.paid_page;
+  const changed = page.trim() !== settings.booking_page;
+  const wanted = query.trim().toLowerCase();
+  const listed = settings.services.filter((s) =>
+    `${s.title} ${s.people.join(" ")}`.toLowerCase().includes(wanted),
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -117,81 +143,116 @@ export function SettingsPanel() {
           <AlertDescription>{settings.problem}</AlertDescription>
         </Alert>
       )}
-      <div className="rounded-[22px] bg-background p-5 ring-1 ring-black/[.06]">
-        <FieldGroup>
+      <section className="flex flex-col gap-4 rounded-[22px] bg-background p-5 ring-1 ring-black/[.06]">
+        <h3 className="text-[15px] font-semibold">Services</h3>
+        {settings.services.length > FEW && (
+          <Input
+            type="search"
+            aria-label="Search services"
+            placeholder="Search services"
+            className="max-w-sm"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        )}
+        <Table aria-label="Services">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Service</TableHead>
+              <TableHead className="max-md:hidden">With</TableHead>
+              <TableHead className="max-md:hidden">Length</TableHead>
+              <TableHead className="max-md:hidden">Price</TableHead>
+              <TableHead>On a call</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {listed.map((s) => (
+              <TableRow key={s.id}>
+                <TableCell className="whitespace-normal">
+                  <span className="font-medium">{s.title}</span>
+                  <span className="block text-[13px] text-muted-foreground md:hidden">
+                    {s.people.join(", ")}
+                  </span>
+                  <span className="block text-[13px] text-muted-foreground md:hidden">
+                    {`${s.minutes} min, ${price(s)}`}
+                  </span>
+                </TableCell>
+                <TableCell className="whitespace-normal max-md:hidden">
+                  {s.people.join(", ")}
+                </TableCell>
+                <TableCell className="tabular-nums max-md:hidden">
+                  {`${s.minutes} min`}
+                </TableCell>
+                <TableCell className="tabular-nums max-md:hidden">
+                  {price(s)}
+                </TableCell>
+                <TableCell>
+                  <Select
+                    disabled={!canChange || saving}
+                    value={s.offer}
+                    onValueChange={(offer) =>
+                      void change(
+                        { service: { id: s.id, offer: offer as Offer } },
+                        "Saved.",
+                      )
+                    }
+                  >
+                    <SelectTrigger aria-label={s.title} className="w-36">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {OFFERS.map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {o.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </TableCell>
+              </TableRow>
+            ))}
+            {settings.services.length > 0 && listed.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5} className="text-muted-foreground">
+                  No service matches.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (changed)
+              void change({ booking_page: page.trim() }, "The page was saved.");
+          }}
+        >
           <Field>
-            <FieldLabel htmlFor="setmore-consult">
-              Consult agents book
-            </FieldLabel>
-            <Select
-              disabled={!canChange || saving || settings.people.length === 0}
-              value={settings.consult ? place(settings.consult) : ""}
-              onValueChange={(value) => {
-                // Radix clears a value that is not in the list with "".
-                if (!value) return;
-                void change(
-                  { consult: placed(value) },
-                  "Agents book this consult now.",
-                );
-              }}
-            >
-              <SelectTrigger id="setmore-consult">
-                <SelectValue placeholder="Pick a consult" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {settings.people.flatMap((person) =>
-                    person.consults.map((c) => (
-                      <SelectItem
-                        key={`${person.id}/${c.id}`}
-                        value={place({ staff: person.id, service: c.id })}
-                      >
-                        {`${c.title} with ${person.name}`}
-                      </SelectItem>
-                    )),
-                  )}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <FieldLabel htmlFor="setmore-booking-page">Booking page</FieldLabel>
+            <div className="flex gap-2">
+              <Input
+                id="setmore-booking-page"
+                type="url"
+                className="min-w-0 flex-1"
+                placeholder="https://yourname.setmore.com"
+                value={page}
+                disabled={!canChange}
+                onChange={(e) => setPage(e.target.value)}
+              />
+              {changed && (
+                <Button type="submit" disabled={saving}>
+                  Save
+                </Button>
+              )}
+            </div>
             <FieldDescription>
-              Free consults only. A paid one is booked on its own page.
+              Agents email this for services set to Send link.
             </FieldDescription>
           </Field>
-          <FieldSeparator />
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (changed)
-                void change({ paid_page: page.trim() }, "The page was saved.");
-            }}
-          >
-            <Field>
-              <FieldLabel htmlFor="setmore-paid-page">
-                Paid consult page
-              </FieldLabel>
-              <div className="flex gap-2">
-                <Input
-                  id="setmore-paid-page"
-                  type="url"
-                  className="min-w-0 flex-1"
-                  placeholder="https://yourname.setmore.com"
-                  value={page}
-                  disabled={!canChange}
-                  onChange={(e) => setPage(e.target.value)}
-                />
-                {changed && (
-                  <Button type="submit" disabled={saving}>
-                    Save
-                  </Button>
-                )}
-              </div>
-              <FieldDescription>
-                Agents email this link to a caller who wants a paid consult.
-              </FieldDescription>
-            </Field>
-          </form>
-        </FieldGroup>
-      </div>
+        </form>
+      </section>
     </div>
   );
 }

@@ -23,5 +23,5 @@ export default defineIntegrationUI({
   ],
 });
 export { OverviewPanel, SettingsPanel };
-export type { Settings, SettingsChange } from "./settings.js";
+export type { Offer, Service, Settings, SettingsChange } from "./settings.js";
 export type * from "./host.js";
