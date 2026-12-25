@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ast
 from importlib.metadata import PackageNotFoundError
 from importlib.util import find_spec
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -11,6 +13,8 @@ import pytest
 from shipvoice.sdk.errors import ConfigurationError
 from shipvoice.sdk.extras import MissingExtra, require
 from shipvoice.sdk.registry import PluginRegistry, discover, installed_ids
+
+SRC = Path(__file__).parents[2] / "src"
 
 REQUIRES = [
     "pydantic<3,>=2.13.4",
@@ -128,3 +132,17 @@ def test_every_plugin_of_ours_is_ready_with_every_extra_installed():
     ours = [i for i in discover() if i.package == "shipvoice"]
     assert len(ours) == 68
     assert [i.name for i in ours if not i.ready] == []
+
+
+def test_every_extra_is_checked_by_a_name_python_can_import():
+    """A distribution's name, such as 'weaviate-client', is never importable,
+    so requiring it says the extra is missing even when it is installed."""
+    asked = []
+    for path in SRC.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "require":
+                asked += [(path.name, arg.value) for arg in node.args[2:]]
+    assert asked
+    assert [
+        name for name in asked if not all(p.isidentifier() for p in name[1].split("."))
+    ] == []

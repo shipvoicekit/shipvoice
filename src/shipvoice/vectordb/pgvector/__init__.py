@@ -9,14 +9,27 @@ Make its table once, before first use:
 
     python -m shipvoice.vectordb.pgvector.migration
 
+Inside an app that already has a connection open, lend it instead: every call
+then runs in the transaction you have open, under its role and row-level
+security, and the connection is left open for you.
+
+    db = PgVector(connection=conn, table="my_chunks")
+
+A table of your own needs the columns the migration makes, and a unique key on
+(collection, id). Its embedding column may be a vector or a plain real[].
+
 Vectors go to Postgres as text with a ::vector cast, so the pgvector Python
 package is not needed; asyncpg is.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from shipvoice.sdk.extras import require
@@ -31,6 +44,7 @@ from shipvoice.vectordb import (
 )
 
 TABLE = "rag_chunks"
+_TABLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?")
 
 _NEEDS_URL = (
     "pgvector needs its database: pass dsn=, or set SHIPVOICE_VECTOR_DATABASE_URL, "
@@ -50,11 +64,39 @@ def _metadata(value: Any) -> dict[str, Any]:
 
 
 class PgVector(VectorDB):
-    def __init__(self, dsn: str | None = None, *, embed: Embed | None = None) -> None:
+    def __init__(
+        self,
+        dsn: str | None = None,
+        *,
+        embed: Embed | None = None,
+        connection: Any = None,
+        table: str = TABLE,
+    ) -> None:
+        """`connection` is an open asyncpg connection of yours, used in place of
+        `dsn`. `table` is the table the documents are kept in."""
         super().__init__(embed=embed)
         self._dsn = dsn or os.environ.get("SHIPVOICE_VECTOR_DATABASE_URL", "")
-        if not self._dsn:
+        if not self._dsn and connection is None:
             raise ValueError(_NEEDS_URL)
+        if not _TABLE_NAME.fullmatch(table):
+            raise ValueError(f"not a table name: {table!r}")
+        self.table = table
+        self._lent = connection
+        self._turn = asyncio.Lock()
+
+    @asynccontextmanager
+    async def _conn(self) -> AsyncIterator[Any]:
+        """The lent connection, one call at a time, as asyncpg runs one query
+        at a time; or a new one, closed after."""
+        if self._lent is not None:
+            async with self._turn:
+                yield self._lent
+            return
+        conn = await _connect(self._dsn)
+        try:
+            yield conn
+        finally:
+            await conn.close()
 
     async def upsert(
         self, collection: str, docs: list[Document], vectors: list[list[float]]
@@ -63,18 +105,15 @@ class PgVector(VectorDB):
             (d.id, collection, d.text, json.dumps(d.metadata), str(v))
             for d, v in zip(docs, vectors, strict=True)
         ]
-        conn = await _connect(self._dsn)
-        try:
+        async with self._conn() as conn:
             await conn.executemany(
-                f"INSERT INTO {TABLE} (id, collection, content, metadata, embedding) "
+                f"INSERT INTO {self.table} (id, collection, content, metadata, embedding) "
                 "VALUES ($1, $2, $3, $4, $5::vector) "
                 "ON CONFLICT (collection, id) DO UPDATE SET "
                 "content = EXCLUDED.content, metadata = EXCLUDED.metadata, "
                 "embedding = EXCLUDED.embedding",
                 rows,
             )
-        finally:
-            await conn.close()
 
     async def search(
         self,
@@ -83,20 +122,17 @@ class PgVector(VectorDB):
         top_k: int,
         where: dict[str, Any],
     ) -> list[RetrievedChunk]:
-        conn = await _connect(self._dsn)
-        try:
+        async with self._conn() as conn:
             records = await conn.fetch(
                 "SELECT id, content, metadata, "
-                "1 - (embedding <=> $1::vector) AS score "
-                f"FROM {TABLE} WHERE collection = $2 AND metadata @> $4::jsonb "
-                "ORDER BY embedding <=> $1::vector LIMIT $3",
+                "1 - (embedding::vector <=> $1::vector) AS score "
+                f"FROM {self.table} WHERE collection = $2 AND metadata @> $4::jsonb "
+                "ORDER BY embedding::vector <=> $1::vector LIMIT $3",
                 str(vector),
                 collection,
                 top_k,
                 json.dumps(where),
             )
-        finally:
-            await conn.close()
         return [
             RetrievedChunk(
                 id=r["id"],
@@ -110,24 +146,19 @@ class PgVector(VectorDB):
     async def delete(self, collection: str, ids: list[str]) -> None:
         if not ids:
             return
-        conn = await _connect(self._dsn)
-        try:
+        async with self._conn() as conn:
             await conn.execute(
-                f"DELETE FROM {TABLE} WHERE collection = $1 AND id = ANY($2)",
+                f"DELETE FROM {self.table} WHERE collection = $1 AND id = ANY($2)",
                 collection,
                 ids,
             )
-        finally:
-            await conn.close()
 
     async def stored(self, collection: str) -> dict[str, dict[str, Any]]:
-        conn = await _connect(self._dsn)
-        try:
+        async with self._conn() as conn:
             records = await conn.fetch(
-                f"SELECT id, metadata FROM {TABLE} WHERE collection = $1", collection
+                f"SELECT id, metadata FROM {self.table} WHERE collection = $1",
+                collection,
             )
-        finally:
-            await conn.close()
         return {r["id"]: _metadata(r["metadata"]) for r in records}
 
 

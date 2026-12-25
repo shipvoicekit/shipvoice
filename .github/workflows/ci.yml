@@ -211,8 +211,8 @@ jobs:
   all:
     name: all extras and the wheel
     runs-on: ubuntu-24.04
-    # Real Weaviate, MongoDB, Elasticsearch and Redis for tests/vectordb, which
-    # skip without them.
+    # Real Weaviate, MongoDB, Elasticsearch, Redis and Postgres for tests/vectordb
+    # and tests/cache, which skip without them.
     services:
       weaviate:
         image: cr.weaviate.io/semitechnologies/weaviate:1.40.2
@@ -240,11 +240,21 @@ jobs:
       redis:
         image: redis:8.12.2
         ports: ["6379:6379"]
+      # A Postgres with pgvector for tests/vectordb/pgvector.
+      postgres:
+        image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-retries 30
     env:
       SHIPVOICE_TEST_WEAVIATE: "127.0.0.1:8080:50051"
       SHIPVOICE_TEST_MONGODB: "mongodb://127.0.0.1:27017/?directConnection=true"
       SHIPVOICE_TEST_ELASTIC: "http://127.0.0.1:9200"
       SHIPVOICE_TEST_REDIS: "redis://127.0.0.1:6379"
+      SHIPVOICE_TEST_POSTGRES: "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0

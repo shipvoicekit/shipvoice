@@ -13,6 +13,13 @@ listed files, and the files in the listed folders down to `depth`. Google Docs
 are read as plain text, and so are plain text and Markdown files; anything else
 is left out.
 
+For an app whose user signs in with Google instead, `DriveFiles` lists and reads
+what that person can see, one page or one file at a time:
+
+    files = DriveFiles(token)                 # their OAuth access token
+    page = await files.browse("price list")
+    name, text = await files.content(page.items[0].id)
+
 The service account's key is signed by google-auth, Google's own library; Drive
 is called on its REST API, since Google's full API client adds over 100 MB.
 """
@@ -26,7 +33,9 @@ import json
 import os
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -40,6 +49,14 @@ FOLDER = "application/vnd.google-apps.folder"
 DOC = "application/vnd.google-apps.document"
 #: The kinds read, besides Google Docs.
 TEXT = ("text/plain", "text/markdown", "text/x-markdown")
+#: What `DriveFiles` exports Google's own kinds as: a Sheet as CSV, the rest as text.
+EXPORTS = {
+    DOC: "text/plain",
+    "application/vnd.google-apps.spreadsheet": "text/csv",
+    "application/vnd.google-apps.presentation": "text/plain",
+}
+#: What `DriveFiles` reads as it is.
+AS_IS = ("text/", "application/json", "application/csv")
 FIELDS = "id,name,mimeType,modifiedTime,webViewLink,trashed"
 #: Seconds one Drive call may take.
 TIMEOUT = 20.0
@@ -261,6 +278,100 @@ class GoogleDrive(KnowledgeSource):
         return f"{item.title}\n\n{r.text.lstrip(chr(0xFEFF)).strip()}".strip()
 
 
+class DriveSignIn(DriveError):
+    """The access token has run out, or does not allow Drive."""
+
+
+class NotText(DriveError):
+    """The file is not one that reads as text."""
+
+
+@dataclass(frozen=True)
+class DriveFile:
+    id: str
+    name: str
+    kind: str
+    folder: bool
+    size: int | None
+    changed: str
+    parent: str | None
+
+
+@dataclass(frozen=True)
+class DrivePage:
+    items: list[DriveFile]
+    next_cursor: str | None
+
+
+class DriveFiles:
+    """The files one signed-in person can see, on their own access token with
+    the read-only Drive scope. The token is yours to keep fresh."""
+
+    def __init__(self, token: str, *, http: httpx.AsyncClient | None = None) -> None:
+        self._token = token
+        self._http = http
+
+    async def _get(self, path: str, params: Mapping[str, str]) -> httpx.Response:
+        async with _client(self._http) as client:
+            r = await client.get(
+                f"{API}{path}",
+                params=dict(params),
+                headers={"Authorization": f"Bearer {self._token}"},
+                timeout=TIMEOUT,
+            )
+        if r.status_code in (401, 403):
+            raise DriveSignIn(f"Drive answered {r.status_code}")
+        if r.status_code >= 300:
+            raise DriveError(f"Drive answered {r.status_code}")
+        return r
+
+    async def browse(
+        self, name: str = "", *, cursor: str | None = None, limit: int = 50
+    ) -> DrivePage:
+        """One page of files, newest change first; with `name`, those whose name
+        contains it."""
+        said = name.strip().replace("\\", "\\\\").replace("'", "\\'")
+        params = {
+            "q": "trashed = false" + (f" and name contains '{said}'" if said else ""),
+            "pageSize": str(limit),
+            "orderBy": "modifiedTime desc",
+            "fields": "nextPageToken, files(id, name, mimeType, size, modifiedTime, parents)",
+        }
+        if cursor:
+            params["pageToken"] = cursor
+        body = (await self._get("/files", params)).json()
+        return DrivePage(
+            items=[
+                DriveFile(
+                    id=str(f["id"]),
+                    name=str(f.get("name") or "Untitled"),
+                    kind=str(f.get("mimeType") or ""),
+                    folder=f.get("mimeType") == FOLDER,
+                    size=int(f["size"]) if f.get("size") else None,
+                    changed=str(f.get("modifiedTime") or ""),
+                    parent=(f.get("parents") or [None])[0],
+                )
+                for f in body.get("files") or []
+            ],
+            next_cursor=body.get("nextPageToken"),
+        )
+
+    async def content(self, file_id: str) -> tuple[str, str]:
+        """A file's name and its text: a Google Doc, Sheet or Slides, or a text
+        file. Raises NotText for anything else."""
+        path = f"/files/{quote(file_id, safe='')}"
+        meta = (await self._get(path, {"fields": "id, name, mimeType"})).json()
+        name = str(meta.get("name") or "Untitled")
+        kind = str(meta.get("mimeType") or "")
+        if kind in EXPORTS:
+            r = await self._get(f"{path}/export", {"mimeType": EXPORTS[kind]})
+        elif kind.startswith(AS_IS):
+            r = await self._get(path, {"alt": "media"})
+        else:
+            raise NotText(f"{name} is not a Google Doc, Sheet, Slides or text file")
+        return name, r.text
+
+
 class _client:
     """The lent client, left open; or a new one, closed after."""
 
@@ -279,4 +390,14 @@ class _client:
             await self._own.aclose()
 
 
-__all__ = ["SCOPE", "DriveError", "GoogleDrive", "file_id"]
+__all__ = [
+    "SCOPE",
+    "DriveError",
+    "DriveFile",
+    "DriveFiles",
+    "DrivePage",
+    "DriveSignIn",
+    "GoogleDrive",
+    "NotText",
+    "file_id",
+]
