@@ -198,3 +198,27 @@ def test_a_url_comes_from_the_environment(monkeypatch):
     monkeypatch.delenv("SHIPVOICE_QDRANT_URL")
     with pytest.raises(ValueError, match="SHIPVOICE_QDRANT_URL"):
         Qdrant()
+
+
+def test_qdrants_own_in_memory_mode_keeps_searches_and_removes():
+    """The real client with no server, as a test or a notebook runs it."""
+    qdrant_client = pytest.importorskip("qdrant_client")
+
+    async def flow():
+        db = Qdrant(
+            client=qdrant_client.AsyncQdrantClient(location=":memory:"), embed=object()
+        )
+        docs = [
+            Document(id="a/0", text="Open at nine.", metadata={"source": "a"}),
+            Document(id="b/0", text="Anvils cost forty.", metadata={"source": "b"}),
+        ]
+        await db.upsert("acme", docs, [[1.0, 0.0], [0.0, 1.0]])
+        near = await db.search("acme", [1.0, 0.1], 5, {})
+        only_b = await db.search("acme", [1.0, 0.1], 5, {"source": "b"})
+        await db.delete("acme", ["a/0"])
+        return near, only_b, await db.stored("acme")
+
+    near, only_b, left = asyncio.run(flow())
+    assert [c.id for c in near] == ["a/0", "b/0"]
+    assert [c.text for c in only_b] == ["Anvils cost forty."]
+    assert left == {"b/0": {"source": "b"}}

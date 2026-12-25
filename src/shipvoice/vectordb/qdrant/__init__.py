@@ -83,10 +83,14 @@ class Qdrant(VectorDB):
         self, collection: str, docs: list[Document], vectors: list[list[float]]
     ) -> None:
         client = self._client
+        from qdrant_client import models
+
         if not await client.collection_exists(collection):
             await client.create_collection(
                 collection_name=collection,
-                vectors_config={"size": len(vectors[0]), "distance": "Cosine"},
+                vectors_config=models.VectorParams(
+                    size=len(vectors[0]), distance=models.Distance.COSINE
+                ),
             )
         if collection not in self._indexed:
             # Asking again for an index that is there changes nothing.
@@ -94,15 +98,15 @@ class Qdrant(VectorDB):
                 await client.create_payload_index(
                     collection_name=collection,
                     field_name=f"metadata.{key}",
-                    field_schema="keyword",
+                    field_schema=models.PayloadSchemaType.KEYWORD,
                 )
             self._indexed.add(collection)
         points = [
-            {
-                "id": _point_id(d.id),
-                "vector": v,
-                "payload": {"id": d.id, "text": d.text, "metadata": d.metadata},
-            }
+            models.PointStruct(
+                id=_point_id(d.id),
+                vector=v,
+                payload={"id": d.id, "text": d.text, "metadata": d.metadata},
+            )
             for d, v in zip(docs, vectors, strict=True)
         ]
         await client.upsert(collection_name=collection, points=points)
