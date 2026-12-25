@@ -231,5 +231,6 @@ jobs:
         run: uv run --no-sync shipvoice-sdk check shipvoice
       - name: Build the wheel
         run: uv build --wheel --out-dir dist
+      # milvus-lite serves tests/vectordb/zilliz a local Milvus.
       - name: Pytest, the wheel included
-        run: SHIPVOICE_WHEEL="$(ls dist/shipvoice-*.whl)" uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q
+        run: SHIPVOICE_WHEEL="$(ls dist/shipvoice-*.whl)" uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 --with milvus-lite==3.2.2 pytest -q
