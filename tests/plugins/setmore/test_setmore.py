@@ -14,9 +14,9 @@ import pytest
 
 from shipvoice.plugins.setmore import BOOKING, plugin, team_calendar
 from shipvoice.plugins.setmore import test as check_values
-from shipvoice.sdk.plugins import Booking, CalendarProvider
+from shipvoice.sdk.plugins import Booking, CalendarProvider, RouteRequest
 from shipvoice.sdk.plugins.booking import CalendarRefused
-from shipvoice.sdk.plugins.testing import load_integration
+from shipvoice.sdk.plugins.testing import context, load_integration
 
 ZONE = ZoneInfo("America/Toronto")
 
@@ -181,13 +181,85 @@ def test_the_plugin_loads_with_booking_and_team_calendar():
     assert plugin.team_calendar is team_calendar
 
 
-def test_the_test_names_the_staff_and_services_when_a_key_is_missing():
-    found = _run(Setmore(), lambda c: check_values(c, {"refresh_token": REFRESH}))
-    assert not found.ok and f"Ada K ({STAFF})" in found.message
+def test_a_token_alone_connects_and_a_wrong_key_is_answered_with_the_right_ones():
+    alone = _run(Setmore(), lambda c: check_values(c, {"refresh_token": REFRESH}))
+    assert alone.ok and "Pick what agents book" in alone.message
+    wrong = _run(Setmore(), lambda c: check_values(c, {**VALUES, "staff_id": "x"}))
+    assert not wrong.ok and f"Ada K ({STAFF})" in wrong.message
     named = _run(Setmore(), lambda c: check_values(c, VALUES))
     assert named.ok and "Free consult with Ada K" in named.message
-    # What Settings shows, so nobody has to read a key.
-    assert named.detail == "Free consult with Ada K"
+
+
+def test_connecting_asks_for_the_token_alone():
+    assert [f.name for f in plugin.fields if f.shown] == ["refresh_token"]
+
+
+def _settings(vendor: Setmore, values: dict[str, str], *changes: Any) -> Any:
+    """The page's settings, or its answer to each change in turn."""
+    routes = {r.method: r for r in plugin.routes if r.path == "/settings"}
+    fake = context(
+        values=dict(values),
+        http=httpx.AsyncClient(transport=httpx.MockTransport(vendor)),
+    )
+
+    async def go() -> Any:
+        if not changes:
+            return await routes["GET"].handle(
+                fake.context, RouteRequest(query={}, body=None)
+            )
+        return [
+            await routes["POST"].handle(
+                fake.context, RouteRequest(query={}, body=change)
+            )
+            for change in changes
+        ]
+
+    return asyncio.run(go())
+
+
+def test_settings_offer_each_persons_free_consults_by_name():
+    shown = _settings(Setmore(), VALUES)
+    assert shown["consult"] == {"staff": STAFF, "service": FREE}
+    assert shown["people"] == [
+        {
+            "id": STAFF,
+            "name": "Ada K",
+            "consults": [{"id": FREE, "title": "Free consult"}],
+        }
+    ]
+    assert shown["problem"] is None
+
+
+def test_the_consult_and_the_paid_page_picked_are_kept():
+    pick = {"staff": STAFF, "service": FREE}
+    (picked, paged) = _settings(
+        Setmore(),
+        {"refresh_token": REFRESH},
+        {"consult": pick},
+        {"paid_page": PAID_PAGE},
+    )
+    assert (picked["refused"], picked["consult"]) == (None, pick)
+    assert (paged["consult"], paged["paid_page"]) == (pick, PAID_PAGE)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"consult": {"staff": STAFF, "service": "svc-paid"}},
+        {"consult": None},
+        {"paid_page": "acme.setmore.com"},
+    ],
+)
+def test_a_paid_consult_or_a_half_address_is_refused_and_nothing_changes(change):
+    (after,) = _settings(Setmore(), VALUES, change)
+    assert after["refused"]
+    assert after["consult"] == {"staff": STAFF, "service": FREE}
+    assert after["paid_page"] == ""
+
+
+def test_a_consult_gone_from_setmore_is_said_and_not_shown_as_picked():
+    shown = _settings(Setmore(), {**VALUES, "service_id": "svc-gone"})
+    assert shown["consult"] is None and "Pick another" in shown["problem"]
 
 
 def test_a_wrong_refresh_token_is_refused_in_setmores_words():

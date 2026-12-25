@@ -464,10 +464,11 @@ async def staff(client: httpx.AsyncClient, refresh_token: str) -> list[dict[str,
     return [s for s in out if s["id"]]
 
 
-async def check(client: httpx.AsyncClient, values: Mapping[str, str]) -> str:
-    """The token, then the staff and services it reads, named with their IDs so
-    the person connecting can pick the right ones. What agents book, such as
-    "Free consult with Ada K". Raises CalendarRefused."""
+async def check(client: httpx.AsyncClient, values: Mapping[str, str]) -> str | None:
+    """The token, then the staff and services it reads. What agents book, such
+    as "Free consult with Ada K", or None when nothing is picked yet. A key
+    Setmore does not have is refused with the ones it does. Raises
+    CalendarRefused."""
     token = await access_token(client, values.get("refresh_token", ""))
     headers = {"Authorization": f"Bearer {token}"}
     staff = await client.get(f"{SETMORE}/staff", headers=headers, timeout=TIMEOUT_S)
@@ -489,6 +490,8 @@ async def check(client: httpx.AsyncClient, values: Mapping[str, str]) -> str:
     kinds = {str(s.get("id")): str(s.get("title") or "") for s in _data(services) or []}
     wanted_staff = values.get("staff_id", "").strip()
     wanted_service = values.get("service_id", "").strip()
+    if not wanted_staff and not wanted_service:
+        return None
     if wanted_staff not in people:
         raise CalendarRefused(
             ("No staff member has that key" if wanted_staff else "Name the staff key")

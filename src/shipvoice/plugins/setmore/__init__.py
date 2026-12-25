@@ -12,10 +12,11 @@ from collections.abc import Mapping
 
 import httpx
 
+from shipvoice.plugins.setmore import pages
 from shipvoice.plugins.setmore.api import ConsultType, SetmoreCalendar, check
 from shipvoice.plugins.setmore.booking import SetmoreBooking
 from shipvoice.plugins.setmore.team import team_calendar
-from shipvoice.sdk.plugins import Field, Integration, Outcome
+from shipvoice.sdk.plugins import Field, Integration, Outcome, Route
 from shipvoice.sdk.plugins.booking import CalendarRefused
 from shipvoice.sdk.version import __version__
 
@@ -23,7 +24,7 @@ BOOKING = SetmoreBooking()
 
 
 async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
-    """Setmore's token, and the staff member and service it names."""
+    """Setmore's token, and the staff member and service picked, when they are."""
     try:
         books = await check(client, values)
     except CalendarRefused as refused:
@@ -34,9 +35,8 @@ async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
             f"Could not reach Setmore ({type(error).__name__}). Check the address "
             "and that this server can reach the internet, then test again.",
         )
-    return Outcome(
-        True, f"Setmore knows this token. Agents book {books}.", detail=books
-    )
+    said = f"Agents book {books}." if books else "Pick what agents book in Settings."
+    return Outcome(True, f"Setmore knows this token. {said}")
 
 
 plugin = Integration(
@@ -53,27 +53,16 @@ plugin = Integration(
             secret=True,
             hint="On Setmore Pro, write to api@setmore.com from the account's email. Setmore emails it back.",
         ),
-        Field(
-            "staff_id",
-            "Staff key",
-            required=False,
-            hint="The person agents book with. Leave it empty to see the list.",
-        ),
-        Field(
-            "service_id",
-            "Service key",
-            required=False,
-            hint="The free consult agents book. Leave it empty to see the list.",
-        ),
-        Field(
-            "booking_link",
-            "Paid consult page",
-            required=False,
-            placeholder="https://....setmore.com/...",
-            hint="The page agents send for a paid consult.",
-        ),
+        # The page's settings (pages.py), off the connect form.
+        Field("staff_id", "Staff key", required=False, shown=False),
+        Field("service_id", "Service key", required=False, shown=False),
+        Field("booking_link", "Paid consult page", required=False, shown=False),
     ),
     test=test,
+    routes=(
+        Route("GET", "/settings", pages.settings),
+        Route("POST", "/settings", pages.save, access="write"),
+    ),
     booking=BOOKING,
     team_calendar=team_calendar,
 )

@@ -6,6 +6,8 @@ import { expect, test, vi } from "vitest";
 
 import setmore, {
   OverviewPanel,
+  SettingsPanel,
+  type Settings,
   type SetmoreActions,
   type UpcomingAppointment,
 } from "../src/index.js";
@@ -45,7 +47,7 @@ function show(actions: Partial<SetmoreActions> = {}) {
   );
 }
 
-test("Setmore opens on Overview, and Settings holds the account", () => {
+test("Setmore opens on Overview, and Settings sits beside the account", () => {
   expect(setmore.tabs?.map((t) => [t.label, t.account ?? false])).toEqual([
     ["Overview", false],
     ["Settings", true],
@@ -71,4 +73,53 @@ test("reading Setmore now shows an appointment made since", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Read now" }));
   await waitFor(() => expect(screen.getByText("Ana Silva")).toBeVisible());
   expect(readNow).toHaveBeenCalledOnce();
+});
+
+const SETTINGS: Settings = {
+  consult: { staff: "s1", service: "free" },
+  people: [
+    {
+      id: "s1",
+      name: "Dana Ray",
+      consults: [{ id: "free", title: "Free consult" }],
+    },
+  ],
+  paid_page: "https://acme.setmore.com",
+  problem: null,
+  refused: null,
+};
+
+test("Settings names the consult agents book, and saves another paid page", async () => {
+  const next = "https://acme.setmore.com/paid";
+  const host = fakeHost({
+    responses: {
+      "GET /settings": SETTINGS,
+      "POST /settings": { ...SETTINGS, paid_page: next },
+    },
+  });
+  render(
+    <WithHost host={host}>
+      <SettingsPanel />
+    </WithHost>,
+  );
+  expect(
+    await screen.findByRole("combobox", { name: "Consult agents book" }),
+  ).toHaveTextContent("Free consult with Dana Ray");
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+
+  const page = screen.getByLabelText("Paid consult page");
+  await userEvent.clear(page);
+  await userEvent.type(page, next);
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() =>
+    expect(host.calls).toContainEqual({
+      method: "POST",
+      path: "/settings",
+      body: { paid_page: next },
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull(),
+  );
 });
