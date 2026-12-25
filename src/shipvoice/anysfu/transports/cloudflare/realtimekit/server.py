@@ -139,6 +139,7 @@ def run_app(
         logging.basicConfig(
             level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s"
         )
+    logger.warning('mode="meeting" is experimental and may change')
     if os.environ.get("CF_TRANSPORT"):
         logger.warning('CF_TRANSPORT is ignored: it only applies to mode="call"')
 

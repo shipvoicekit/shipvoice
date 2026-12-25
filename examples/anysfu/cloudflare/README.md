@@ -100,7 +100,8 @@ uv run meeting_agent.py meeting-setup   # once: installs Cloudflare's RealtimeKi
 uv run meeting_agent.py
 ```
 
-The SDK is JavaScript, so it needs Node.js 20 or newer. It runs in a headless Chrome by
+This runs Cloudflare's own web SDK, unchanged. Cloudflare doesn't support or endorse using it
+this way. The SDK is JavaScript, so it needs Node.js 20 or newer. It runs in a headless Chrome by
 default. `engine="node"` runs it in Node alone, with no browser and much less memory; it is
 newer, so try it on your own meetings first.
 
