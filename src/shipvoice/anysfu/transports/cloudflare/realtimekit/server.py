@@ -155,7 +155,7 @@ def run_app(
                 preset = os.environ.get("RTK_PRESET", "group_call_participant")
                 participant, token = await api.add_participant(
                     meeting_id,
-                    name=agent_name or os.environ.get("RTK_AGENT_NAME") or "Agent",
+                    name=agent_name or os.environ.get("RTK_AGENT_NAME") or "George",
                     preset=preset,
                 )
                 meeting = Meeting(start)
@@ -215,7 +215,7 @@ environment:
   RTK_MEETING_ID   the meeting to join
   RTK_ENGINE       chrome (default) or node
   RTK_PRESET       the agent's preset (default group_call_participant)
-  RTK_AGENT_NAME   the agent's name in the meeting (default Agent)
+  RTK_AGENT_NAME   the agent's name in the meeting (default George)
   RTK_PARTS_DIR    where meeting-setup installs (default: your cache folder)
   CHROME_PATH      Chrome's binary, if it is not found by itself
   LOAD_THRESHOLD, DRAIN_TIMEOUT, HEALTH_PORT
