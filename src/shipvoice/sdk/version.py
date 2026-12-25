@@ -4,7 +4,7 @@ The contract is the slots, their Protocols and the feature contracts. Its line
 changes only when a plugin built on the old one would stop working, and a host
 refuses a plugin built on another line. Before 1.0 the line is the minor
 ('0.1', '0.2'), as semantic versioning allows breaking changes there; from 1.0
-it is the major. The SDK's own version is on the contract's line.
+it is the major. The package's releases move faster: many share one contract.
 """
 
 __version__ = "0.6.0"

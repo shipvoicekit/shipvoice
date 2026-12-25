@@ -16,6 +16,7 @@ from shipvoice.plugins.discord.alerts import (
     DiscordAlerts,
 )
 from shipvoice.sdk.plugins import AlertsRefused, Integration, Outcome
+from shipvoice.sdk.plugins.alerts import webhook_of
 from shipvoice.sdk.version import __version__
 
 ALERTS = DiscordAlerts()
@@ -24,7 +25,7 @@ ALERTS = DiscordAlerts()
 async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
     """The webhook, asked without posting."""
     try:
-        reached = await ALERTS.check(client, WEBHOOK, values.get("webhook_url") or "")
+        reached = await ALERTS.check(client, WEBHOOK, webhook_of(values))
     except AlertsRefused as refused:
         return Outcome(False, refused.reason)
     return Outcome(True, f"Discord knows this webhook, {reached.name}.", reached.name)

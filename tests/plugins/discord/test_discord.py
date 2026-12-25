@@ -81,6 +81,7 @@ def test_a_refused_post_is_said_not_raised():
     )
 
 
-def test_the_test_names_the_webhook():
-    found = _run(Webhook(), lambda c: check_values(c, {"webhook_url": HOOK}))
+@pytest.mark.parametrize("name", ["webhook", "webhook_url"])
+def test_the_test_names_the_webhook(name):
+    found = _run(Webhook(), lambda c: check_values(c, {name: HOOK}))
     assert found.ok and "Alerts" in found.message

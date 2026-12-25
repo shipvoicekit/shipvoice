@@ -9,6 +9,7 @@ import json
 from typing import Any
 
 import httpx
+import pytest
 from livekit.agents.llm import RawFunctionTool
 from livekit.agents.llm.utils import prepare_function_arguments
 
@@ -18,10 +19,15 @@ from shipvoice.sdk.tools import Call
 from tests.plugins.discord.test_discord import HOOK, Webhook
 
 
-def _tools(hook: Webhook) -> dict[str, RawFunctionTool]:
+def _tools(
+    hook: Webhook, values: dict[str, str] | None = None
+) -> dict[str, RawFunctionTool]:
     client = httpx.AsyncClient(transport=httpx.MockTransport(hook))
     found = tools(
-        plugin, call=lambda _context: Call(caller="+14165550142"), client=client
+        plugin,
+        values,
+        call=lambda _context: Call(caller="+14165550142"),
+        client=client,
     )
     return {t.info.name: t for t in found}
 
@@ -59,3 +65,11 @@ def test_without_a_webhook_the_agent_is_told_so(monkeypatch):
     assert _say(found["take_message"], caller_name="Ada").startswith(
         "No team channel is connected."
     )
+
+
+@pytest.mark.parametrize("name", ["webhook", "webhook_url"])
+def test_the_tool_takes_the_webhook_under_either_name(monkeypatch, name):
+    monkeypatch.delenv("SHIPVOICE_DISCORD_WEBHOOK", raising=False)
+    hook = Webhook()
+    _say(_tools(hook, {name: HOOK})["take_message"], caller_name="Kai")
+    assert len(hook.posted) == 1
