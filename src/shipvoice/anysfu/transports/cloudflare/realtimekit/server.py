@@ -118,6 +118,7 @@ def run_app(
     engine: str | None = None,
     rtk_app_id: str | None = None,
     meeting_id: str | None = None,
+    agent_name: str | None = None,
 ) -> None:
     """Meeting mode's half of ``cloudflare.run_app`` (blocking)."""
     command = sys.argv[1] if len(sys.argv) > 1 else "start"
@@ -154,7 +155,7 @@ def run_app(
                 preset = os.environ.get("RTK_PRESET", "group_call_participant")
                 participant, token = await api.add_participant(
                     meeting_id,
-                    name=os.environ.get("RTK_AGENT_NAME", "Agent"),
+                    name=agent_name or os.environ.get("RTK_AGENT_NAME") or "Agent",
                     preset=preset,
                 )
                 meeting = Meeting(start)

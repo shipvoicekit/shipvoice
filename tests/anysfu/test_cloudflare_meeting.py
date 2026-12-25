@@ -478,8 +478,8 @@ def app(monkeypatch):
 
 def test_run_app_joins_talks_and_leaves_nothing_behind(app, monkeypatch):
     server, calls, _ = app
-    monkeypatch.setenv("RTK_AGENT_NAME", "Kai")
-    cloudflare.run_app(server, mode="meeting", meeting_id="m1")
+    monkeypatch.setenv("RTK_AGENT_NAME", "from the environment")
+    cloudflare.run_app(server, mode="meeting", meeting_id="m1", agent_name="Kai")
     assert calls == [
         ("cf_account_id", "cf_api_token", "rtk_app_id"),
         ("m1", "Kai", "group_call_participant"),

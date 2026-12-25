@@ -88,13 +88,15 @@ def run_app(
     engine: str | None = None,
     rtk_app_id: str | None = None,
     meeting_id: str | None = None,
+    agent_name: str | None = None,
 ) -> None:
     """Serve ``server``'s entrypoint on Cloudflare (blocking).
 
     ``mode="call"``, the default, answers browser and phone calls on Realtime SFU.
     ``mode="meeting"`` (experimental) joins one RealtimeKit meeting instead: see
-    ``realtimekit``. ``mode`` falls back to CF_MODE. ``engine``, ``rtk_app_id`` and
-    ``meeting_id`` belong to meetings, everything else here to calls, and neither mode takes the other's options.
+    ``realtimekit``. ``mode`` falls back to CF_MODE. ``engine``, ``rtk_app_id``,
+    ``meeting_id`` and ``agent_name`` (the name people see) belong to meetings, everything
+    else here to calls, and neither mode takes the other's options.
 
     Arguments fall back to the environment: ``app_id`` CF_APP_ID, ``app_secret``
     CF_APP_SECRET, ``public_url`` PUBLIC_URL, ``box_url`` BOX_URL, ``port`` PORT (8080).
@@ -125,6 +127,7 @@ def run_app(
             "engine": engine,
             "rtk_app_id": rtk_app_id,
             "meeting_id": meeting_id,
+            "agent_name": agent_name,
         },
         command,
     )
@@ -132,7 +135,11 @@ def run_app(
         from . import realtimekit  # only here: calls never load it
 
         realtimekit.run_app(
-            server, engine=engine, rtk_app_id=rtk_app_id, meeting_id=meeting_id
+            server,
+            engine=engine,
+            rtk_app_id=rtk_app_id,
+            meeting_id=meeting_id,
+            agent_name=agent_name,
         )
         return
     host = "0.0.0.0" if host is None else host

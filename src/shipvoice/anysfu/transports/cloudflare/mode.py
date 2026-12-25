@@ -21,6 +21,7 @@ OPTIONS = {
     "engine": "meeting",
     "rtk_app_id": "meeting",
     "meeting_id": "meeting",
+    "agent_name": "meeting",
 }
 COMMANDS = {"phone-setup": "call", "dial": "call", "meeting-setup": "meeting"}
 

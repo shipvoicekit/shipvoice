@@ -31,4 +31,4 @@ async def entrypoint(ctx: JobContext):
 
 
 if __name__ == "__main__":
-    cloudflare.run_app(server, mode="meeting")
+    cloudflare.run_app(server, mode="meeting", agent_name="Kai")
