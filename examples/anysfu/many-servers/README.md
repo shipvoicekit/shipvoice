@@ -55,6 +55,13 @@ Stop and update one server at a time. `systemctl restart agent` sends SIGTERM:
 On a host that gives replicas no address of their own, such as Railway, let the Cloudflare
 servers share the calls through a Redis instead. No Caddy, no `BOX_URL`, the same `agent.py`:
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/shipvoicekit/shipvoice/main/docs/assets/dispatcher-dark.png">
+    <img src="https://raw.githubusercontent.com/shipvoicekit/shipvoice/main/docs/assets/dispatcher-light.png" alt="A new call lands on worker 1, which is full. Its dispatcher asks Redis who is free, and worker 2 takes the call. All three workers are replicas of one service, each with your agent and a dispatcher inside." width="100%">
+  </picture>
+</p>
+
 ```sh
 pip install "shipvoice[cloudflare,dispatch]"   # Python 3.12 or newer
 ```
