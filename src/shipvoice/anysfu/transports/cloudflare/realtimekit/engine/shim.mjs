@@ -55,6 +55,31 @@ class TimerWorker extends Target {
   }
 }
 
+// The SDK measures how loud its own microphone is, and can't join without somewhere to ask.
+// Here the answer is always silence.
+class SilentAudioContext extends Target {
+  state = "running";
+  createAnalyser() {
+    return {
+      fftSize: 2048,
+      get frequencyBinCount() {
+        return this.fftSize / 2;
+      },
+      getFloatTimeDomainData: (samples) => samples.fill(0),
+      getByteTimeDomainData: (samples) => samples.fill(128),
+      connect() {},
+      disconnect() {},
+    };
+  }
+  createMediaStreamSource() {
+    return { connect() {}, disconnect() {} };
+  }
+  async resume() {}
+  async close() {
+    this.state = "closed";
+  }
+}
+
 export function installBrowserGlobals(wrtc) {
   const define = (name, value) =>
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
@@ -62,12 +87,19 @@ export function installBrowserGlobals(wrtc) {
   for (const [name, value] of Object.entries(wrtc)) {
     if (/^(RTC|MediaStream)/.test(name)) define(name, value);
   }
-  // wrtc has no sender statistics; the SDK asks every few seconds and logs each failure
+  // wrtc has no statistics for one track; the SDK asks every few seconds and each one fails
+  const getStats = { value: async () => new Map(), configurable: true };
   class RTCPeerConnection extends wrtc.RTCPeerConnection {
     addTransceiver(...args) {
       const transceiver = super.addTransceiver(...args);
-      Object.defineProperty(transceiver.sender, "getStats", { value: async () => new Map() });
+      Object.defineProperty(transceiver.sender, "getStats", getStats);
       return transceiver;
+    }
+    async setRemoteDescription(...args) {
+      await super.setRemoteDescription(...args);
+      for (const { receiver } of this.getTransceivers()) {
+        Object.defineProperty(receiver, "getStats", getStats);
+      }
     }
   }
   define("RTCPeerConnection", RTCPeerConnection);
@@ -114,6 +146,7 @@ export function installBrowserGlobals(wrtc) {
     permissions: { query: async () => Object.assign(new Target(), { state: "granted" }) },
   });
   define("Worker", TimerWorker);
+  define("AudioContext", SilentAudioContext);
   if (!("HTMLElement" in globalThis)) define("HTMLElement", class HTMLElement {});
   if (!("HTMLVideoElement" in globalThis)) define("HTMLVideoElement", class HTMLVideoElement {});
   if (!("requestAnimationFrame" in globalThis)) {

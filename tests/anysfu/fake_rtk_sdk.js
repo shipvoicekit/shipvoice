@@ -26,11 +26,15 @@
     await b.setRemoteDescription(a.localDescription);
     await b.setLocalDescription(await b.createAnswer());
     await a.setRemoteDescription(b.localDescription);
+    for (const { receiver } of b.getTransceivers()) await receiver.getStats();
     return heard;
   }
 
   async function init({ authToken }) {
     if (authToken === "bad") throw new Error("Invalid auth token");
+    // the SDK's microphone level, which it sets up only once the token is accepted
+    const level = new AudioContext().createAnalyser();
+    level.getFloatTimeDomainData(new Float32Array(level.frequencyBinCount));
     const john = { id: "john-1", name: "John Doe", audioEnabled: false, audioTrack: null };
     const people = new Map();
     const joined = Object.assign(new Emitter(), { toArray: () => [...people.values()] });
