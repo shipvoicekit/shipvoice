@@ -221,6 +221,12 @@ class FakeAttio:
                     == email
                 ]
             return httpx.Response(200, json={"data": rows})
+        if method == "PATCH" and path.startswith("/notes/"):
+            at = int(path.rpartition("_")[2]) - 1
+            if at >= len(self.notes):
+                return httpx.Response(404, json={"message": "Not Found"})
+            self.notes[at].update(body["data"])
+            return httpx.Response(200, json={"data": {}})
         if (method, path) == ("POST", "/notes"):
             self.notes.append(body["data"])
             return httpx.Response(
@@ -415,6 +421,22 @@ def test_a_caller_is_found_by_number_and_a_call_is_a_note_on_them():
         assert "Asked about a refund." in attio.notes[0]["content"]
         # A number Attio does not know becomes a new person.
         assert await c.find_or_create(http, s, "+15555550777") != "per_a"
+
+    asyncio.run(go())
+
+
+def test_one_note_is_rewritten_and_written_again_once_deleted():
+    async def go() -> None:
+        attio = FakeAttio()
+        http, s = await opened(attio)
+        c = crm.AttioCrm()
+        first = await c.keep_note(http, s, "per_a", None, "Campaigns", "one")
+        same = await c.keep_note(http, s, "per_a", first, "Campaigns", "two")
+        assert (first, same) == ("note_1", "note_1")
+        assert [n["content"] for n in attio.notes] == ["two"]
+        assert await c.keep_note(http, s, "per_a", "note_9", "Campaigns", "x") == (
+            "note_2"
+        )
 
     asyncio.run(go())
 

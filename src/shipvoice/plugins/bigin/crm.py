@@ -626,8 +626,8 @@ class BiginCrm:
 
     async def add_note(
         self, client: httpx.AsyncClient, s: Session, contact: str, title: str, body: str
-    ) -> None:
-        """A Note on the Contact's timeline."""
+    ) -> str:
+        """A Note on the Contact's timeline. Its id."""
         answer = await client.post(
             self._url(s, f"Contacts/{contact}/Notes"),
             json={
@@ -643,7 +643,34 @@ class BiginCrm:
             headers=self._h(s),
             timeout=TIMEOUT_S,
         )
-        _checked(self.name, answer, "add notes")
+        made = _checked(self.name, answer, "add notes")
+        _record_ok(self.name, made, "add notes")
+        first = (made.get("data") or [{}])[0]
+        return str((first.get("details") or {}).get("id") or "")
+
+    async def keep_note(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        contact: str,
+        note: str | None,
+        title: str,
+        body: str,
+    ) -> str:
+        if note:
+            answer = await client.put(
+                self._url(s, f"Contacts/{contact}/Notes/{note}"),
+                json={
+                    "data": [{"Note_Title": title[:120], "Note_Content": body[:4000]}]
+                },
+                headers=self._h(s),
+                timeout=TIMEOUT_S,
+            )
+            if answer.status_code != 404:
+                done = _checked(self.name, answer, "change notes")
+                _record_ok(self.name, done, "change notes")
+                return note
+        return await self.add_note(client, s, contact, title, body)
 
     # Two ways (phase 132b): contacts read when changed or by id, written
     # field by field, tagged and untagged; deals deleted and read as deleted.

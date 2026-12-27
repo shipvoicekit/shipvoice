@@ -229,6 +229,24 @@ class ContactSync(Protocol):
 
 
 @runtime_checkable
+class KeptNote(Protocol):
+    """One note on a contact that the host rewrites as things change."""
+
+    async def keep_note(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        contact: str,
+        note: str | None,
+        title: str,
+        body: str,
+    ) -> str:
+        """Rewrite this note, or write a new one when there is none or the
+        CRM no longer has it. The note's id, to pass the next time."""
+        ...
+
+
+@runtime_checkable
 class Watch(Protocol):
     """A vendor's push channel: started, renewed before it lapses, stopped."""
 

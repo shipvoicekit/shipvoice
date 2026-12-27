@@ -167,6 +167,11 @@ class Bigin:
         if path.endswith("/Notes"):
             self.noted.append((path, body))
             return httpx.Response(201, json={"data": [{"details": {"id": "bn1"}}]})
+        if "/Notes/" in path and request.method == "PUT":
+            if path.endswith("/gone"):
+                return httpx.Response(404, json={"code": "INVALID_URL_PATTERN"})
+            self.noted.append((path, body))
+            return httpx.Response(200, json={"data": [{"status": "success"}]})
         if path == "/bigin/v2/settings/layouts":
             return httpx.Response(200, json={"layouts": LAYOUTS})
         if path == "/bigin/v2/Pipelines" and request.method == "GET":
@@ -274,6 +279,25 @@ def test_a_call_bigin_turns_down_says_why_and_adds_no_note():
     with pytest.raises(CrmRefused, match="valid call start time and duration"):
         _run(go)
     assert bigin.noted == []
+
+
+def test_one_note_is_rewritten_and_written_again_once_deleted():
+    bigin = Bigin(known=True)
+    c = crm.BiginCrm()
+
+    async def go():
+        http = client(bigin)
+        s = await c.open(http, GOOD)
+        first = await c.keep_note(http, s, "b1", None, "Campaigns", "one")
+        same = await c.keep_note(http, s, "b1", first, "Campaigns", "two")
+        return first, same, await c.keep_note(http, s, "b1", "gone", "Campaigns", "x")
+
+    assert _run(go) == ("bn1", "bn1", "bn1")
+    notes = "/bigin/v2/Contacts/b1/Notes"
+    assert [path for path, _ in bigin.noted] == [notes, f"{notes}/bn1", notes]
+    assert bigin.noted[1][1] == {
+        "data": [{"Note_Title": "Campaigns", "Note_Content": "two"}]
+    }
 
 
 def test_a_new_caller_is_made_a_contact_first():
