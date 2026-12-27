@@ -39,7 +39,7 @@ An integration is a vendor a client connects in the console: a CRM, a calendar, 
 - `every` holds timers the host runs for each connection, such as renewing that channel.
 - `routes` are the calls the integration's own console page makes.
 - `tools` are things an agent or Hermes Agent can do. They run in the Control Plane with the connection's context.
-- `crm` is the object behind the CRM capabilities it offers: `Crm`, `CrmPipelines`, `ContactSync` and `Watch`.
+- `crm` is the object behind the CRM capabilities it offers: `Crm`, `CrmPipelines`, `ContactSync`, `KeptNote` and `Watch`. `KeptNote` is one note on a contact that the host rewrites in place.
 
 The `Context` holds one connection's values, an HTTP client, that connection's own `state`, and `host` actions such as adding leads to a campaign. It never holds the install's keys, another connection's values, or a database session. State is JSON per key with revisions. A plugin never ships a migration; it declares `state_version` and an `upgrade` instead.
 

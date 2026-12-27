@@ -252,6 +252,27 @@ class AttioCrm:
         )
         return str(((made.get("data") or {}).get("id") or {}).get("note_id") or "")
 
+    async def keep_note(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        contact: str,
+        note: str | None,
+        title: str,
+        body: str,
+    ) -> str:
+        if note:
+            data = {"title": title, "format": "plaintext", "content": body}
+            try:
+                await self._call(
+                    client, s, "PATCH", f"/notes/{note}", body={"data": data}
+                )
+                return note
+            except AttioRefused as refused:
+                if refused.status != 404:
+                    raise
+        return await self.add_note(client, s, contact, title, body)
+
     async def log_call(
         self, client: httpx.AsyncClient, s: Session, contact: str, log: CallLog
     ) -> str:
