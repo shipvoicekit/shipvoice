@@ -19,7 +19,7 @@ import os
 import sqlite3
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -27,7 +27,8 @@ from typing import Any, Literal, Protocol
 from shipvoice.sdk.extras import require
 
 ENV = "SHIPVOICE_QUEUE_URL"
-LEASE_S = 10.0  # a call that says nothing for this long has lost its place
+# A call that says nothing for this long has lost its place.
+LEASE_S = 10.0
 RENEW_S = 3.0  # how often a seated call renews
 POLL_S = 1.0  # how often a waiting call asks, which renews it too
 PERSON_S = 4 * 3600.0  # a call with a person is forgotten after this, ended or not
@@ -37,7 +38,10 @@ State = Literal["waiting", "seated", "replaced"]
 
 @dataclass(frozen=True)
 class Call:
-    """One call. ``id`` names it across a restarted job, so it keeps its place."""
+    """One call. ``id`` names it across a restarted job, so it keeps its place.
+
+    A store keeps all of it, and gives it back in ``entries``.
+    """
 
     id: str
     room: str = ""
@@ -51,7 +55,7 @@ class Place:
     """Where a call stands. ``position`` is 1 for the next in line, 0 once seated.
 
     ``replaced`` means another process answers this call now, after LiveKit
-    restarted its job.
+    restarted its job. ``joined_at`` is the store's own clock, in Unix seconds.
     """
 
     state: State
@@ -81,7 +85,22 @@ class Person:
 
 
 class Store(Protocol):
-    """One queue's rows."""
+    """One queue's rows. Write one to keep the line in a place of your own.
+
+    Every call's process has a store of its own, and they all work on the same
+    rows. A waiting call runs ``step`` every second and a seated one every three,
+    and a row nobody has renewed for ``LEASE_S`` seconds is gone.
+
+    ``step`` counts the seats and takes one, so it must run alone on its queue: a
+    transaction that locks the whole line, not the row. Without that, callers who
+    arrive together all see the same free seat.
+
+    Raise when the rows can't be reached, within a few seconds. The queue logs
+    the error's type and asks again: a waiting caller goes on waiting, and a
+    seated one goes on talking.
+
+    ``shipvoice.queue.testing`` has the tests a store should pass.
+    """
 
     async def step(
         self,
@@ -99,6 +118,8 @@ class Store(Protocol):
         gets its seat back even if that makes one too many, because a live
         conversation is never cut. ``since`` is when the call first joined, so
         one that lost its place while waiting gets it back, not the last one.
+
+        ``replaced`` when the row carries another token and ``join`` is False.
         """
 
     async def leave(self, call_id: str, token: str) -> bool:
@@ -110,9 +131,14 @@ class Store(Protocol):
     async def set_person(self, call_id: str, person: Person | None) -> None:
         """Note who has a call outside the queue; None when it ended."""
 
-    async def people(self) -> list[Person]: ...
+    async def people(self) -> list[Person]:
+        """Everyone noted with ``set_person``, oldest first."""
 
-    async def aclose(self) -> None: ...
+    async def aclose(self) -> None:
+        """Let go of connections. The rows stay."""
+
+
+OpenStore = Callable[[str, int], Store]
 
 
 def open_store(name: str, seats: int, url: str | None = None) -> Store:
@@ -164,8 +190,11 @@ CREATE TABLE IF NOT EXISTS people (
 class SQLiteStore:
     """One machine: a file every call's process opens."""
 
-    def __init__(self, name: str, seats: int, path: Path) -> None:
+    def __init__(
+        self, name: str, seats: int, path: Path, lease_s: float = LEASE_S
+    ) -> None:
         self._name, self._seats, self._path = name, seats, path
+        self._lease_s = lease_s
 
     @contextlib.contextmanager
     def _write(self) -> Iterator[sqlite3.Connection]:
@@ -215,7 +244,7 @@ class SQLiteStore:
             if row:
                 db.execute(
                     "UPDATE calls SET token = ?, expires_at = ? WHERE queue = ? AND id = ?",
-                    (token, now + LEASE_S, self._name, call.id),
+                    (token, now + self._lease_s, self._name, call.id),
                 )
             else:
                 db.execute(
@@ -228,7 +257,7 @@ class SQLiteStore:
                         json.dumps(asdict(call)),
                         joined,
                         now if seated else None,
-                        now + LEASE_S,
+                        now + self._lease_s,
                     ),
                 )
             if seated or (row and row[1] is not None):
@@ -389,11 +418,13 @@ return out
 class RedisStore:
     """Several machines: one Redis or Valkey they all reach."""
 
-    def __init__(self, name: str, seats: int, url: str) -> None:
+    def __init__(
+        self, name: str, seats: int, url: str, lease_s: float = LEASE_S
+    ) -> None:
         require("queue", "The call queue", "redis")
         from redis.asyncio import Redis
 
-        self._seats = seats
+        self._seats, self._lease_s = seats, lease_s
         self._redis: Any = Redis.from_url(
             url, decode_responses=True, socket_timeout=3.0, socket_connect_timeout=3.0
         )
@@ -421,7 +452,7 @@ class RedisStore:
                 int(join),
                 int(seated),
                 self._seats,
-                LEASE_S,
+                self._lease_s,
                 json.dumps({"call": asdict(call)}),
                 since,
             ],

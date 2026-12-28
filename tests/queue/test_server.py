@@ -14,7 +14,7 @@ from livekit import api
 
 from shipvoice.queue import Queue, signature
 from shipvoice.queue._server import Board, make_app, serve
-from shipvoice.queue._store import Call
+from shipvoice.queue._store import Call, SQLiteStore
 
 SECRET = "a-test-secret"
 KEY, KEY_SECRET = "devkey", "secret-that-is-long-enough-for-tests"
@@ -27,7 +27,7 @@ def board(tmp_path, monkeypatch) -> Board:
     monkeypatch.setenv("LIVEKIT_API_SECRET", KEY_SECRET)
     monkeypatch.delenv("SHIPVOICE_QUEUE_TOKEN", raising=False)
     monkeypatch.delenv("SHIPVOICE_QUEUE_WEBHOOK_URL", raising=False)
-    return Board("front-desk", 1, url=f"sqlite:///{tmp_path / 'queue.db'}")
+    return Board("front-desk", 1, SQLiteStore("front-desk", 1, tmp_path / "queue.db"))
 
 
 @pytest.fixture
@@ -128,6 +128,24 @@ def test_reading_needs_the_token(tmp_path, monkeypatch):
         time.sleep(0.2)
         again = client.get("/queue-api/queue", headers={"Authorization": "Bearer tok"})
         assert len(again.json()["history"]) == 2
+
+
+def test_a_router_reads_a_store_of_yours_and_closes_it_when_the_app_stops(tmp_path):
+    closed = []
+
+    class Mine(SQLiteStore):
+        async def aclose(self) -> None:
+            closed.append(self)
+
+    queue = Queue(
+        "q", seats=4, store=lambda name, seats: Mine(name, seats, tmp_path / "q.db")
+    )
+    app = FastAPI()
+    app.include_router(queue.router(token=""))
+    with TestClient(app) as client:
+        assert client.get("/queue").json()["seats"] == {"inUse": 0, "max": 4}
+        assert closed == []
+    assert len(closed) == 1
 
 
 def test_settings_never_show_a_secret(client, monkeypatch):

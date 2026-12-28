@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from livekit import rtc
 from livekit.agents import AgentSession, AudioConfig, BuiltinAudioClip, JobContext
 
-from ._store import RENEW_S, Call, Place, open_store
+from ._store import RENEW_S, Call, OpenStore, Place, Store, open_store
 from ._webhooks import Webhooks
 
 if TYPE_CHECKING:
@@ -36,6 +36,12 @@ class Queue:
     ``QueueTask`` then gives False, and its ``outcome`` says "full" or "timed_out",
     with the caller still on the line for you to say something to.
 
+    The line is kept at ``url``, or ``SHIPVOICE_QUEUE_URL``, or in a file on this
+    machine. ``store`` keeps it in a place of your own instead: a function, or a
+    ``Store`` class, that takes the queue's name and seats and gives a ``Store``.
+    Each call opens one and closes it at its end, and ``router()`` does the same
+    for as long as its app runs.
+
     ``announce`` turns a place in line into the sentence a held caller hears, in
     the session's voice, when the place changes and at most every
     ``announce_every`` seconds. None says nothing. ``hold_audio`` is any LiveKit
@@ -48,6 +54,7 @@ class Queue:
         *,
         seats: int,
         url: str | None = None,
+        store: OpenStore | None = None,
         max_waiting: int | None = None,
         max_wait: float | None = None,
         hold_audio: AudioConfig | str | None = HOLD_MUSIC,
@@ -56,9 +63,12 @@ class Queue:
     ) -> None:
         if not name or seats < 1:
             raise ValueError("A queue needs a name and at least one seat.")
+        if url is not None and store is not None:
+            raise ValueError("Give a queue a url or a store, not both.")
         self.name = name
         self.seats = seats
         self.url = url
+        self.store = store
         self.max_waiting = max_waiting
         self.max_wait = max_wait
         self.hold_audio = hold_audio
@@ -73,10 +83,15 @@ class Queue:
         board = Board(
             self.name,
             self.seats,
-            url=self.url,
+            self._open_store(),
             limits={"maxWaiting": self.max_waiting, "maxWaitSeconds": self.max_wait},
         )
         return router(board, token=token)
+
+    def _open_store(self) -> Store:
+        if self.store is not None:
+            return self.store(self.name, self.seats)
+        return open_store(self.name, self.seats, self.url)
 
     def _line(
         self, ctx: JobContext, session: AgentSession[Any], caller: rtc.RemoteParticipant
@@ -103,7 +118,7 @@ class Line:
         self.over = asyncio.Event()
         self.seated = False
         self._queue = queue
-        self._store = open_store(queue.name, queue.seats, queue.url)
+        self._store = queue._open_store()
         self._token = secrets.token_hex(8)
         self._joined_at = 0.0
         self._lock = asyncio.Lock()
