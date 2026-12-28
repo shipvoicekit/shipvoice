@@ -34,6 +34,7 @@ agent and add only the parts you need.
 | | [Speaker diarization](#speaker-diarization) | Knows who is speaking | `deepgram` |
 | **Speaking** | [Registers](#registers) | Changes how the agent talks to each caller | `registers` |
 | **Calls** | [Any SFU](#any-sfu) | Runs your agent on Cloudflare or Daily | `cloudflare`, `daily` |
+| | [Call queue](#call-queue) | Holds callers when every agent is busy | `queue` |
 | **Knowing** | [Memory](#memory) | Remembers each caller between calls | `mem0`, `zep` |
 | | [Knowledge](#knowledge) | Answers from your own documents | `notion`, `google-drive` |
 | | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector`, `pinecone`, `weaviate`, `turbopuffer`, `zilliz`, `mongodb`, `elastic`, `redis`, `azure-search`, `vectorize` |
@@ -168,6 +169,44 @@ It can join a RealtimeKit meeting too, which is experimental: see the
 [meeting example](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/cloudflare-meeting).
 
 Going live? Read [Any SFU in production](https://docs.shipvoice.dev/anysfu/production).
+
+## Call queue
+
+Your agent takes so many calls at once. The next caller hears hold music and "You are number 1 in line",
+and gets through when a call ends. You add three lines:
+
+```sh
+pip install "shipvoice[queue]"
+```
+
+```python
+from shipvoice.queue import Queue, QueueTask
+
+queue = Queue("front-desk", seats=8)
+
+
+class FrontDesk(Agent):
+    async def on_enter(self):
+        if await QueueTask(queue):
+            await self.session.generate_reply(instructions="Greet the caller.")
+```
+
+- **On hold**, no speech to text and no LLM runs. If the caller hangs up, `QueueTask` gives `False`.
+- **A crash** frees its seat in about ten seconds, and a call that restarts keeps its place.
+- **Several servers** share one line when `SHIPVOICE_QUEUE_URL` is a `redis://` address.
+- **Webhooks** tell your systems who waits, who got through and who left. Set
+  `SHIPVOICE_QUEUE_WEBHOOK_URL` and `SHIPVOICE_QUEUE_WEBHOOK_SECRET`.
+
+A held call has been answered, so your phone company bills it. Cap the line with `max_waiting`.
+
+To watch it live, serve the data with `shipvoice-sdk queue serve front-desk --seats 8` and draw it with the
+React blocks in [`@shipvoice/queue-ui`](shipvoice-queue-ui):
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/shipvoicekit/shipvoice/main/docs/assets/queue.png" alt="The queue page with sample calls: seats in use and callers waiting over the last hour, each caller as a figure, the waiting list, and the team." width="80%">
+</p>
+
+[Try the example](examples/queue/agent.py).
 
 ## Memory
 

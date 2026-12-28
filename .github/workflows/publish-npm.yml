@@ -44,7 +44,10 @@ jobs:
           rest="${TAG#npm/}"
           name="${rest%-v*}"
           want="${rest##*-v}"
-          if [ "$name" = "sdk-ui" ]; then dir="shipvoice-sdk-ui"; else dir="integrations/shipvoice-$name/ui"; fi
+          case "$name" in
+            sdk-ui | queue-ui) dir="shipvoice-$name" ;;
+            *) dir="integrations/shipvoice-$name/ui" ;;
+          esac
           have="$(jq -r .version "$dir/package.json")"
           if [ "$have" != "$want" ]; then echo "$dir is $have, the tag says $want"; exit 1; fi
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
