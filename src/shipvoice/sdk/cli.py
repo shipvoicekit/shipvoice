@@ -1,4 +1,4 @@
-"""The 'shipvoice-sdk' command: check a plugin package, or start a new one."""
+"""The 'shipvoice-sdk' command: check a plugin package, start a new one, serve a queue."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from shipvoice.sdk.check import check_package, plugin_packages
+from shipvoice.sdk.extras import MissingExtra
 from shipvoice.sdk.new import KINDS, NewError, new_package
 from shipvoice.sdk.pro import fit_problems, load
 from shipvoice.sdk.version import CONTRACT_VERSION, __version__
@@ -41,7 +42,38 @@ def main(argv: list[str] | None = None) -> int:
         default=Path.cwd(),
         help="the repository root (default: here)",
     )
+    queue = commands.add_parser("queue", help="a call queue's data for its page")
+    serve = queue.add_subparsers(dest="action", required=True).add_parser(
+        "serve", help="serve a queue as JSON, for @shipvoice/queue-ui"
+    )
+    serve.add_argument("name", help="the queue's name, as in Queue(name, seats=...)")
+    serve.add_argument("--seats", type=int, required=True)
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8090)
+    serve.add_argument(
+        "--origin",
+        action="append",
+        default=[],
+        help="a site whose pages may read it, such as https://console.example.com",
+    )
     args = parser.parse_args(argv)
+
+    if args.command == "queue":
+        try:
+            from shipvoice.queue._server import serve as serve_queue
+
+            refused = serve_queue(
+                args.name,
+                args.seats,
+                host=args.host,
+                port=args.port,
+                origins=args.origin,
+            )
+        except MissingExtra as missing:
+            refused = str(missing)
+        if refused:
+            print(refused, file=sys.stderr)
+        return 1 if refused else 0
 
     if args.command == "new":
         try:

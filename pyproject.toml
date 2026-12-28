@@ -127,7 +127,10 @@ anysfu = ["shipvoice[cloudflare,daily,dispatch]"]
 # Registers: a LiveKit agent that speaks in the register the caller, the topic and
 # the moment call for. LiveKit Agents 1.9.1 brings the decision models it can use.
 registers = ["livekit-agents>=1.9.1,<2"]
-all = ["shipvoice[livekit,serve,plugins,models,anysfu,registers,livekit-cloud]"]
+# The call queue: hold music and a place in line, one Redis for several servers, and
+# its JSON server.
+queue = ["livekit-agents>=1.9.1,<2", "redis>=5.3.1,<9", "fastapi>=0.135.0,<1", "uvicorn>=0.40.0,<1"]
+all = ["shipvoice[livekit,serve,plugins,models,anysfu,registers,queue,livekit-cloud]"]
 
 [project.urls]
 Repository = "https://github.com/shipvoicekit/shipvoice"
@@ -265,6 +268,7 @@ packages = [
     "shipvoice.plugins.twilio",
     "shipvoice.plugins.x",
     "shipvoice.registers",
+    "shipvoice.queue",
     "shipvoice.isolation",
 ]
 mypy_path = "src"

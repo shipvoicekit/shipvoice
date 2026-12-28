@@ -97,6 +97,30 @@ jobs:
       - name: Nothing imports ShipVoice Pro
         run: "! grep -rnE 'from \"@/' src"
 
+  # The call queue's React blocks, as an app that installs them gets them.
+  queue-ui:
+    name: queue-ui (tsc, prettier, vitest, build)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: shipvoice-queue-ui
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: oven-sh/setup-bun@v2.2.0
+      - run: bun install --frozen-lockfile
+      - name: Tsc
+        run: bunx tsc --noEmit
+      - name: Prettier
+        run: bun run format
+      - name: Vitest
+        run: bun run test
+      - name: Build
+        run: bun run build
+      - name: The build loads in Node
+        run: node --input-type=module -e 'await import("./dist/index.js")'
+      - name: The demo builds with Tailwind
+        run: bunx vite build demo
+
   # Each integration's own console page, built on this branch's sdk-ui.
   integration-ui:
     name: integration ui (${{ matrix.package }})
@@ -212,6 +236,36 @@ jobs:
         run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/anysfu/test_livekit_internals.py
       - name: Pytest
         run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/anysfu
+
+  # The call queue, with its own extra alone and a real Redis.
+  queue:
+    name: queue on livekit-agents ${{ matrix.livekit }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        livekit: [lowest, newest]
+    services:
+      redis:
+        image: redis:8.12.2
+        ports: ["6379:6379"]
+    env:
+      SHIPVOICE_TEST_REDIS: "redis://127.0.0.1:6379"
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: astral-sh/setup-uv@v6.8.0
+      - name: Sync the queue's extra
+        run: uv sync --locked --extra queue
+      - name: Pick livekit-agents
+        run: |
+          if [ "${{ matrix.livekit }}" = "lowest" ]; then
+            uv pip install "livekit-agents==1.9.1" "redis==5.3.1" "fastapi==0.135.0" "uvicorn==0.40.0"
+          else
+            uv pip install --upgrade "livekit-agents>=1.9.1,<2"
+          fi
+      - name: Pytest
+        run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/queue
 
   # Every extra at once: they install together, every plugin is ready, and
   # the built wheel holds what it should.
