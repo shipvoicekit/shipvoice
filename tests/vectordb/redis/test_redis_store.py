@@ -116,6 +116,23 @@ def test_index_search_with_filters_reads_metadata_back_exactly():
 
 
 @needs_server
+def test_the_first_write_waits_for_the_new_index_to_scan_the_database():
+    # Until that scan ends, a search now and then misses what was just written.
+    others = {f"shipvoice-other-{uuid.uuid4().hex}": "x" for _ in range(20_000)}
+    db = make()
+
+    async def work():
+        try:
+            await db._client.mset(others)
+            await db.index("c", [Document(id="x", text="ab")])
+            return await db._ft.info()
+        finally:
+            await db._client.unlink(*others)
+
+    assert int(run(db, work)["indexing"]) == 0
+
+
+@needs_server
 def test_same_ids_in_two_clients_never_mix_and_stored_pages_delete_drop(monkeypatch):
     import shipvoice.vectordb.redis as rd
 
