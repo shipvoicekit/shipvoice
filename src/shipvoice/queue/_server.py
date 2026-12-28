@@ -36,7 +36,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from shipvoice.sdk.extras import require
 
-from ._store import Call, Entry, Person, open_store
+from ._store import Call, Entry, Person, Store, open_store
 from ._webhooks import HEADER, SECRET_ENV, URL_ENV, signature
 
 if TYPE_CHECKING:
@@ -71,14 +71,14 @@ class Board:
         self,
         name: str,
         seats: int,
+        store: Store | None = None,
         *,
-        url: str | None = None,
         limits: dict[str, Any] | None = None,
     ) -> None:
         self.name, self.seats = name, seats
         # None from the command, which can't know what the agent's Queue was given.
         self._limits = limits or {}
-        self.store = open_store(name, seats, url)
+        self.store = store or open_store(name, seats)
         # A point a minute for the last hour, one every ten minutes before that.
         self._minutes: deque[dict[str, Any]] = deque(maxlen=60)
         self._tens: deque[dict[str, Any]] = deque(maxlen=138)

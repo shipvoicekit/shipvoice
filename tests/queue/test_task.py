@@ -12,7 +12,7 @@ from livekit import rtc
 from livekit.agents import Agent, AgentSession
 from livekit.agents.voice import io
 
-from shipvoice.queue import Queue, QueueTask, _queue, _store, _task
+from shipvoice.queue import Queue, QueueTask, _queue, _task
 from shipvoice.queue._store import Call, SQLiteStore
 
 
@@ -273,9 +273,7 @@ async def test_a_store_that_fails_ends_no_call_and_lets_nobody_in(
         # Down for longer than the lease while they talk: the seat comes back.
         down = True
         await SQLiteStore(queue.name, 1, _path(queue)).leave("job-1", _token(job))
-        monkeypatch.setattr(_store, "LEASE_S", 0.0)
         await asyncio.sleep(0.1)
-        monkeypatch.setattr(_store, "LEASE_S", 10.0)
         down = False
 
         async def back() -> bool:
@@ -288,6 +286,41 @@ async def test_a_store_that_fails_ends_no_call_and_lets_nobody_in(
 
 def _token(job: Job) -> str:
     return job.on_shutdown[0].__self__._token
+
+
+async def test_a_store_of_your_own_holds_the_line_and_each_call_closes_its_own(
+    job, tmp_path
+):
+    opened: list[tuple[str, int]] = []
+    closed: list[object] = []
+
+    class Mine(SQLiteStore):
+        def __init__(self, name: str, seats: int) -> None:
+            opened.append((name, seats))
+            super().__init__(name, seats, tmp_path / "mine.db")
+
+        async def aclose(self) -> None:
+            closed.append(self)
+
+    queue = Queue("front-desk", seats=1, store=Mine)
+    assert opened == []
+    other = Mine("front-desk", 1)
+    await other.step(Call("other"), "t", join=True)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(queue))
+        await until(lambda: Player.playing == 1)
+        await other.leave("other", "t")
+        assert await asyncio.wait_for(agent.answer, 5) is True
+        assert closed == []
+    await job.shut_down()
+    assert opened == [("front-desk", 1)] * 2
+    assert len(closed) == 1 and closed != [other]
+    assert await other.entries() == []
+
+
+def test_a_url_and_a_store_together_are_refused():
+    with pytest.raises(ValueError, match="not both"):
+        Queue("q", seats=1, url="sqlite:///q.db", store=lambda name, seats: None)
 
 
 async def test_a_broken_sentence_keeps_the_caller_and_the_microphone_comes_back(

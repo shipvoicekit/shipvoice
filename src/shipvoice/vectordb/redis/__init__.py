@@ -23,9 +23,11 @@ JSON, so it reads back exactly as written.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import struct
+import time
 import uuid
 from typing import Any
 
@@ -59,6 +61,8 @@ FILTERS = ("source", "item", "parent")
 #: How many hashes one pipeline writes, and one page of `stored` reads.
 BATCH = 500
 PAGE = 1000
+#: The longest a new index waits for its first scan of the database.
+SCAN_S = 30.0
 #: How many more candidates a search reads when it filters after the search.
 WIDEN = 10
 
@@ -202,6 +206,14 @@ class Redis(VectorDB):
             # Another worker made it first.
             if "already exists" not in str(error).lower():
                 raise
+        # A new index first scans the whole database, and until that ends a
+        # search can miss documents, even ones written after the index.
+        end = time.monotonic() + SCAN_S
+        while time.monotonic() < end:
+            info = await self._ft.info()
+            if not int(info.get("indexing") or info.get(b"indexing") or 0):
+                return
+            await asyncio.sleep(0.02)
 
     def _scope(self, collection: str, where: dict[str, Any] | None = None) -> str:
         parts = [f"@{TENANT}:{{{_tag(collection)}}}"]

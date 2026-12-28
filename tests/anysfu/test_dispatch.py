@@ -311,8 +311,12 @@ async def test_what_the_agent_says_reaches_a_page_on_another_worker(browsers):
     await wait_for(lambda: t.text._subscribers)
     for i in range(20):
         t.text.emit({"type": "test", "n": i})
-    got = [json.loads((await ws.receive(timeout=5)).data) for _ in range(20)]
-    assert [e["n"] for e in got if e["type"] == "test"] == list(range(20))
+    got: list[int] = []
+    while len(got) < 20:  # the page may get the agent's own events in between
+        event = json.loads((await ws.receive(timeout=5)).data)
+        if event["type"] == "test":
+            got.append(event["n"])
+    assert got == list(range(20))
     await t.aclose()  # the call ends: so does the page's socket
     while (await ws.receive(timeout=5)).type == aiohttp.WSMsgType.TEXT:
         pass

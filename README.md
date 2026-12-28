@@ -194,6 +194,9 @@ class FrontDesk(Agent):
 - **On hold**, no speech to text and no LLM runs. If the caller hangs up, `QueueTask` gives `False`.
 - **A crash** frees its seat in about ten seconds, and a call that restarts keeps its place.
 - **Several servers** share one line when `SHIPVOICE_QUEUE_URL` is a `redis://` address.
+- **A store of your own** keeps the line in your database or behind your API: `Queue(..., store=MyStore)`.
+  [The protocol](https://github.com/shipvoicekit/shipvoice/blob/main/src/shipvoice/queue/_store.py) says what it
+  does, and `shipvoice.queue.testing` has the tests it should pass.
 - **Webhooks** tell your systems who waits, who got through and who left. Set
   `SHIPVOICE_QUEUE_WEBHOOK_URL` and `SHIPVOICE_QUEUE_WEBHOOK_SECRET`.
 
