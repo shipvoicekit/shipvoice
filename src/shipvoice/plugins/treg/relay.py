@@ -28,8 +28,9 @@ from shipvoice.sdk.plugins import Paid
 CALL = "https://treg.to/call/"
 MCP = "https://treg.to/mcp/"
 TIMEOUT_S = 30.0
-# One call is sent at most this often, always under the same key.
-SENDS = 4
+# One call is sent at most this often, always under the same key: about three
+# minutes in all, as a routed email lookup was seen to take just over two.
+SENDS = 6
 # How long to wait when Treg says the first send still runs and names no time.
 STILL_RUNNING_S = 5.0
 LONGEST_WAIT_S = 20.0
