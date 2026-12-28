@@ -200,13 +200,13 @@ class FrontDesk(Agent):
 A held call has been answered, so your phone company bills it. Cap the line with `max_waiting`.
 
 To watch it live, serve the data with `shipvoice-sdk queue serve front-desk --seats 8` and draw it with the
-React blocks in [`@shipvoice/queue-ui`](shipvoice-queue-ui):
+React blocks in [`@shipvoice/queue-ui`](https://github.com/shipvoicekit/shipvoice/tree/main/shipvoice-queue-ui):
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/shipvoicekit/shipvoice/main/docs/assets/queue.png" alt="The queue page with sample calls: seats in use and callers waiting over the last hour, each caller as a figure, the waiting list, and the team." width="80%">
 </p>
 
-[Try the example](examples/queue/agent.py).
+[Try the example](https://github.com/shipvoicekit/shipvoice/blob/main/examples/queue/agent.py).
 
 ## Memory
 
