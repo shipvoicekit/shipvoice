@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 import pytest
 
-from shipvoice.plugins.treg import MARKET, plugin
+from shipvoice.plugins.treg import MARKET, plugin, relay
 from shipvoice.plugins.treg import test as check_token
 from shipvoice.plugins.treg.catalog import tool_of
 from shipvoice.plugins.treg.market import read
@@ -242,6 +242,84 @@ def test_a_call_past_its_cap_is_refused_and_a_miss_says_nothing_found():
     missed = _run(stand, lambda c, s: MARKET.call(c, s, "t", {}, max_usd=0.01))
     assert not refused.found and "over the cap" in (refused.note or "")
     assert not missed.found and missed.note == "Nothing found."
+
+
+def _slow(monkeypatch, *steps):
+    """Treg answering each step in turn: an error to raise, or an answer."""
+    waited: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waited.append(seconds)
+
+    monkeypatch.setattr(relay.asyncio, "sleep", sleep)
+    sent: list[httpx.Request] = []
+    left = list(steps)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        step = left.pop(0) if len(left) > 1 else left[0]
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as c:
+            return await relay.call(c, TOKEN, "t", {}, max_usd=0.05)
+
+    return asyncio.run(go()), sent, waited
+
+
+def test_a_call_that_timed_out_is_asked_for_again_without_paying_twice(monkeypatch):
+    paid, sent, waited = _slow(
+        monkeypatch,
+        httpx.ReadTimeout("slow"),
+        httpx.Response(409, headers={"Retry-After": "3"}),
+        httpx.Response(
+            200,
+            json={"output": {"email": "a@b.co"}},
+            headers={"X-Treg-Cost-Micro": "23500"},
+        ),
+    )
+    assert (paid.found, paid.cost_usd) == (True, 0.0235)
+    keys = {r.headers["Idempotency-Key"] for r in sent}
+    assert len(sent) == 3 and len(keys) == 1
+    assert waited == [3.0]
+
+
+def test_a_repeated_call_reports_what_the_first_send_cost(monkeypatch):
+    paid, _, _ = _slow(
+        monkeypatch,
+        httpx.ReadTimeout("slow"),
+        httpx.Response(
+            200,
+            json={"output": {"email": "a@b.co"}, "_treg": {"charged_micro": 8000}},
+            headers={"X-Treg-Cost-Micro": "0", "X-Treg-Idempotent-Replay": "true"},
+        ),
+    )
+    assert (paid.found, paid.cost_usd) == (True, 0.008)
+
+
+def test_two_calls_never_share_a_key(monkeypatch):
+    done = httpx.Response(200, json={"output": {}})
+    _, first, _ = _slow(monkeypatch, done)
+    _, second, _ = _slow(monkeypatch, done)
+    assert first[0].headers["Idempotency-Key"] != second[0].headers["Idempotency-Key"]
+
+
+def test_a_call_with_no_answer_counts_at_its_cap_and_says_so(monkeypatch):
+    for never in (
+        httpx.ReadTimeout("slow"),
+        httpx.Response(409),
+        httpx.Response(202, json={"_treg": {"outcome": "pending"}}),
+    ):
+        paid, _, _ = _slow(monkeypatch, never)
+        assert not paid.found and paid.cost_usd == 0.05
+        assert "may have been charged" in (paid.note or "")
+
+
+def test_a_call_that_never_reached_treg_costs_nothing(monkeypatch):
+    paid, sent, _ = _slow(monkeypatch, httpx.ConnectError("down"))
+    assert not paid.found and paid.cost_usd == 0 and len(sent) == 1
 
 
 def test_each_use_reads_its_answer_in_plain_fields():

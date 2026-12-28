@@ -4,14 +4,19 @@
 - X-Treg-Route-Max-Cost, in US dollars, caps one call; past it Treg answers
   402 and charges nothing. 402 also means the team's balance is empty.
 - X-Treg-Cost-Micro, in millionths of a dollar, says what the call cost.
+- Idempotency-Key lets a call be sent again without paying twice: Treg hands
+  back the first call's answer, or 409 while it still runs. A routed call tries
+  several providers in turn, so it can outlast one request.
 - The MCP server lists the tools the token may use and reports the balance.
 
-Checked against treg.to/docs, /skill.md and /integrate.md on 2026-12-06.
+Checked against treg.to/docs, /skill.md and /integrate.md on 2026-12-27.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
+import uuid
 from collections.abc import Mapping
 from typing import Any
 
@@ -22,7 +27,47 @@ from shipvoice.sdk.plugins import Paid
 
 CALL = "https://treg.to/call/"
 MCP = "https://treg.to/mcp/"
-TIMEOUT_S = 20.0
+TIMEOUT_S = 30.0
+# One call is sent at most this often, always under the same key.
+SENDS = 4
+# How long to wait when Treg says the first send still runs and names no time.
+STILL_RUNNING_S = 5.0
+LONGEST_WAIT_S = 20.0
+
+
+def _wait(answer: httpx.Response) -> float:
+    asked = answer.headers.get("Retry-After", "")
+    seconds = float(asked) if asked.isdigit() else STILL_RUNNING_S
+    return min(seconds, LONGEST_WAIT_S)
+
+
+async def _send(
+    client: httpx.AsyncClient, url: str, headers: Mapping[str, str], given: Any
+) -> httpx.Response | None:
+    """The answer to one call, sent again under one key while it is slow; None
+    when it never came. An error means Treg never got it."""
+    keyed = {**headers, "Idempotency-Key": uuid.uuid4().hex}
+    answer: httpx.Response | None = None
+    reached = False
+    for send in range(SENDS):
+        try:
+            answer = await client.post(
+                url, headers=keyed, json=given, timeout=TIMEOUT_S
+            )
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+            if not reached:
+                raise
+            return None
+        except httpx.TransportError:
+            # Sent, but the answer was lost: Treg may be running it, or done.
+            reached, answer = True, None
+            continue
+        if answer.status_code != 409:
+            return answer
+        reached = True
+        if send < SENDS - 1:
+            await asyncio.sleep(_wait(answer))
+    return answer
 
 
 async def call(
@@ -43,11 +88,18 @@ async def call(
     if label:
         headers["X-Treg-Meta"] = label
     try:
-        answer = await client.post(
-            f"{CALL}{tool}", headers=headers, json=dict(given), timeout=TIMEOUT_S
-        )
+        answer = await _send(client, f"{CALL}{tool}", headers, dict(given))
     except httpx.HTTPError as error:
         return Paid(False, note=f"Treg could not be reached ({type(error).__name__}).")
+    if answer is None or answer.status_code in (202, 409):
+        # What it cost is unknown, so it counts as the most it could have been:
+        # a daily cap must never be passed by calls nobody saw end.
+        return Paid(
+            False,
+            cost_usd=max(max_usd, 0.0),
+            note="Treg did not answer in time. The call may have been charged, so it "
+            "counts at its cap.",
+        )
     body: Any
     try:
         body = answer.json()
@@ -59,6 +111,11 @@ async def call(
     if not (micro and micro.isdigit()) and isinstance(meta.get("charged_micro"), int):
         micro = str(meta["charged_micro"])
     cost = int(micro) / 1_000_000 if micro and micro.isdigit() else 0.0
+    if answer.headers.get("X-Treg-Idempotent-Replay") == "true" and isinstance(
+        meta.get("charged_micro"), int
+    ):
+        # The repeat itself is free; the first send is what was paid for.
+        cost = max(cost, meta["charged_micro"] / 1_000_000)
     served = meta.get("provider") or meta.get("served_by")
     served_by = str(served) if served else None
     if answer.status_code == 402:
