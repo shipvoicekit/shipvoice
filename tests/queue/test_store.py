@@ -5,6 +5,7 @@ The Redis half runs when SHIPVOICE_TEST_REDIS is set, as in CI.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import secrets
 from pathlib import Path
@@ -35,6 +36,14 @@ class TestRedis(StoreTests):
 
     def open(self, seats: int, lease_s: float) -> Store:
         return RedisStore(self.name, seats, REDIS, lease_s)
+
+
+async def test_calls_that_open_a_new_file_together_wait_for_each_other(tmp_path):
+    for n in range(20):
+        stores = [SQLiteStore("q", 3, tmp_path / f"{n}.db") for _ in range(20)]
+        await asyncio.gather(
+            *(s.step(Call(str(i)), "t", join=True) for i, s in enumerate(stores))
+        )
 
 
 async def test_two_queues_do_not_share_seats(tmp_path):

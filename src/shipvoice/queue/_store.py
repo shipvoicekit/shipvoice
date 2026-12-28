@@ -200,7 +200,6 @@ class SQLiteStore:
     def _write(self) -> Iterator[sqlite3.Connection]:
         db = sqlite3.connect(self._path, timeout=5, isolation_level=None)
         try:
-            db.execute("PRAGMA journal_mode=WAL")
             db.execute("BEGIN IMMEDIATE")
             try:
                 db.execute(_SCHEMA)
