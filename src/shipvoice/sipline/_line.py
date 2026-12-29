@@ -284,12 +284,35 @@ class LineConfig:
     )
     trunk_stale_after: float = 1800.0  # drop an address we added once unseen this long
     drain: float = 300.0  # on stop, keep relaying calls in progress up to this long (after signing out)
+    # Outgoing calls (proof of concept): LiveKit's outbound trunk points at this app.
+    out_user: str = ""  # the login LiveKit's outbound trunk uses; empty: outgoing off
+    out_password: str = field(default="", repr=False)
+    out_caller: str = ""  # From user toward the provider; default: the line's user
+    out_number_format: str = "digits"  # digits | plus | as-is
+    out_tcp_port: int = 0  # also listen for LiveKit over TCP
+    agent: str = (
+        ""  # with LiveKit keys: make the inbound trunk and a rule to this agent
+    )
+    out_address: str = (
+        ""  # host:port LiveKit dials for outgoing (Railway: from its TCP proxy)
+    )
+    out_transport: str = "tcp"
+    auto_livekit: bool = True  # find or make what LiveKit needs, when its keys are set
 
     @classmethod
     def from_env(cls, prefix: str = "SIPLINE_") -> LineConfig:
         def e(k: str, d: str = "") -> str:
             return os.environ.get(prefix + k, d)
 
+        from ._provision import reachable_address
+
+        out_address, out_transport, _ = reachable_address()
+        local_port = int(e("LOCAL_PORT", "0"))
+        # LiveKit's outbound trunk reaches us over TCP: listen on the port the platform forwards
+        # to (Railway), or else on the line's own port number.
+        tcp_default = os.environ.get("RAILWAY_TCP_APPLICATION_PORT", "") or (
+            str(local_port) if out_address and out_transport == "tcp" else "0"
+        )
         return cls(
             registrar=e("REGISTRAR") or e("DOMAIN"),
             user=e("USER"),
@@ -300,7 +323,7 @@ class LineConfig:
             auth_user=e("AUTH_USER"),
             expires=int(e("EXPIRES", "600")),
             takeover=e("TAKEOVER", "").lower() in ("1", "true", "yes"),
-            local_port=int(e("LOCAL_PORT", "0")),
+            local_port=local_port,
             name=e("NAME"),
             relay_to=e("RELAY_TO"),
             relay_providers=[p.strip() for p in e("PROVIDERS").split(",") if p.strip()],
@@ -309,6 +332,15 @@ class LineConfig:
             livekit_trunk=e("LIVEKIT_TRUNK"),
             trunk_stale_after=float(e("TRUNK_STALE_AFTER", "1800")),
             drain=float(e("DRAIN", "300")),
+            out_user=e("OUT_USER"),
+            out_password=e("OUT_PASSWORD"),
+            out_caller=e("OUT_CALLER"),
+            out_number_format=e("OUT_NUMBER_FORMAT", "digits"),
+            out_tcp_port=int(e("OUT_TCP_PORT", tcp_default)),
+            agent=e("AGENT"),
+            out_address=out_address,
+            out_transport=out_transport or "tcp",
+            auto_livekit=e("AUTO_LIVEKIT", "1").lower() not in ("0", "false", "no"),
         )
 
 
@@ -392,7 +424,71 @@ class Registration:
                     "relay_" + e.pop("kind"), **{k: v for k, v in e.items() if k != "t"}
                 ),
             )
+        self.setup = None  # LiveKit objects found or made at start
+        self.outgoing_off = ""  # why outgoing calls are off, for the log and GET /lines
+        domain = config.domain or _hostport(config.registrar)[0]
+        self.line_name = f"{config.user}@{domain}"
+        secret = os.environ.get("LIVEKIT_API_SECRET", "")
+        keys = all(
+            os.environ.get(k)
+            for k in ("LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET")
+        )
+        if config.auto_livekit and keys:
+            from ._provision import LiveKitSip, Provisioner, Want, derived_login
+
+            if not config.out_user and config.out_address:
+                config.out_user, config.out_password = derived_login(
+                    secret, self.line_name
+                )
+            self.setup = Provisioner(
+                LiveKitSip(),
+                Want(
+                    line_key=self.line_name,
+                    user=config.user,
+                    agent="" if config.livekit_trunk else config.agent,
+                    out_address=config.out_address,
+                    out_transport=config.out_transport,
+                    out_username=config.out_user if config.out_address else "",
+                    out_password=config.out_password if config.out_address else "",
+                ),
+            )
+        if not config.out_user:
+            if not keys:
+                self.outgoing_off = "outgoing calls are off: LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET are not all set"
+            else:
+                from ._provision import reachable_address
+
+                self.outgoing_off = "outgoing calls are off: " + reachable_address()[2]
+            log.warning(
+                "sipline %s: %s (incoming calls are not affected)",
+                config.user,
+                self.outgoing_off,
+            )
+        self.outbound = None
+        if config.out_user:
+            from ._outbound import Outbound, OutboundConfig
+
+            self.outbound = Outbound(
+                OutboundConfig(
+                    username=config.out_user,
+                    password=config.out_password,
+                    caller=config.out_caller,
+                    number_format=config.out_number_format,
+                    tcp_port=config.out_tcp_port,
+                    tcp_public=config.out_address,  # what LiveKit dials; also our Record-Route
+                ),
+                line_user=config.user,
+                auth_user=config.auth_user,
+                line_password=config.password,
+                domain=config.domain or _hostport(config.registrar)[0],
+                send_udp=self._sendto,
+                provider=lambda: self._addr,
+                is_provider=lambda addr: addr == self._addr,
+                public=self._public,
+                on_event=lambda e: self._event("out_" + e.pop("kind"), **e),
+            )
         self.state: dict[str, Any] = {
+            "outgoing": self.outgoing_off or None,
             "name": config.name or config.user,
             "user": config.user,
             "registrar": config.registrar,
@@ -440,6 +536,8 @@ class Registration:
         )
         self.local = self.transport.get_extra_info("sockname")[:2]
         self.state["contact"] = self.our_contact()
+        if self.outbound and self.outbound.c.tcp_port and not self.outbound.tcp_server:
+            await self.outbound.start_tcp(self.c.local_host)
 
     async def _open_retrying(self) -> None:
         """The UDP port can be busy for a moment, for example while an old process still drains."""
@@ -475,6 +573,8 @@ class Registration:
                 self._event("unregistered", status=r.status if r else None)
         await self._drain()
         self._set("stopped")
+        if self.outbound:
+            await self.outbound.stop_tcp()
         if self.transport:
             self.transport.close()
 
@@ -540,9 +640,13 @@ class Registration:
 
     # transactions -------------------------------------------------------------------------
     def _received(self, data: bytes, addr: tuple[str, int]) -> None:
+        if not data.strip():
+            return  # a keep-alive (CRLF; LiveKit sends one every 10 s on a call's flow)
         m = parse(data)
         if m is None:
             return
+        if self.outbound and self.outbound.handle(data, addr):
+            return  # an outgoing call's message
         if m.is_response:
             branch = re.search(r"branch=([^;,\s]+)", m.get("via"))
             fut = self._pending.get(branch.group(1)) if branch else None
@@ -767,7 +871,7 @@ class Registration:
                     last_error=None,
                 )
                 backoff = RETRY_FIRST
-                if self.trunk and self.state["received"]:
+                if (self.trunk or self.setup) and self.state["received"]:
                     self._trunk_kick(self.state["received"])
                 await self._sleep_until(granted / 2)
             except asyncio.CancelledError:
@@ -799,19 +903,23 @@ class Registration:
         OPTIONS) so calls in progress still get their re-INVITEs and hang-ups, until they end or
         drain seconds pass. Set the platform's shutdown grace (RAILWAY_DEPLOYMENT_DRAINING_SECONDS)
         at least this long, or it kills us first."""
-        if not (
-            self.relay and self.c.drain > 0 and self.transport and self.relay.active()
-        ):
+
+        def active() -> list[str]:
+            return (self.relay.active() if self.relay else []) + (
+                self.outbound.active() if self.outbound else []
+            )
+
+        if not (self.c.drain > 0 and self.transport and active()):
             return
-        self._set("draining", calls=len(self.relay.active()))
+        self._set("draining", calls=len(active()))
         end = time.monotonic() + self.c.drain
         ping = time.monotonic() + self.c.keepalive if self.c.keepalive else None
-        while self.relay.active() and time.monotonic() < end:
+        while active() and time.monotonic() < end:
             if ping and time.monotonic() >= ping:
                 self._options()
                 ping = time.monotonic() + self.c.keepalive
             await asyncio.sleep(0.2)
-        self._event("drained", calls_left=len(self.relay.active()))
+        self._event("drained", calls_left=len(active()))
 
     # LiveKit trunk ------------------------------------------------------------------------------
     def _trunk_kick(self, ip: str) -> None:
@@ -824,13 +932,32 @@ class Registration:
 
     async def _trunk_loop(self) -> None:
         """Sync until the latest address is done. Failures never touch the registration."""
-        trunk = self.trunk
-        assert trunk is not None
         backoff = RETRY_FIRST
         while True:
             ip = self._trunk_ip
             assert ip is not None
             try:
+                if self.setup and not self.state.get("livekit_setup", {}).get("done"):
+                    res = await self.setup.ensure(ip)
+                    self.state["livekit_setup"] = {**res, "done": True}
+                    self._event(
+                        "livekit_setup",
+                        actions=res["actions"],
+                        problems=res["problems"],
+                    )
+                    for p in res["problems"]:
+                        log.warning("sipline %s: LiveKit setup: %s", self.c.user, p)
+                    if res.get("inbound_trunk_id") and self.trunk is None:
+                        from ._trunk import LiveKitTrunks, TrunkAllowList
+
+                        self.trunk = TrunkAllowList(
+                            res["inbound_trunk_id"],
+                            LiveKitTrunks(),
+                            stale_after=self.c.trunk_stale_after,
+                        )
+                trunk = self.trunk
+                if trunk is None:
+                    return
                 done = await trunk.sync(ip)
                 self.state["trunk"] = {"ok": True, "ip": ip, **done}
                 if done.get("updated"):
@@ -860,7 +987,7 @@ class Registration:
                 log.warning(
                     "sipline: could not update LiveKit trunk %s for address %s: %r. The line stays "
                     "registered, but LiveKit may refuse calls relayed from this address. Retrying in %ss",
-                    trunk.trunk_id,
+                    self.trunk.trunk_id if self.trunk else "(setup)",
                     ip,
                     e,
                     backoff,
@@ -1002,4 +1129,6 @@ def _public(s: dict[str, Any]) -> dict[str, Any]:
         "expires_in": s["expires_in"],
         "last_error": s["last_error"],
         "trunk_ok": trunk["ok"] if trunk else None,
+        "outgoing": s.get("outgoing") or "on",
+        "livekit_setup_problems": s.get("livekit_setup", {}).get("problems", []),
     }
