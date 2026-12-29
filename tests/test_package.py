@@ -90,6 +90,7 @@ def test_the_source_tree_leaves_the_namespace_open_and_clear_of_pros_names():
         "vectordb",
         "storage",
         "cache",
+        "sipline",
     }
     assert children & PRO_NAMES == set()
 
@@ -148,6 +149,7 @@ def test_the_wheel_holds_the_sdk_every_plugin_model_and_transport(wheel):
         "vectordb",
         "storage",
         "cache",
+        "sipline",
     }
     assert top & PRO_NAMES == set()
 

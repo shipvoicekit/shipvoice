@@ -35,6 +35,7 @@ agent and add only the parts you need.
 | **Speaking** | [Registers](#registers) | Changes how the agent talks to each caller | `registers` |
 | **Calls** | [Any SFU](#any-sfu) | Runs your agent on Cloudflare or Daily | `cloudflare`, `daily` |
 | | [Call queue](#call-queue) | Holds callers when every agent is busy | `queue` |
+| | [SIP line](#sip-line) | Answers a SIP login (a PBX extension) with your agent | `sipline` |
 | **Knowing** | [Memory](#memory) | Remembers each caller between calls | `mem0`, `zep` |
 | | [Knowledge](#knowledge) | Answers from your own documents | `notion`, `google-drive` |
 | | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector`, `pinecone`, `weaviate`, `turbopuffer`, `zilliz`, `mongodb`, `elastic`, `redis`, `azure-search`, `vectorize` |
@@ -211,6 +212,30 @@ React blocks in [`@shipvoice/queue-ui`](https://github.com/shipvoicekit/shipvoic
 </p>
 
 [Try the example](https://github.com/shipvoicekit/shipvoice/blob/main/examples/queue/agent.py).
+
+## SIP line
+
+Some phone lines come as a username and password, not a trunk: a hosted PBX extension, a Twilio
+SIP domain user. Your FastAPI app signs the line in and passes each call on to LiveKit. Your agent
+stays as it is.
+
+```sh
+pip install "shipvoice[sipline]"
+```
+
+```python
+from shipvoice.sipline import router
+
+app.include_router(router(), prefix="/lines")  # reads SIPLINE_* from the environment
+```
+
+- **Audio** goes directly between the phone company and LiveKit. The app relays only the call setup.
+- **A redeploy** hands the line to the new copy, and calls in progress keep their audio and their hang-up.
+- **A person's phone** on the same line is never signed out.
+- **On LiveKit** you add an inbound trunk for the line's user and a dispatch rule to your agent, once.
+
+Incoming calls only for now. [Read the setup](https://github.com/shipvoicekit/shipvoice/blob/main/docs/sipline.md)
+and [try the example](https://github.com/shipvoicekit/shipvoice/tree/main/examples/sipline).
 
 ## Memory
 
