@@ -312,3 +312,37 @@ async def test_file_lock_keeps_one_worker(reg, tmp_path):
     )
     await w1.stop()
     await w2.stop()
+
+
+async def test_a_stop_in_the_middle_of_a_renewal_still_signs_out(reg):
+    r = await line(reg)
+    await until(lambda: r.state["state"] == "registered")
+    r._set("registering")  # where a renewal waits for its reply
+    await r.stop()
+    assert reg.contacts("line-test") == []
+
+
+async def test_a_registrar_that_refuses_the_query_is_asked_once(reg, monkeypatch):
+    r = await line(reg)
+    await until(lambda: r.state["state"] == "registered")
+    await r.stop()
+    r = lines.Registration(r.c)
+    real, asked = r._register, []
+
+    async def register(expires, contact=""):
+        if contact is None:
+            asked.append(1)
+            return lines.Message("SIP/2.0 405 Method Not Allowed", [])
+        return await real(expires, contact)
+
+    async def soon(seconds):
+        await asyncio.sleep(0.02)
+
+    monkeypatch.setattr(r, "_register", register)
+    monkeypatch.setattr(r, "_sleep_until", soon)
+    await r.start()
+    await until(lambda: r.state["last_ok"])
+    first = r.cseq
+    await until(lambda: r.cseq > first + 2)
+    await r.stop()
+    assert asked == [1]

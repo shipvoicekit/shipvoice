@@ -39,12 +39,16 @@ Settings (environment variables):
 | `SIPLINE_USER`, `SIPLINE_PASSWORD` | | the line's login |
 | `SIPLINE_AUTH_USER` | | only when the auth name differs from the user |
 | `SIPLINE_RELAY_TO` | `xxxx.sip.livekit.cloud:5060` | your LiveKit project's SIP host; turns the relay on |
+| `SIPLINE_PROVIDERS` | `198.51.100.0/24` | addresses allowed to send you calls, comma separated. The registrar's own addresses always are, and Twilio's for a Twilio domain. Set it when another provider sends calls from other addresses |
 | `SIPLINE_LOCAL_PORT` | `5070` | a fixed UDP port (default: any free port) |
 | `SIPLINE_EXPIRES` | `600` | registration lifetime asked for, in seconds |
 | `SIPLINE_DRAIN` | `300` | on shutdown, keep relaying calls in progress this long |
 | `SIPLINE_LIVEKIT_TRUNK` | `ST_...` | optional: keep this LiveKit trunk's allowed address current |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | | only with `SIPLINE_LIVEKIT_TRUNK` |
-| `SIPLINE_TAKEOVER` | `true` | remove other devices' bindings on the line (default: report a conflict) |
+| `SIPLINE_TAKEOVER` | `true` | sign in alongside other devices on the line, which stay signed in (default: report a conflict and wait) |
+
+`GET /lines` shows each line's state, never its login or addresses. Set `SIPLINE_NAME` to give the line a
+name there.
 
 Leave `SIPLINE_CONTACT` unset. On Railway, set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` to at least
 `SIPLINE_DRAIN`.
@@ -83,4 +87,5 @@ through your app to the provider.
 
 Live, on a temporary Twilio SIP domain and LiveKit Cloud: from a Mac, and on Railway with
 redeploys during calls (the new copy took over in 0.1 to 2 s; a call in progress kept its audio
-and its hang-up). Not yet tested: a hosted PBX other than Twilio, and outgoing calls.
+and its hang-up). Not yet tested: any provider other than
+Twilio, hosts other than Railway, long calls, many calls at once, and outgoing calls.

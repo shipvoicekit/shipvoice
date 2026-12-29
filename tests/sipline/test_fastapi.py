@@ -77,8 +77,8 @@ def test_with_the_apps_own_lifespan_order(fake):
         line = wait_registered(c)
         events.append("running")
         assert app.state.db == "ready"
-        assert line["contacts"] == ["<sip:line-test@lk.example:5060>;expires=600"]
-        assert line["last_ok"] and line["granted"] == 600
+        assert fake.contacts("line-test") == ["sip:line-test@lk.example:5060"]
+        assert line["last_ok"] and line["last_error"] is None
     assert events == ["their start", "running", "their stop"]
     assert fake.contacts("line-test") == []  # signed out on shutdown
 
@@ -201,11 +201,11 @@ def test_no_config_is_not_an_error():
         assert c.get("/lines").json() == {"lines": []}
 
 
-def test_status_never_shows_the_password(fake):
+def test_status_never_shows_the_login_or_addresses(fake):
     app = FastAPI()
     app.include_router(lines.router(cfg(fake)), prefix="/lines")
     with TestClient(app) as c:
         wait_registered(c)
-        assert (
-            PW not in c.get("/lines").text and "response=" not in c.get("/lines").text
-        )
+        text = c.get("/lines").text
+        for private in (PW, "response=", "line-test", "127.0.0.1", "lk.example"):
+            assert private not in text

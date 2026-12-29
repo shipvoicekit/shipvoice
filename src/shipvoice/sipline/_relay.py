@@ -224,6 +224,7 @@ class Relay:
         self.providers = [ipaddress.ip_network(n, strict=False) for n in cfg.providers]
         self.target: tuple[str, int] | None = None
         self.target_ips: set[str] = set()
+        self.registrar_ips: set[str] = set()  # always allowed to start calls
         self.calls: dict[
             str, dict[str, Any]
         ] = {}  # Call-ID -> summary, for status only
@@ -237,7 +238,8 @@ class Relay:
             type=socket.SOCK_DGRAM,
         )
         self.target_ips = {str(i[4][0]) for i in infos}
-        self.target = (str(infos[0][4][0]), self.c.target_port)
+        if self.target is None or self.target[0] not in self.target_ips:
+            self.target = (str(infos[0][4][0]), self.c.target_port)
 
     # -- helpers -----------------------------------------------------------------------------
     def _event(self, kind: str, **data: Any) -> None:
@@ -252,7 +254,7 @@ class Relay:
             a = ipaddress.ip_address(ip)
         except ValueError:
             return False
-        return any(a in n for n in self.providers)
+        return ip in self.registrar_ips or any(a in n for n in self.providers)
 
     def _ours(self, host: str, port: int) -> bool:
         return (host, port) in (tuple(self.public()), tuple(self.local()))
@@ -296,9 +298,13 @@ class Relay:
         m = Raw.parse(data)
         if m is None:
             return False
-        if m.is_response:
-            return self._response(m, addr)
-        return self._request(m, addr)
+        try:
+            if m.is_response:
+                return self._response(m, addr)
+            return self._request(m, addr)
+        except (ValueError, IndexError, OverflowError):  # a malformed message: drop it
+            self._event("malformed", source=addr[0])
+            return False
 
     def _response(self, m: Raw, addr: tuple[str, int]) -> bool:
         i = m.first("via")
@@ -307,6 +313,10 @@ class Relay:
         vias = split_commas(m.headers[i][1])
         if f"branch={BRANCH_PREFIX}" not in vias[0]:
             return False  # not ours: drop
+        ip, cid = addr[0], m.get("call-id")
+        if not (self.from_provider(ip) or ip in self.target_ips or cid in self.calls):
+            self._event("refused", reason="reply from unknown address", source=ip)
+            return True
         rest = vias[1:]
         if rest:
             m.headers[i][1] = ", ".join(rest)
@@ -318,11 +328,16 @@ class Relay:
             rest = split_commas(m.headers[j][1])
         host, port = via_target(rest[0])
         self._send_to(m.bytes(), host, port)
-        cid = m.get("call-id")
-        if m.cseq_method() == "INVITE" and cid in self.calls and m.status >= 200:
-            self.calls[cid]["final"] = m.status
-            if 200 <= m.status < 300 and "answered_at" not in self.calls[cid]:
-                self.calls[cid]["answered_at"] = time.time()
+        call = self.calls.get(cid)
+        # A refused re-INVITE does not end an answered call.
+        if (
+            call
+            and m.cseq_method() == "INVITE"
+            and m.status >= 200
+            and "answered_at" not in call
+        ):
+            call["final"] = m.status
+            call["answered_at" if m.status < 300 else "ended_at"] = time.time()
         self._event(
             "response",
             status=m.status,
@@ -418,8 +433,14 @@ class Relay:
                 pub = self.public()
                 m.headers.insert(0, ["Record-Route", f"<sip:{pub[0]}:{pub[1]};lr>"])
                 if cid not in self.calls:
-                    self.calls[cid] = {"started": time.time(), "from": ip}
-            host, tport = self.target
+                    self._forget_ended()
+                    self.calls[cid] = {
+                        "started": time.time(),
+                        "from": ip,
+                        "to": self.target,
+                    }
+            # CANCEL and ACK follow their INVITE, also when LiveKit's address has changed since.
+            host, tport = self.calls.get(cid, {}).get("to", self.target)
             direction = "to livekit"
         # received/rport on the sender's Via, then our own Via on top
         vi = m.first("via")
@@ -448,6 +469,7 @@ class Relay:
             self.calls[cid]["ended_by"] = (
                 "provider side" if self.from_provider(ip) else "livekit side"
             )
+            self.calls[cid]["ended_at"] = time.time()
         self._event(
             "request",
             method=m.method,
@@ -456,6 +478,14 @@ class Relay:
             sdp_media=sdp_addr(m.body),
         )
         return True
+
+    def _forget_ended(self, keep: float = 300.0, max_age: float = 4 * 3600) -> None:
+        now = time.time()
+        self.calls = {
+            cid: c
+            for cid, c in self.calls.items()
+            if now - c.get("ended_at", now) < keep and now - c["started"] < max_age
+        }
 
     def active(self, max_age: float = 4 * 3600) -> list[str]:
         """Calls set up through us that have not ended (no BYE or CANCEL seen, not refused)."""

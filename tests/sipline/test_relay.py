@@ -382,3 +382,82 @@ async def test_drain_is_capped_and_skipped_without_calls():
     assert 0.5 < time.monotonic() - t0 < 2
     reg.close()
     lk.close()
+
+
+def test_a_reply_from_a_stranger_is_not_forwarded():
+    n = Net()
+    n.feed(invite(), PROV)
+    reply = answer(n.out[0][0]).replace(b"Call-ID: call-1", b"Call-ID: made-up")
+    assert n.feed(reply, STRANGER) == []
+    assert len(n.feed(reply, LK)) == 1
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        invite(mf="many"),
+        b"SIP/2.0 200 OK\r\nVia: SIP/2.0/UDP h;branch=z9hG4bKslx\r\n"
+        b"Via: SIP/2.0/UDP h:port;branch=z\r\n\r\n",
+    ],
+)
+def test_malformed_numbers_are_dropped(bad):
+    assert Net().feed(bad, PROV) == []
+
+
+def test_a_refused_reinvite_does_not_end_the_call():
+    n = Net()
+    fwd = n.feed(invite(), PROV)[0][0]
+    n.feed(answer(fwd), LK)
+    n.feed(answer(fwd, "488 Not Acceptable Here"), LK)
+    assert n.r.active() == ["call-1"]
+
+
+def test_ended_calls_are_forgotten():
+    n = Net()
+    fwd = n.feed(invite(), PROV)[0][0]
+    n.feed(answer(fwd, "486 Busy Here"), LK)
+    n.r.calls["call-1"]["ended_at"] -= 301
+    n.feed(invite("call-2", "z9hG4bKp2"), PROV)
+    assert list(n.r.calls) == ["call-2"]
+
+
+def test_cancel_follows_its_invite_when_livekit_moves():
+    n = Net()
+    n.feed(invite(), PROV)
+    n.r.target, n.r.target_ips = ("10.0.0.10", 5060), {"10.0.0.10"}
+    cancel = (
+        invite().replace(b"INVITE sip", b"CANCEL sip").replace(b"1 INVITE", b"1 CANCEL")
+    )
+    assert n.feed(cancel, PROV)[0][1] == LK
+    assert n.feed(invite("call-2", "z9hG4bKp2"), PROV)[0][1] == ("10.0.0.10", 5060)
+
+
+async def test_the_registrars_own_address_may_call_without_a_list():
+    reg = await FakeRegistrar(users={"line-test": "pw"}).start()
+    lk = await Listener().start()
+    c = lines.LineConfig(
+        registrar=f"127.0.0.1:{reg.addr[1]}",
+        user="line-test",
+        password="pw",
+        local_host="127.0.0.1",
+        relay_to=f"127.0.0.1:{lk.addr[1]}",
+        keepalive=0,
+    )
+    r = lines.Registration(c)
+    await r.start()
+    try:
+        end = time.monotonic() + 5
+        while r.state["state"] != "registered" and time.monotonic() < end:
+            await asyncio.sleep(0.02)
+        assert r.relay.from_provider("127.0.0.1")
+        assert not r.relay.from_provider("54.172.60.2")  # Twilio, but not a Twilio line
+    finally:
+        await r.stop()
+        reg.close()
+        lk.close()
+
+
+def test_provider_addresses_come_from_the_environment(monkeypatch):
+    monkeypatch.setenv("SIPLINE_PROVIDERS", "198.51.100.0/24, 203.0.113.9")
+    c = lines.LineConfig.from_env()
+    assert c.relay_providers == ["198.51.100.0/24", "203.0.113.9"]

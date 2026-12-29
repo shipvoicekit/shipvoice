@@ -272,7 +272,7 @@ class LineConfig:
     )
     relay_providers: list[str] = field(
         default_factory=list
-    )  # CIDRs allowed to start calls; default Twilio's
+    )  # CIDRs allowed to start calls, besides the registrar's own addresses
     line_key: str = ""  # marks our own Contacts; default derived from user@registrar
     livekit_trunk: str = (
         ""  # optional: LiveKit inbound trunk whose allowed addresses we keep current
@@ -298,6 +298,7 @@ class LineConfig:
             local_port=int(e("LOCAL_PORT", "0")),
             name=e("NAME"),
             relay_to=e("RELAY_TO"),
+            relay_providers=[p.strip() for p in e("PROVIDERS").split(",") if p.strip()],
             keepalive=int(e("KEEPALIVE", "25")),
             line_key=e("LINE_KEY"),
             livekit_trunk=e("LIVEKIT_TRUNK"),
@@ -366,12 +367,17 @@ class Registration:
         self._addr: tuple[str, int] | None = None  # registrar or proxy, resolved
         self.relay = None
         if config.relay_to:
-            from ._relay import Relay, RelayConfig
+            from ._relay import TWILIO_SIGNALLING, Relay, RelayConfig
 
             host, port = _hostport(config.relay_to)
-            rc = RelayConfig(target_host=host, target_port=port, user=config.user)
-            if config.relay_providers:
-                rc.providers = list(config.relay_providers)
+            registrar = _hostport(config.registrar)[0].lower()
+            rc = RelayConfig(
+                target_host=host,
+                target_port=port,
+                user=config.user,
+                providers=list(config.relay_providers)
+                or (TWILIO_SIGNALLING if registrar.endswith(".twilio.com") else []),
+            )
             self.relay = Relay(
                 rc,
                 send=self._sendto,
@@ -438,7 +444,9 @@ class Registration:
             self.task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self.task
-        if self.state["state"] == "registered" and self._addr:
+        # Also mid-renewal or while retrying: the last sign-in may still stand.
+        signed_in = self.state["last_ok"] and self.state["state"] != "superseded"
+        if signed_in and self._addr:
             with contextlib.suppress(Exception):
                 r = await asyncio.wait_for(self._register(expires=0), 5)
                 self._event("unregistered", status=r.status if r else None)
@@ -474,6 +482,8 @@ class Registration:
         except OSError as e:
             raise _Retry(f"cannot resolve {host}: {e}") from e
         self._addr = (str(infos[0][4][0]), int(infos[0][4][1]))
+        if self.relay:
+            self.relay.registrar_ips = {str(i[4][0]) for i in infos}
         self.state["contact"] = self.our_contact()
 
     def our_contact(self) -> str:
@@ -649,11 +659,12 @@ class Registration:
                     await asyncio.sleep(10)
                     continue
                 await self._resolve()
-                if self.relay and not self.relay.target:
+                if self.relay:  # every renewal: LiveKit's address can change
                     try:
                         await self.relay.resolve()
                     except OSError as e:
-                        raise _Retry(f"cannot resolve relay target: {e}") from e
+                        if not self.relay.target:
+                            raise _Retry(f"cannot resolve relay target: {e}") from e
                 if not checked:
                     self._set("checking")
                     q = await self._register(expires=None, contact=None)
@@ -665,7 +676,6 @@ class Registration:
                         q.status != 200
                     ):  # some registrars refuse a query; register anyway
                         self._event("bindings_check_unsupported", status=q.status)
-                        checked = True
                     if q.status == 200:
                         others = [c for c in self._contacts(q) if not self._is_me(c)]
                         foreign = [c for c in others if not self._sibling(c)]
@@ -680,7 +690,7 @@ class Registration:
                             await asyncio.sleep(backoff)
                             backoff = min(backoff * 2, RETRY_MAX)
                             continue
-                    checked = q is not None and q.status == 200
+                checked = True
                 self._set("registering")
                 r = await self._register(expires=self.expires)
                 if r is None:
@@ -950,21 +960,14 @@ def router(
 
 
 def _public(s: dict[str, Any]) -> dict[str, Any]:
-    keep = (
-        "name",
-        "user",
-        "registrar",
-        "contact",
-        "state",
-        "last_ok",
-        "expires_in",
-        "granted",
-        "contacts",
-        "other_contacts",
-        "received",
-        "rport",
-        "last_error",
-        "inbound_requests",
-        "trunk",
-    )
-    return {k: s.get(k) for k in keep}
+    """What GET shows. The route may be open to anyone, so it leaves out the login and every
+    address: the line's user, the registrar, the devices signed in, and our own IP."""
+    trunk = s["trunk"]
+    return {
+        "name": s["name"] if s["name"] != s["user"] else "line",
+        "state": s["state"],
+        "last_ok": s["last_ok"],
+        "expires_in": s["expires_in"],
+        "last_error": s["last_error"],
+        "trunk_ok": trunk["ok"] if trunk else None,
+    }
