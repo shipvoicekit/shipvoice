@@ -23,6 +23,7 @@ What it does:
   (;sl=<key>;sli=<instance>). Bindings with our key belong to another copy of this app (an old
   container, or one killed without SIGTERM): the newest copy removes older ones and an older copy
   that sees a newer one steps back ("superseded"), so a redeploy hands the line over in seconds.
+  It keeps looking, and signs in again once no newer copy holds the line (a deploy that failed).
 - A binding without our key (a person's phone) is never removed. If one is there, the line
   reports "conflict" and keeps checking with backoff, unless takeover=True (register alongside).
 - On a clean stop, un-registers only its own Contact (Expires: 0 on that Contact), never
@@ -59,6 +60,10 @@ log = logging.getLogger("shipvoice.sipline")
 T1 = 0.5  # RFC 3261 retransmit timer
 TIMEOUT = 32.0  # Timer F: a non-INVITE transaction with no final reply by then is lost
 RETRY_FIRST, RETRY_MAX = 30.0, 300.0
+PORT_RETRY_FIRST, PORT_RETRY_MAX = 2.0, 30.0  # our UDP port is in use
+RECHECK = (
+    60.0  # a copy that stepped back looks this often whether the line is still held
+)
 
 
 # -- SIP messages ---------------------------------------------------------------------------
@@ -423,15 +428,33 @@ class Registration:
 
     # lifecycle --------------------------------------------------------------------------
     async def start(self) -> None:
-        loop = asyncio.get_running_loop()
-        self.transport, _ = await loop.create_datagram_endpoint(
+        with contextlib.suppress(OSError):  # the task tries again and reports it
+            await self._open()
+        self.task = asyncio.create_task(self._run(), name=f"sipline:{self.c.user}")
+
+    async def _open(self) -> None:
+        self.transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
             lambda: _Proto(self),
             local_addr=(self.c.local_host, self.c.local_port),
             family=socket.AF_INET,
         )
         self.local = self.transport.get_extra_info("sockname")[:2]
         self.state["contact"] = self.our_contact()
-        self.task = asyncio.create_task(self._run(), name=f"sipline:{self.c.user}")
+
+    async def _open_retrying(self) -> None:
+        """The UDP port can be busy for a moment, for example while an old process still drains."""
+        wait = PORT_RETRY_FIRST
+        while not self.transport:
+            try:
+                await self._open()
+            except OSError as e:
+                self._set(
+                    "retrying",
+                    last_error=f"cannot open UDP port {self.c.local_port}: {e.strerror or e}",
+                    retry_in=wait,
+                )
+                await asyncio.sleep(wait)
+                wait = min(wait * 2, PORT_RETRY_MAX)
 
     async def stop(self) -> None:
         """Un-register our own Contact (best effort, a few seconds at most), then close."""
@@ -650,6 +673,7 @@ class Registration:
 
     # main loop -------------------------------------------------------------------------------
     async def _run(self) -> None:
+        await self._open_retrying()
         backoff = RETRY_FIRST
         checked = False
         while True:
@@ -714,10 +738,12 @@ class Registration:
                     self._set(
                         "superseded",
                         last_error="a newer copy of this app registered the line; "
-                        "this one stopped registering and only finishes calls in progress",
+                        "this one finishes its calls and signs in again only if that copy is gone",
                         unregister_status=u.status if u else None,
                     )
-                    return
+                    await self._until_line_is_free()
+                    checked = False  # look again for other devices before signing in
+                    continue
                 for c in [c for c in contacts if self._sibling(c) < 0]:
                     u = await self._register(expires=0, contact=contact_uri(c))
                     self._event(
@@ -754,6 +780,19 @@ class Registration:
                 self._set("retrying", last_error=repr(e), retry_in=backoff)
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, RETRY_MAX)
+
+    async def _until_line_is_free(self) -> None:
+        """Stepped back for a newer copy. Return only once the registrar says that no newer copy is
+        signed in any more, for example after a deploy that failed. An unanswered or refused
+        question changes nothing."""
+        while True:
+            await self._sleep_until(RECHECK, expiring=False)
+            q = await self._register(expires=None, contact=None)
+            if q is None or q.status != 200:
+                continue
+            if not any(self._sibling(c) > 0 for c in self._contacts(q)):
+                self._event("line_is_free")
+                return
 
     async def _drain(self) -> None:
         """Signed out already: new calls go elsewhere. Keep the socket (and the NAT mapping, with
@@ -829,11 +868,11 @@ class Registration:
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, RETRY_MAX)
 
-    async def _sleep_until(self, seconds: float) -> None:
+    async def _sleep_until(self, seconds: float, expiring: bool = True) -> None:
         end = time.time() + seconds
         ping = time.time() + self.c.keepalive if self.c.keepalive else None
         while (left := end - time.time()) > 0:
-            self.state["expires_in"] = round(left + seconds, 1)
+            self.state["expires_in"] = round(left + seconds, 1) if expiring else None
             if ping and time.time() >= ping:
                 self._options()
                 ping = time.time() + self.c.keepalive
@@ -931,19 +970,12 @@ def router(
                 log.warning("sipline: no registrar or user configured; not registering")
                 continue
             reg = Registration(c, leader=leader)
-            try:
-                await reg.start()
-            except (
-                OSError
-            ) as e:  # socket could not be opened: report it, keep the app up
-                reg.state.update(state="failed", last_error=repr(e))
+            await reg.start()
             regs.append(reg)
         try:
             yield
         finally:
-            await asyncio.gather(
-                *(r.stop() for r in regs if r.transport), return_exceptions=True
-            )
+            await asyncio.gather(*(r.stop() for r in regs), return_exceptions=True)
             regs.clear()
             started["yes"] = False
 

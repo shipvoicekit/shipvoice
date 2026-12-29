@@ -56,9 +56,11 @@ Leave `SIPLINE_CONTACT` unset. On Railway, set `RAILWAY_DEPLOYMENT_DRAINING_SECO
 What it does on a redeploy:
 
 - Each copy marks its own Contact. The newest copy removes older copies' bindings, also those of a
-  copy killed without SIGTERM. An older copy that sees a newer one steps back.
+  copy killed without SIGTERM. An older copy that sees a newer one steps back. It checks
+  every minute, and signs in again once no newer copy holds the line, for example after a deploy that failed.
 - A device you did not start, such as a person's phone on the same line, is never removed. The
   line reports a conflict and keeps checking, unless `SIPLINE_TAKEOVER` is set.
+- If the UDP port is busy at start, the app keeps trying and `GET /lines` says so.
 - A copy that stops keeps its socket open while it has calls in progress, so their hang-ups still
   reach the provider.
 - With `SIPLINE_LIVEKIT_TRUNK`, the trunk's allowed addresses follow the app's public address. It

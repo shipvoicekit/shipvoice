@@ -346,3 +346,62 @@ async def test_a_registrar_that_refuses_the_query_is_asked_once(reg, monkeypatch
     await until(lambda: r.cseq > first + 2)
     await r.stop()
     assert asked == [1]
+
+
+async def test_an_older_copy_takes_the_line_back_only_when_the_newer_one_is_gone(
+    reg, monkeypatch
+):
+    monkeypatch.setattr(lines, "RECHECK", 0.05)
+    old = await line(reg, expires=2)
+    await until(lambda: old.state["state"] == "registered")
+    new = await line(reg)
+    await until(lambda: new.state["state"] == "registered")
+    await until(lambda: old.state["state"] == "superseded")
+    asked = old.cseq
+    await until(
+        lambda: old.cseq > asked + 3
+    )  # it looks, and leaves a healthy copy alone
+    assert old.state["state"] == "superseded"
+    assert reg.contacts("line-test") == [new.our_contact()]
+    await new.stop()
+    await until(lambda: old.state["state"] == "registered")
+    assert reg.contacts("line-test") == [old.our_contact()]
+    await old.stop()
+    assert reg.contacts("line-test") == []
+
+
+async def test_a_copy_that_stepped_back_does_not_sign_in_while_stopping(
+    reg, monkeypatch
+):
+    monkeypatch.setattr(lines, "RECHECK", 0.05)
+    old = await line(reg, expires=2)
+    await until(lambda: old.state["state"] == "registered")
+    new = await line(reg)
+    await until(lambda: old.state["state"] == "superseded")
+    await old.stop()
+    await new.stop()
+    await asyncio.sleep(0.3)
+    assert old.state["state"] == "stopped"
+    assert reg.contacts("line-test") == []
+
+
+async def test_a_busy_port_is_retried_and_reported(reg, monkeypatch):
+    monkeypatch.setattr(lines, "PORT_RETRY_FIRST", 0.05)
+    other = await line(reg)
+    port = other.local[1]
+    r = await line(reg, local_port=port)
+    await until(lambda: r.state["state"] == "retrying")
+    assert f"UDP port {port}" in r.state["last_error"]
+    await other.stop()
+    await until(lambda: r.state["state"] == "registered")
+    assert r.local[1] == port
+    await r.stop()
+
+
+async def test_stop_while_the_port_is_still_busy(reg):
+    other = await line(reg)
+    r = await line(reg, local_port=other.local[1])
+    await until(lambda: r.state["state"] == "retrying")
+    await r.stop()
+    assert r.state["state"] == "stopped"
+    await other.stop()
