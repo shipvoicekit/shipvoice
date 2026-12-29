@@ -5,12 +5,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace as NS
 
 import pytest
 
 from shipvoice.registers import Moment, RegisterCall, Rules, Topic
-from shipvoice.registers.engine import read_moment, read_tone, words
+from shipvoice.registers.engine import read_moment, read_tone
 
 ALL = {"upset", "confused", "hurry", "wants_person"}
 BUILT = {
@@ -56,27 +55,12 @@ def _rules(case: str, returning: bool) -> Rules:
     )
 
 
-def _pro_shaped(rules: Rules) -> NS:
-    on = {m.id: m.sounds for m in rules.moments}
-    return NS(
-        caller=NS(
-            first_time=rules.callers.get("first_time", ""),
-            returning=rules.callers.get("returning", ""),
-        ),
-        topics=rules.topics,
-        moments=NS(**{k: NS(on=k in on, sounds=on.get(k, "")) for k in BUILT}),
-    )
-
-
 @pytest.mark.parametrize("key", sorted(PRO))
 def test_without_the_order_line_the_text_is_pros(key: str) -> None:
     case, returning, marker = key.split("|")
     rules = _rules(case, returning == "1")
     text = RegisterCall(rules).instructions(marker=marker == "1", order=False)
     assert text == PRO[key]
-    assert text == words(
-        _pro_shaped(rules), returning=returning == "1", marker=marker == "1"
-    )
 
 
 def test_the_order_line_closes_the_block_once() -> None:

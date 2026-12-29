@@ -139,7 +139,8 @@ session = AgentSession(
 )
 ```
 
-It starts with a small set of neutral rules, and your own rules are plain sentences. It works with
+It starts with a small set of neutral rules, and your own rules are plain sentences. Your code can act
+on a moment too: `register.on_moment("wants_person", callback)`. It works with
 STT, LLM and TTS pipelines. [Read about registers](https://docs.shipvoice.dev/registers).
 
 ## Any SFU

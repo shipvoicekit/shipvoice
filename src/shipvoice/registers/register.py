@@ -27,7 +27,7 @@ from livekit.agents.types import (
 )
 from livekit.agents.utils import is_given
 
-from .call import RegisterCall, Reply
+from .call import OnMoment, RegisterCall, Reply
 from .settings import Moment, Rules, Topic
 
 _REALTIME = (
@@ -133,8 +133,18 @@ class Register(llm.LLM[Any]):
         return self.call.replies
 
     def attach(self, session: Any) -> None:
-        """Records each reply the caller hears, from the session's events."""
+        """Records each reply the caller hears, from the session's events, and lets
+        ``on_moment`` run."""
         self.call.attach(session)
+
+    def on_moment(self, name: str, callback: OnMoment) -> None:
+        """Calls ``callback`` with the ``Turn`` when a caller message shows this
+        moment, once per message. Needs ``attach(session)``.
+
+            register.on_moment("wants_person", lambda turn: session.update_agent(...))
+
+        See ``RegisterCall.on_moment`` for running an ``AgentTask`` from it."""
+        self.call.on_moment(name, callback)
 
     def hear(self, event: Any) -> None:
         """Reads a final transcript's voice profile, when ``tone`` is on. Call it

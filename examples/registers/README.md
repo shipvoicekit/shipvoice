@@ -15,6 +15,9 @@ uv run agent.py console
 Say "I'm in a hurry" or "I don't understand" and the next reply changes. When the call
 ends, the log lists each reply the caller heard and its register.
 
+Say "Can I talk to a real person?" and `on_moment` hands the call to another agent, which
+takes a message for the team. Put your own transfer there.
+
 ## Notes
 
 - Registers work with an STT, LLM and TTS pipeline. A speech-to-speech model gets only
