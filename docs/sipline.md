@@ -22,8 +22,9 @@ pip install "shipvoice[sipline]"
 from fastapi import FastAPI
 from shipvoice.sipline import router
 
-app = FastAPI(lifespan=your_own_lifespan)          # left alone
-app.include_router(router(), prefix="/lines")       # signs the line in; GET /lines shows its state
+app = FastAPI(lifespan=your_own_lifespan)  # left alone
+# Signs the line in. GET /lines shows its state.
+app.include_router(router(), prefix="/lines")
 ```
 
 Run one replica with one worker, and let uvicorn receive SIGTERM (`exec uvicorn ...`), so a
