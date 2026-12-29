@@ -5,7 +5,7 @@ FakeProvider strict mode answers an INVITE only when
 - it comes from the address that user's REGISTER came from,
 - the caller (From user) is exactly that user, at the provider's own domain,
 - the number dialled is 11 digits with no plus.
-Anything else gets 403, as a hosted PBX such as Net2Phone does.
+Anything else gets 403, as a strict hosted PBX does.
 """
 
 from __future__ import annotations
