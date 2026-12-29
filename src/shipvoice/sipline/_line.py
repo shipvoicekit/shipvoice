@@ -64,6 +64,7 @@ T1 = 0.5  # RFC 3261 retransmit timer
 TIMEOUT = 32.0  # Timer F: a non-INVITE transaction with no final reply by then is lost
 RETRY_FIRST, RETRY_MAX = 30.0, 300.0
 PORT_RETRY_FIRST, PORT_RETRY_MAX = 2.0, 30.0  # our UDP port is in use
+STOP_QUERY = 2.0  # on stop, wait this long at most to learn who holds the line
 RECHECK = (
     60.0  # a copy that stepped back looks this often whether the line is still held
 )
@@ -179,7 +180,7 @@ class LineConfig:
     )
     trunk_stale_after: float = 1800.0  # drop an address we added once unseen this long
     drain: float = 300.0  # on stop, keep relaying calls in progress up to this long (after signing out)
-    # Outgoing calls (proof of concept): LiveKit's outbound trunk points at this app.
+    # Outgoing calls: LiveKit's outbound trunk points at this app.
     out_user: str = ""  # the login LiveKit's outbound trunk uses; empty: outgoing off
     out_password: str = field(default="", repr=False)
     out_caller: str = ""  # From user toward the provider; default: the line's user
@@ -288,6 +289,8 @@ class Registration:
         self.call_id = f"{secrets.token_hex(12)}@sipline"
         self.tag = secrets.token_hex(6)
         self.cseq = 0
+        self._query_ok = True  # the registrar answers a REGISTER without Contact
+        self._seen_me = False  # our own Contact was recognisable in its last reply
         self.nc = 0
         self._nonce: str | None = None
         self.expires = config.expires
@@ -463,9 +466,24 @@ class Registration:
         # Also mid-renewal or while retrying: the last sign-in may still stand.
         signed_in = self.state["last_ok"] and self.state["state"] != "superseded"
         if signed_in and self._addr:
-            with contextlib.suppress(Exception):
-                r = await asyncio.wait_for(self._register(expires=0), 5)
-                self._event("unregistered", status=r.status if r else None)
+            held: list[str] = []
+            if (
+                self._query_ok and self._seen_me
+            ):  # one phone per login: is it still ours?
+                with contextlib.suppress(Exception):
+                    q = await asyncio.wait_for(
+                        self._register(expires=None, contact=None), STOP_QUERY
+                    )
+                    if q is not None and q.status == 200:
+                        held = self._contacts(q)
+            if held and not any(self._is_me(c) for c in held):
+                self._event(
+                    "unregister_skipped", reason="another device holds the line"
+                )
+            else:
+                with contextlib.suppress(Exception):
+                    r = await asyncio.wait_for(self._register(expires=0), 5)
+                    self._event("unregistered", status=r.status if r else None)
         await self._drain()
         self._set("stopped")
         if self.outbound:
@@ -511,10 +529,12 @@ class Registration:
 
     def _is_me(self, contact: str) -> bool:
         uri = contact_uri(contact)
-        if not same_uri(uri, self.our_contact()):
-            return False
+        if self.c.contact:
+            return same_uri(uri, self.our_contact())
         k, inst = marker(uri)
-        return self.c.contact != "" or (k == self.key and inst == self.instance)
+        if k or inst:  # our marker decides, also when the provider rewrote the address
+            return k == self.key and inst == self.instance
+        return same_uri(uri, self.our_contact())  # a provider that drops the parameters
 
     def _sibling(self, contact: str) -> int:
         """Another copy of this app on this line: -1 if it started before us, 1 after, 0 if not ours."""
@@ -690,7 +710,11 @@ class Registration:
                         await self.relay.resolve()
                     except OSError as e:
                         if not self.relay.target:
-                            raise _Retry(f"cannot resolve relay target: {e}") from e
+                            raise _Retry(
+                                f"SIPLINE_RELAY_TO {self.c.relay_to} does not resolve ({e}). "
+                                "The line stays signed out until it does, so callers never "
+                                "reach a line that cannot pass their call on; retrying"
+                            ) from e
                 if not checked:
                     self._set("checking")
                     q = await self._register(expires=None, contact=None)
@@ -702,6 +726,7 @@ class Registration:
                         q.status != 200
                     ):  # some registrars refuse a query; register anyway
                         self._event("bindings_check_unsupported", status=q.status)
+                        self._query_ok = False
                     if q.status == 200:
                         others = [c for c in self._contacts(q) if not self._is_me(c)]
                         foreign = [c for c in others if not self._sibling(c)]
@@ -716,6 +741,17 @@ class Registration:
                             await asyncio.sleep(backoff)
                             backoff = min(backoff * 2, RETRY_MAX)
                             continue
+                elif self._query_ok and self._seen_me:
+                    step = await self._renewal_check()
+                    if step == "superseded":
+                        await self._until_line_is_free()
+                        checked = False
+                        continue
+                    if step == "taken":
+                        checked = (
+                            False  # the check above decides: conflict unless takeover
+                        )
+                        continue
                 checked = True
                 self._set("registering")
                 r = await self._register(expires=self.expires)
@@ -755,6 +791,7 @@ class Registration:
                     )
                     if u is not None and u.status == 200:
                         contacts = self._contacts(u)
+                self._seen_me = any(self._is_me(c) for c in contacts)
                 via = r.get("via")
                 rec = re.search(r"received=([^;,\s]+)", via)
                 rp = re.search(r"rport=(\d+)", via)
@@ -782,6 +819,34 @@ class Registration:
                 self._set("retrying", last_error=repr(e), retry_in=backoff)
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, RETRY_MAX)
+
+    async def _renewal_check(self) -> str:
+        """Before a renewal, ask who holds the line (a REGISTER without Contact changes nothing).
+        A provider that allows one phone per login lists only the newest one, so without this a
+        renewal would take the line back from a newer copy of this app, or from a person's phone.
+        "renew": go ahead (also when the provider refuses or ignores the question).
+        "superseded": a newer copy of this app holds the line. "taken": another device does."""
+        q = await self._register(expires=None, contact=None)
+        if q is None or q.status != 200:
+            self._query_ok = (
+                False  # refused or ignored: renew as before, and stop asking
+            )
+            self._event("bindings_check_unsupported", status=q.status if q else None)
+            return "renew"
+        held = self._contacts(q)
+        if not held or any(self._is_me(c) for c in held):
+            return "renew"
+        if any(self._sibling(c) > 0 for c in held):
+            self._set(
+                "superseded",
+                last_error="a newer copy of this app holds the line; this one finishes its "
+                "calls and signs in again only if that copy is gone",
+            )
+            return "superseded"
+        if any(not self._sibling(c) for c in held):
+            self._event("line_taken_by_another_device", devices=len(held))
+            return "taken"
+        return "renew"  # only an older copy of this app: the newest copy takes the line
 
     async def _until_line_is_free(self) -> None:
         """Stepped back for a newer copy. Return only once the registrar says that no newer copy is
@@ -1027,6 +1092,11 @@ def _public(s: dict[str, Any]) -> dict[str, Any]:
         "expires_in": s["expires_in"],
         "last_error": s["last_error"],
         "trunk_ok": trunk["ok"] if trunk else None,
-        "outgoing": s.get("outgoing") or "on",
+        "outgoing": s.get("outgoing")
+        or (
+            "on"
+            if s["state"] == "registered"
+            else f"waiting: the line is not signed in ({s['state']})"
+        ),
         "livekit_setup_problems": s.get("livekit_setup", {}).get("problems", []),
     }

@@ -58,7 +58,9 @@ class Raw:
         if not sep or not head.strip():
             return None
         try:
-            m = SipMessage.parse(head.decode("latin-1") + "\r\n\r\n")
+            # The body goes along so aiosipua sees the length it was promised (else it logs
+            # "Body shorter than Content-Length"); ours stays the bytes that came in.
+            m = SipMessage.parse(head.decode("latin-1").encode() + b"\r\n\r\n" + body)
         except (ValueError, IndexError):
             return None
         if isinstance(m, SipRequest):

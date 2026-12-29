@@ -323,6 +323,11 @@ class Outbound:
         return False
 
     # -- replies we make ourselves ------------------------------------------------------------
+    @staticmethod
+    def _our_tag(m: Raw) -> str:
+        """The To tag of our own replies to LiveKit (the same for every reply in a call)."""
+        return "so" + hashlib.sha1(m.get("call-id").encode()).hexdigest()[:8]
+
     def _reply(
         self,
         m: Raw,
@@ -336,7 +341,7 @@ class Outbound:
         vias = [h for h in m.headers if m._is(h[0], "via")]
         to = m.get("to")
         if ";tag=" not in to and not code.startswith("100"):
-            to += ";tag=so" + hashlib.sha1(m.get("call-id").encode()).hexdigest()[:8]
+            to += ";tag=" + self._our_tag(m)
         top = vias[0][1] if vias else ""
         if top and "received=" not in split_commas(top)[0]:
             first, *rest = split_commas(top)
@@ -393,6 +398,8 @@ class Outbound:
         if (
             m.method == "ACK"
         ):  # for a failure we relayed: pass to the provider; else ours (407)
+            if not call and tag_of(m.get("to")) == self._our_tag(m):
+                return  # LiveKit's ACK for our own 407 (or other refusal): nothing to do
             if (
                 not call
             ):  # an ACK we cannot place: say what it carried (no secrets in an ACK)

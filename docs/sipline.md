@@ -45,14 +45,18 @@ The line:
 | `SIPLINE_USER`, `SIPLINE_PASSWORD` | | the line's login |
 | `SIPLINE_AUTH_USER` | | only when the auth name differs from the user |
 | `SIPLINE_DOMAIN` | | only when the line's domain differs from the registrar |
+| `SIPLINE_PROXY` | `pbx.example.net:5060` | where to send the sign-in when the login domain does not itself point at the phone server (no DNS record, or another host answers SIP) |
 | `SIPLINE_RELAY_TO` | `xxxx.sip.livekit.cloud:5060` | your LiveKit project's SIP host; turns incoming calls on |
 | `SIPLINE_AGENT` | `front-desk` | your agent's `agent_name`; the app routes incoming calls to it |
 | `SIPLINE_PROVIDERS` | `198.51.100.0/24` | addresses allowed to send you calls, comma separated. The registrar's own addresses always are, and Twilio's for a Twilio domain. Set it when another provider sends calls from other addresses |
 | `SIPLINE_LOCAL_PORT` | `5070` | a fixed UDP port (default: any free port) |
 | `SIPLINE_EXPIRES` | `600` | registration lifetime asked for, in seconds |
 | `SIPLINE_DRAIN` | `300` | on shutdown, keep relaying calls in progress this long |
+| `SIPLINE_KEEPALIVE` | `25` | seconds between small pings to the provider that keep the network path open; `0` turns them off |
 | `SIPLINE_TAKEOVER` | `true` | sign in alongside other devices on the line, which stay signed in (default: report a conflict and wait) |
 | `SIPLINE_NAME` | | a name for the line in `GET /lines` |
+| `SIPLINE_LINE_KEY` | | the marker on this app's own sign-ins (default: from the user and registrar). Only to run two separate apps on one line |
+| `SIPLINE_TRUNK_STALE_AFTER` | `1800` | with `SIPLINE_LIVEKIT_TRUNK`: remove an address the app added once unseen this many seconds |
 | `SIPLINE_LIVEKIT_TRUNK` | `ST_...` | only if you made the inbound trunk yourself: the app keeps that trunk's allowed address current and makes no inbound trunk or dispatch rule of its own |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | | your LiveKit project; the app sets LiveKit up with them (section 2) |
 
@@ -71,7 +75,7 @@ Outgoing calls:
 Outgoing calls are on when the app has an address LiveKit can reach and the LiveKit keys are set.
 When they are off, the log and `GET /lines` say why, and incoming calls are not affected.
 
-`GET /lines` shows each line's state, never its login or addresses. Leave `SIPLINE_CONTACT` unset.
+`GET /lines` shows each line's state, never its login or addresses. Leave `SIPLINE_CONTACT` unset: a fixed Contact turns off the redeploy handover below.
 On Railway, set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` to at least `SIPLINE_DRAIN`.
 
 ### On Railway
@@ -92,6 +96,7 @@ On Railway, set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` to at least `SIPLINE_DRAIN
 - A device you did not start, such as a person's phone on the same line, is never removed. The
   line reports a conflict and keeps checking, unless `SIPLINE_TAKEOVER` is set.
 - If the UDP port is busy at start, the app keeps trying and `GET /lines` says so.
+- Some providers allow one phone per login and list only the newest one. Before each renewal and before signing out, a copy asks who holds the line (a sign-in request that changes nothing). If a newer copy holds it, the older copy neither renews nor signs out. A provider that does not answer that question gets plain renewals, as before.
 - A copy that stops keeps its socket open while it has calls in progress, incoming or outgoing, so
   their hang-ups still reach the provider.
 

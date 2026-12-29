@@ -44,6 +44,8 @@ class FakeRegistrar:
     received: str = (
         ""  # report this as our public address (as a provider behind NAT would)
     )
+    one_phone: bool = False  # one phone per login: a new sign-in replaces the old one
+    drop_params: bool = False  # list Contacts without their URI parameters
     bindings: dict[str, list[Binding]] = field(default_factory=dict)
     seen: list = field(default_factory=list)
     transport: asyncio.DatagramTransport | None = None
@@ -153,10 +155,13 @@ class FakeRegistrar:
             uri = contact_uri(c)
             b[:] = [x for x in b if x.uri != uri]
             if exp > 0:
+                if self.one_phone:
+                    b.clear()
                 b.append(Binding(uri, time.time() + exp, addr))
         now = time.time()
         extra = [
-            f"Contact: <{x.uri}>;expires={round(x.expires_at - now)}"
+            f"Contact: <{x.uri.split(';', 1)[0] if self.drop_params else x.uri}>;"
+            f"expires={round(x.expires_at - now)}"
             for x in b
             if x.expires_at > now
         ]
