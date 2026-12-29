@@ -50,6 +50,9 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from ._sip import Raw as Message
+from ._sip import digest, parse, parse_challenge
+
 if TYPE_CHECKING:
     from fastapi import APIRouter
 
@@ -67,61 +70,6 @@ RECHECK = (
 
 
 # -- SIP messages ---------------------------------------------------------------------------
-
-
-@dataclass
-class Message:
-    start: str
-    headers: list[tuple[str, str]]
-    body: str = ""
-
-    @property
-    def is_response(self) -> bool:
-        return self.start.startswith("SIP/2.0 ")
-
-    @property
-    def status(self) -> int:
-        return int(self.start.split(" ", 2)[1]) if self.is_response else 0
-
-    @property
-    def method(self) -> str:
-        return self.start.split(" ", 1)[0] if not self.is_response else ""
-
-    def all(self, name: str) -> list[str]:
-        names = {name.lower(), COMPACT.get(name.lower(), name.lower())}
-        return [v for k, v in self.headers if k.lower() in names]
-
-    def get(self, name: str, default: str = "") -> str:
-        values = self.all(name)
-        return values[0] if values else default
-
-
-COMPACT = {
-    "via": "v",
-    "contact": "m",
-    "from": "f",
-    "to": "t",
-    "call-id": "i",
-    "content-length": "l",
-}
-
-
-def parse(data: bytes) -> Message | None:
-    try:
-        text = data.decode("utf-8", errors="replace")
-        head, _, body = text.partition("\r\n\r\n")
-        lines_ = head.split("\r\n")
-        headers: list[tuple[str, str]] = []
-        for line in lines_[1:]:
-            if line[:1] in (" ", "\t") and headers:  # folded line
-                k, v = headers[-1]
-                headers[-1] = (k, v + " " + line.strip())
-            elif ":" in line:
-                k, _, v = line.partition(":")
-                headers.append((k.strip(), v.strip()))
-        return Message(lines_[0].strip(), headers, body)
-    except Exception:
-        return None
 
 
 def split_contacts(value: str) -> list[str]:
@@ -182,59 +130,6 @@ def same_uri(a: str, b: str) -> bool:
         return user, host.lower(), port or "5060"
 
     return key(a) == key(b)
-
-
-# -- digest auth ----------------------------------------------------------------------------
-
-
-def parse_challenge(value: str) -> dict[str, str]:
-    scheme, _, rest = value.partition(" ")
-    params = {"scheme": scheme.strip()}
-    for m in re.finditer(r'(\w+)\s*=\s*(?:"([^"]*)"|([^,\s]+))', rest):
-        params[m.group(1).lower()] = (
-            m.group(2) if m.group(2) is not None else m.group(3)
-        )
-    return params
-
-
-def digest(
-    method: str,
-    uri: str,
-    user: str,
-    password: str,
-    ch: dict[str, str],
-    nc: int,
-    cnonce: str,
-) -> str:
-    """The Authorization (or Proxy-Authorization) header value for one challenge."""
-    algo = ch.get("algorithm", "MD5").upper()
-    sha256 = algo.startswith("SHA-256")
-
-    def h(s: str) -> str:
-        return (hashlib.sha256 if sha256 else hashlib.md5)(s.encode()).hexdigest()
-
-    realm, nonce = ch.get("realm", ""), ch.get("nonce", "")
-    ha1 = h(f"{user}:{realm}:{password}")
-    if algo.endswith("-SESS"):
-        ha1 = h(f"{ha1}:{nonce}:{cnonce}")
-    ha2 = h(f"{method}:{uri}")
-    qops = [q.strip() for q in ch.get("qop", "").split(",") if q.strip()]
-    parts = [
-        f'username="{user}"',
-        f'realm="{realm}"',
-        f'nonce="{nonce}"',
-        f'uri="{uri}"',
-    ]
-    if "auth" in qops:
-        ncs = f"{nc:08x}"
-        resp = h(f"{ha1}:{nonce}:{ncs}:{cnonce}:auth:{ha2}")
-        parts += [f'response="{resp}"', "qop=auth", f"nc={ncs}", f'cnonce="{cnonce}"']
-    else:
-        parts.append(f'response="{h(f"{ha1}:{nonce}:{ha2}")}"')
-    parts.append(f"algorithm={ch.get('algorithm', 'MD5')}")
-    if "opaque" in ch:
-        parts.append(f'opaque="{ch["opaque"]}"')
-    return "Digest " + ", ".join(parts)
 
 
 def redact(text: str) -> str:
@@ -761,15 +656,18 @@ class Registration:
                 self._nonce, self.nc = last_nonce, 0
             self.nc += 1
             uri = f"sip:{self.c.domain or _hostport(self.c.registrar)[0]}"
-            value = digest(
-                "REGISTER",
-                uri,
-                self.c.auth_user or self.c.user,
-                self.c.password,
-                ch,
-                self.nc,
-                secrets.token_hex(8),
-            )
+            try:
+                value = digest(
+                    "REGISTER",
+                    uri,
+                    self.c.auth_user or self.c.user,
+                    self.c.password,
+                    ch,
+                    self.nc,
+                    secrets.token_hex(8),
+                )
+            except ValueError:  # a challenge we cannot answer (MD5-sess, auth-int only)
+                return r
             auth = [
                 f"{'Authorization' if r.status == 401 else 'Proxy-Authorization'}: {value}"
             ]

@@ -37,6 +37,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from ._sip import Raw
+
 log = logging.getLogger("shipvoice.sipline.relay")
 
 # Twilio's published SIP signalling addresses (legacy edges and the 168.86.128.0/18 block).
@@ -52,80 +54,6 @@ TWILIO_SIGNALLING = [
     "168.86.128.0/18",
 ]
 BRANCH_PREFIX = "z9hG4bKsl"
-COMPACT = {
-    "v": "via",
-    "m": "contact",
-    "f": "from",
-    "t": "to",
-    "i": "call-id",
-    "l": "content-length",
-}
-
-
-@dataclass
-class Raw:
-    """A SIP message with its header lines kept in order and its body kept as bytes."""
-
-    start: str
-    headers: list[list[str]]  # [name, value], names as received
-    body: bytes
-
-    @classmethod
-    def parse(cls, data: bytes) -> Raw | None:
-        head, sep, body = data.partition(b"\r\n\r\n")
-        if not sep:
-            return None
-        lines = head.decode("utf-8", errors="replace").split("\r\n")
-        headers: list[list[str]] = []
-        for line in lines[1:]:
-            if line[:1] in (" ", "\t") and headers:
-                headers[-1][1] += " " + line.strip()
-            elif ":" in line:
-                k, _, v = line.partition(":")
-                headers.append([k.strip(), v.strip()])
-        return cls(lines[0].strip(), headers, body)
-
-    def bytes(self) -> bytes:
-        head = (
-            self.start
-            + "\r\n"
-            + "".join(f"{k}: {v}\r\n" for k, v in self.headers)
-            + "\r\n"
-        )
-        return head.encode() + self.body
-
-    @property
-    def is_response(self) -> bool:
-        return self.start.startswith("SIP/2.0 ")
-
-    @property
-    def method(self) -> str:
-        return "" if self.is_response else self.start.split(" ", 1)[0]
-
-    @property
-    def status(self) -> int:
-        return int(self.start.split(" ", 2)[1]) if self.is_response else 0
-
-    @property
-    def uri(self) -> str:
-        return self.start.split(" ")[1]
-
-    def _is(self, k: str, name: str) -> bool:
-        k = k.lower()
-        return COMPACT.get(k, k) == name
-
-    def first(self, name: str) -> int:
-        """Index of the first header line with this name (compact forms count), or -1."""
-        return next(
-            (i for i, (k, _) in enumerate(self.headers) if self._is(k, name)), -1
-        )
-
-    def get(self, name: str) -> str:
-        i = self.first(name)
-        return self.headers[i][1] if i >= 0 else ""
-
-    def cseq_method(self) -> str:
-        return self.get("cseq").split()[-1] if self.get("cseq") else ""
 
 
 def split_commas(value: str) -> list[str]:

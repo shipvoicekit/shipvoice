@@ -45,8 +45,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from ._line import digest, parse_challenge
-from ._relay import Raw, split_commas, uri_hostport, uri_user, via_target
+from ._relay import split_commas, uri_hostport, uri_user, via_target
+from ._sip import Raw, check_digest, digest, parse_challenge
 
 log = logging.getLogger("shipvoice.sipline.outbound")
 
@@ -270,8 +270,8 @@ class Outbound:
         self, data: bytes, addr: tuple[str, int], transport: str = "udp"
     ) -> bool:
         """True if this message belongs to outgoing calls (and was handled)."""
-        if not data.strip():
-            return True  # a CRLF keep-alive (RFC 5626), on UDP or TCP: nothing to answer
+        if not data.strip():  # a CRLF keep-alive (RFC 5626), on UDP or TCP
+            return True
         m = Raw.parse(data)
         if m is None:
             return False
@@ -361,18 +361,9 @@ class Outbound:
         if not nonce or time.time() - float(nonce.get("t", 0)) > NONCE_TTL:
             return None  # stale: challenge again
 
-        def h(s: str) -> str:
-            return hashlib.md5(s.encode()).hexdigest()
-
-        ha1 = h(f"{self.c.username}:{self.c.realm}:{self.c.password}")
-        ha2 = h(f"{m.method}:{p.get('uri', '')}")
-        if p.get("qop") == "auth":
-            want = h(
-                f"{ha1}:{p['nonce']}:{p.get('nc', '')}:{p.get('cnonce', '')}:auth:{ha2}"
-            )
-        else:
-            want = h(f"{ha1}:{p['nonce']}:{ha2}")
-        return hmac.compare_digest(p.get("response", ""), want)
+        return check_digest(
+            header, m.method, self.c.username, self.c.realm, self.c.password
+        )
 
     # -- a new call from LiveKit --------------------------------------------------------------
     def _new(self, m: Raw, addr: tuple[str, int], transport: str) -> None:
@@ -577,10 +568,8 @@ class Outbound:
                 m.get("www-authenticate") or m.get("proxy-authenticate")
             )
             name = "Authorization" if m.status == 401 else "Proxy-Authorization"
-            call["attempt"] = 1
-            call["auth"] = [
-                name,
-                digest(
+            try:
+                value = digest(
                     "INVITE",
                     call["ruri"],
                     self.auth_user,
@@ -588,8 +577,15 @@ class Outbound:
                     ch,
                     1,
                     secrets.token_hex(8),
-                ),
-            ]
+                )
+            except ValueError:  # a challenge we cannot answer (MD5-sess, auth-int only)
+                call["final"] = 403
+                call["acked"] = True
+                self._event("provider_refused_login", call_id=call["call_id"])
+                self._to_lk_failure(call, "403 Forbidden")
+                return
+            call["attempt"] = 1
+            call["auth"] = [name, value]
             self._send_invite(key, call)
             self._event("answered_challenge", call_id=call["call_id"], status=m.status)
             return
@@ -666,15 +662,13 @@ class Outbound:
             vias[0],
         )
         req.headers[vi][1] = ", ".join(vias)
-        req.headers.insert(
-            req.first("call-id") + 1,
-            [
-                name,
-                digest(
-                    meth, req.uri, self.auth_user, self._pw, ch, 1, secrets.token_hex(8)
-                ),
-            ],
-        )
+        try:
+            value = digest(
+                meth, req.uri, self.auth_user, self._pw, ch, 1, secrets.token_hex(8)
+            )
+        except ValueError:
+            return False
+        req.headers.insert(req.first("call-id") + 1, [name, value])
         self._send(req.bytes(), sent["addr"], "udp")
         self._event("answered_in_dialog_challenge", call_id=cid, method=meth)
         return True
