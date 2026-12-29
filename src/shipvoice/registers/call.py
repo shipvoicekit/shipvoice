@@ -12,6 +12,8 @@ call the steps itself, in its own order:
   moment note, and the ``Turn`` it answers. The stored history is never changed.
 - ``clean(stream, turn)``: the reply with its topic marker taken out.
 - ``quiet()``: instructions for checking in on a caller who has gone quiet.
+- ``on_moment(name, callback)``: calls you back when a caller message shows a
+  moment, once ``attach(session)`` is called.
 - ``replies``: one ``Reply`` for each reply the caller really heard, once
   ``attach(session)`` is called.
 
@@ -22,10 +24,12 @@ that message, after a tool call or a second try, gets the same note.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import re
 from collections import OrderedDict
-from collections.abc import AsyncIterable, AsyncIterator, Mapping
+from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 from livekit.agents import llm
@@ -76,6 +80,9 @@ class Turn:
     tone: str = ""
     topic: str = ""
     text: str = ""
+
+
+OnMoment = Callable[[Turn], Awaitable[None] | None]
 
 
 @dataclass
@@ -193,6 +200,10 @@ class RegisterCall:
     _tasks: set[asyncio.Task[None]] = field(default_factory=set)
     _heard: tuple[str, str] | None = None
     _quiet: bool = False
+    _attached: bool = False
+    _callbacks: dict[str, list[OnMoment]] = field(default_factory=dict)
+    # Caller messages in the conversation whose moment has not been told yet.
+    _said: OrderedDict[str, None] = field(default_factory=OrderedDict)
     _drafts: list[_Draft] = field(default_factory=list)
 
     # The rules.
@@ -418,6 +429,59 @@ class RegisterCall:
             return _Read(tone[0], "tone", tone[1])
         return _Read()
 
+    # Acting on a moment.
+
+    def on_moment(self, name: str, callback: OnMoment) -> None:
+        """Calls ``callback`` with the ``Turn`` when a caller message shows this
+        moment, once per message. Needs ``attach(session)``, so a guess at what the
+        caller is still saying never counts. The callback may be async.
+
+        LiveKit runs an ``AgentTask`` only from an agent's ``on_enter``, ``on_exit``
+        or a tool, so hand over with ``session.update_agent(...)`` to an agent that
+        awaits it in ``on_enter``."""
+        if name == "hard_news":
+            raise ValueError(
+                "hard_news is about the agent's reply, not the caller's message:"
+                " read it from replies"
+            )
+        if name not in self.on():
+            raise ValueError(
+                f"no rule for the moment {name!r}; this register has"
+                f" {', '.join(self.on()) or 'none'}"
+            )
+        self._callbacks.setdefault(name, []).append(callback)
+
+    def _after_read(self, message_id: str, _: asyncio.Task[_Read]) -> None:
+        self._tell(message_id)
+
+    def _tell(self, message_id: str) -> None:
+        """Runs the callbacks once the message is both read and in the conversation."""
+        reading = self._reads.get(message_id)
+        if reading is None or not reading.done() or reading.cancelled():
+            return
+        if reading.exception() is not None:
+            return
+        read = reading.result()
+        callbacks = self._callbacks.get(read.moment, [])
+        if callbacks and not self._attached:
+            engine.logger.warning("on_moment needs attach(session) to run")
+        if message_id not in self._said:
+            return
+        del self._said[message_id]
+        for callback in callbacks:
+            turn = Turn(message_id, read.moment, read.reason, read.tone)
+            task = asyncio.create_task(self._call(callback, turn))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+
+    async def _call(self, callback: OnMoment, turn: Turn) -> None:
+        try:
+            found = callback(turn)
+            if inspect.isawaitable(found):
+                await found
+        except Exception:
+            engine.logger.exception("the %s callback failed", turn.moment)
+
     # A reply.
 
     def quiet(self) -> str:
@@ -459,6 +523,7 @@ class RegisterCall:
                     self._read(last.id, said, earlier, before)
                 )
                 self._reads[last.id] = reading
+                reading.add_done_callback(partial(self._after_read, last.id))
                 while len(self._reads) > _KEEP:
                     self._reads.popitem(last=False)
             read = await asyncio.shield(reading)
@@ -551,11 +616,20 @@ class RegisterCall:
 
     def attach(self, session: Any) -> None:
         """Records each reply the caller hears, from the session's
-        ``conversation_item_added`` event, into ``replies``."""
+        ``conversation_item_added`` event, into ``replies``, and lets
+        ``on_moment`` run."""
+        self._attached = True
 
         def added(event: Any) -> None:
             item = getattr(event, "item", None)
-            if isinstance(item, llm.ChatMessage):
+            if not isinstance(item, llm.ChatMessage):
+                return
+            if item.role == "user":
+                self._said[item.id] = None
+                while len(self._said) > _KEEP:
+                    self._said.popitem(last=False)
+                self._tell(item.id)
+            else:
                 self.heard(item)
 
         session.on("conversation_item_added", added)

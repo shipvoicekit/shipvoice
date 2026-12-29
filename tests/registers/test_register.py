@@ -11,6 +11,7 @@ import pytest
 from livekit.agents import (
     Agent,
     AgentSession,
+    AgentTask,
     APIConnectionError,
     APIConnectOptions,
     function_tool,
@@ -24,6 +25,7 @@ from shipvoice.registers import (
     RegisterCall,
     Rules,
     Topic,
+    Turn,
     written_rules,
 )
 from tests.registers.fakes import FailingLLM, Recorded, ScriptedLLM
@@ -504,3 +506,130 @@ def test_a_lone_angle_bracket_is_still_spoken() -> None:
 
     _run(go())
     assert register.replies[0].text == "Two < three."
+
+
+# Acting on a moment.
+
+
+def test_on_moment_runs_once_per_caller_message_even_when_generated_twice() -> None:
+    model = ScriptedLLM(
+        [FunctionToolCall(name="look_up", arguments="{}", call_id="c1")],
+        ["It shipped yesterday."],
+        ["Sure."],
+        ["Of course."],
+    )
+    register = Register(model)
+    told: list[tuple[str, str]] = []
+
+    async def note(turn: Turn) -> None:
+        told.append((turn.moment, turn.reason))
+
+    register.on_moment("upset", note)
+    register.on_moment("wants_person", lambda turn: told.append((turn.moment, "sync")))
+
+    async def go() -> None:
+        session = await _talk(
+            register,
+            "This is unacceptable, where is my order?",
+            "Thank you, that helps.",
+            "Can I talk to a real person?",
+        )
+        await session.aclose()
+
+    _run(go())
+    assert told == [("upset", "words"), ("wants_person", "sync")]
+
+
+def test_on_moment_ignores_a_guess_that_never_joins_the_conversation() -> None:
+    register = Register(ScriptedLLM(["Okay."], ["Okay."]))
+    told: list[str] = []
+    register.on_moment("upset", lambda turn: told.append(turn.message_id))
+
+    async def go() -> None:
+        session = await _talk(register)
+        # A preemptive generation the session drops.
+        ctx = llm.ChatContext()
+        ctx.add_message(role="user", content="This is unacceptable.")
+        async with register.chat(chat_ctx=ctx) as stream:
+            async for _ in stream:
+                pass
+        await session.run(user_input="Yes, Tuesday works.")
+        await session.aclose()
+
+    _run(go())
+    assert told == []
+
+
+def test_on_moment_hears_a_moment_the_decision_model_reads() -> None:
+    model = Recorded({"moment_wants_person": 0.9}, wait=0.05)
+    register = Register(ScriptedLLM(["Okay."]), decision_model=model)
+    told: list[str] = []
+    register.on_moment("wants_person", lambda turn: told.append(turn.reason))
+
+    async def go() -> None:
+        session = await _talk(register, "Is anyone there with you?")
+        await session.aclose()
+
+    _run(go())
+    assert told == ["model"]
+
+
+def test_on_moment_can_hand_over_to_an_agent_that_awaits_a_task() -> None:
+    done: list[str] = []
+
+    class Message(AgentTask[str]):
+        def __init__(self) -> None:
+            super().__init__(instructions="Take a message.")
+
+        async def on_enter(self) -> None:
+            self.complete("John Doe: a refund")
+
+    class Desk(Agent):
+        def __init__(self) -> None:
+            super().__init__(instructions="You are the team desk.")
+
+        async def on_enter(self) -> None:
+            done.append(await Message())
+
+    register = Register(ScriptedLLM(["I will pass you on."], ["Anything else?"]))
+
+    async def go() -> list[str]:
+        session = await _talk(register)
+        register.on_moment("wants_person", lambda turn: session.update_agent(Desk()))
+        await session.run(user_input="Let me talk to a human.")
+        for _ in range(100):
+            if done and isinstance(session.current_agent, Desk):
+                break
+            await asyncio.sleep(0.02)
+        await session.run(user_input="Thanks.")
+        await session.aclose()
+        return [m.text_content or "" for m in session.history.messages()]
+
+    said = _run(go())
+    assert done == ["John Doe: a refund"]
+    assert "I will pass you on." in said and "Anything else?" in said
+
+
+def test_a_failing_callback_is_logged_and_the_call_goes_on(caplog) -> None:
+    register = Register(ScriptedLLM(["Okay."]))
+
+    async def broken(turn: Turn) -> None:
+        raise RuntimeError("the desk is closed")
+
+    register.on_moment("upset", broken)
+
+    async def go() -> None:
+        session = await _talk(register, "This is unacceptable.")
+        await session.aclose()
+
+    _run(go())
+    assert register.replies[0].text == "Okay."
+    assert "the upset callback failed" in caplog.text
+
+
+def test_on_moment_names_the_moments_it_knows() -> None:
+    register = Register(ScriptedLLM(), moments={"upset": UPSET})
+    with pytest.raises(ValueError, match=r"'wants_person'; this register has upset"):
+        register.on_moment("wants_person", print)
+    with pytest.raises(ValueError, match="read it from replies"):
+        register.on_moment("hard_news", print)

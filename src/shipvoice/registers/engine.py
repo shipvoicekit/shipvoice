@@ -1,10 +1,5 @@
-"""The registers engine: how an agent speaks to this caller, about this topic, in
-this moment. Plain functions over a rules object, read by attribute, so any object
-shaped like ``shipvoice.registers.Rules`` works.
-
-The rules are plain sentences: one for a first-time caller, one for a regular, one
-for each topic and one for each moment. ``words`` turns them into a block for the
-agent's instructions, and ``sound`` into delivery notes for a voice that takes them.
+"""The registers engine: reads the caller's moment and tone, and holds the names,
+phrases and thresholds ``RegisterCall`` uses.
 
 With topics, the agent starts each reply with a marker naming the topic it chose,
 such as ``<register topic="claims"/>``. The per-call object takes it out of the reply
@@ -35,14 +30,11 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import (
-    Collection,
-)
+from collections.abc import Collection
 from typing import Any
 
 logger = logging.getLogger("shipvoice.registers")
 
-TAG = "<register"
 _MARKER = re.compile(r"<register\b([^>]*)/?>")
 _ATTR = re.compile(r'(\w+)="([^"]*)"')
 # A reply that has not opened a marker by this many characters has none.
@@ -119,22 +111,6 @@ MOMENT_AT = 0.65
 MOMENT_WAIT = 0.2
 
 
-def caller_kind(returning: bool) -> str:
-    return "returning" if returning else "first_time"
-
-
-def moments_on(register: Any) -> dict[str, str]:
-    """The moments switched on, each with how to speak in it."""
-    if register is None:
-        return {}
-    found: dict[str, str] = {}
-    for key in MOMENTS:
-        moment = getattr(register.moments, key)
-        if moment.on and moment.sounds.strip():
-            found[key] = moment.sounds.strip()
-    return found
-
-
 def _again(said: str, earlier: list[str]) -> bool:
     words = set(_WORD.findall(said.lower()))
     if len(words) < 4:
@@ -205,97 +181,6 @@ def moment_note(moment: str, sounds: str) -> str:
         f"Right now the caller {_STATE[moment]}. For this reply, speak this"
         f" way: {sounds}"
     )
-
-
-def words(register: Any, *, returning: bool, marker: bool = True) -> str:
-    """The register block for the instructions, or '' when none is set.
-    'marker' False leaves out the marker, for a realtime model, which speaks
-    without a reply that can be filtered: it gets the words, but no per-reply
-    moments."""
-    if register is None:
-        return ""
-    parts: list[str] = []
-    rule = (
-        register.caller.returning if returning else register.caller.first_time
-    ).strip()
-    if rule:
-        who = (
-            "a regular, who has been in touch before"
-            if returning
-            else "a first-time caller"
-        )
-        parts.append(f"This caller is {who}. How to speak to them:\n{rule}")
-    topics = [t for t in register.topics if t.sounds.strip()]
-    if topics:
-        lines = [
-            f'- "{t.id}": when the call is about {t.name}'
-            + (f" ({t.when.strip()})" if t.when.strip() else "")
-            + f". Speak this way: {t.sounds.strip()}"
-            for t in topics
-        ]
-        rule = (
-            '\nStart every reply with <register topic="ID"/>, naming the topic'
-            ' that fits, or topic="none" when none does. It is removed before'
-            " anyone hears or reads the reply."
-            if marker
-            else ""
-        )
-        parts.append(
-            "How to speak depends on what the caller's last turn is about. The"
-            " topics:\n" + "\n".join(lines) + rule
-        )
-    hard = moments_on(register).get("hard_news")
-    if hard:
-        mark = (
-            ' Then add moment="hard_news" to the <register .../> marker that'
-            " starts the reply."
-            if marker
-            else ""
-        )
-        if marker and not topics:
-            mark = (
-                ' Then start the reply with <register moment="hard_news"/>. It is'
-                " removed before anyone hears or reads the reply."
-            )
-        parts.append(
-            "When a reply has to say no, a delay or a loss, speak this way:"
-            f" {hard}{mark}"
-        )
-    for key, sounds in moments_on(register).items():
-        if key not in ("hard_news", "quiet") and not marker:
-            # A realtime model gets no per-reply note: the rule rides here.
-            parts.append(f"When the caller {_STATE[key]}, speak this way: {sounds}")
-    if not parts:
-        return ""
-    return "\n\nHow you speak:\n" + "\n\n".join(parts)
-
-
-def sound(register: Any, *, returning: bool) -> str:
-    """The same rules as delivery notes, for a voice that takes them, or ''."""
-    if register is None:
-        return ""
-    lines: list[str] = []
-    rule = (
-        register.caller.returning if returning else register.caller.first_time
-    ).strip()
-    if rule:
-        lines.append(f"With this caller: {rule}")
-    for t in register.topics:
-        if t.sounds.strip():
-            lines.append(f"When the reply is about {t.name}: {t.sounds.strip()}")
-    for key, sounds in moments_on(register).items():
-        lines.append(f"When the caller {_STATE[key]}: {sounds}")
-    if not lines:
-        return ""
-    return "Deliver each reply in the register it calls for.\n" + "\n".join(lines)
-
-
-def read_marker(text: str) -> dict[str, str]:
-    """The attributes of a marker, such as {'topic': 'claims'}."""
-    found = _MARKER.search(text)
-    if found is None:
-        return {}
-    return dict(_ATTR.findall(found.group(1)))
 
 
 def _text_of(chunk: Any) -> str | None:

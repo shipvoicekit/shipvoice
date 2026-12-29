@@ -12,14 +12,16 @@ from livekit.agents import (
     Agent,
     AgentServer,
     AgentSession,
+    AgentTask,
     JobContext,
     JobProcess,
     cli,
+    function_tool,
     inference,  # noqa: F401  (for the decision model below)
 )
 from livekit.plugins import silero
 
-from shipvoice.registers import Moment, Register, Topic
+from shipvoice.registers import Moment, Register, Topic, Turn
 
 logger = logging.getLogger("registers-agent")
 
@@ -28,6 +30,42 @@ load_dotenv()
 
 def prewarm(proc: JobProcess) -> None:
     proc.userdata["vad"] = silero.VAD.load()
+
+
+class TakeMessage(AgentTask[str]):
+    """Asks what to pass on to the team, and ends with the message."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            instructions=(
+                "The caller wants a person. Ask for their name and what it is about, "
+                "in one short question, then call pass_on."
+            )
+        )
+
+    async def on_enter(self) -> None:
+        await self.session.generate_reply(instructions="Ask for the message.")
+
+    @function_tool()
+    async def pass_on(self, name: str, message: str) -> None:
+        """Pass the caller's message on to the team."""
+        self.complete(f"{name}: {message}")
+
+
+class TeamDesk(Agent):
+    """Takes over when the caller wants a person. Your transfer can go here too."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            instructions=(
+                "You are Kai. The caller's message is with the team, who will call "
+                "back. Keep every answer to one or two short sentences."
+            )
+        )
+
+    async def on_enter(self) -> None:
+        logger.info("for the team: %s", await TakeMessage())
+        await self.session.generate_reply(instructions="Say the team will call back.")
 
 
 server = AgentServer()
@@ -65,6 +103,13 @@ async def entrypoint(ctx: JobContext) -> None:
         vad=ctx.proc.userdata["vad"],
     )
     register.attach(session)
+
+    def hand_over(turn: Turn) -> None:
+        # A caller can ask again: the team desk takes over only once.
+        if session.current_agent is kai:
+            session.update_agent(TeamDesk())
+
+    register.on_moment("wants_person", hand_over)
     kai = Agent(
         instructions=(
             "You are Kai, the receptionist of a small clinic. Keep every answer to "
