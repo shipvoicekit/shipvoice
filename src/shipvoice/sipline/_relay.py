@@ -307,6 +307,18 @@ class Relay:
                 continue
             break
         if routed:
+            if (
+                m.method in ("REGISTER", "SUBSCRIBE", "PUBLISH")
+                or (m.method != "CANCEL" and not re.search(r";\s*tag=", m.get("to")))
+            ):  # never a sign-in or a new call through our socket, only a call's own requests
+                self._event(
+                    "refused",
+                    reason="not an in-dialog request",
+                    method=m.method,
+                    source=ip,
+                )
+                self._reply(m, addr, "403 Forbidden")
+                return True
             known = cid in self.calls
             if not (self.from_provider(ip) or ip in self.target_ips or known):
                 self._event(

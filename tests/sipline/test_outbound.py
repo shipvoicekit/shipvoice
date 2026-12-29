@@ -317,9 +317,11 @@ async def test_incoming_call_works_at_the_same_time():
         line_kw={
             "relay_to": f"127.0.0.1:{lkin.addr[1]}",
             "relay_providers": ["127.0.0.1/32"],
+            "out_tcp_port": await _free_port(),
         }
     )
-    lk = await call(r)
+    # LiveKit dials over TCP; over UDP every 127.0.0.1 peer would count as the provider
+    lk = await call(r, tcp=True)
     await asyncio.wait_for(lk.final, 3)
     prov.call("1001")  # an incoming call for the line while the outgoing one is up
     await until(lambda: lkin.got)

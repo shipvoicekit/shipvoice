@@ -59,7 +59,27 @@ BRANCH = "z9hG4bKso"
 TOKEN = "slo"  # Record-Route parameter carrying the dialog
 VTOKEN = "slv"  # Via parameter carrying what a transaction's responses need
 NONCE_TTL = 300.0
-SETUP_TTL = 64.0  # 64*T1: how long a call being set up is remembered
+SETUP_TTL = 64.0  # 64*T1: how long a call is remembered after its final answer
+RING_MAX = 600.0  # a call that never gets a final answer is forgotten after this
+TCP_MAX = 256  # TCP connections at once; more are closed at once
+TCP_IDLE = 180.0  # a TCP connection with nothing on it (not even a keep-alive) this long is closed
+IN_DIALOG = {
+    "ACK",
+    "BYE",
+    "INVITE",
+    "UPDATE",
+    "INFO",
+    "PRACK",
+    "OPTIONS",
+    "NOTIFY",
+    "REFER",
+}
+
+
+def mask(text: str) -> str:
+    """For logs: numbers cut to their last 3 digits, sealed tokens dropped."""
+    text = re.sub(rf";\s*(?:{TOKEN}|{VTOKEN})=[^;>,\s]+", "", text)
+    return re.sub(r"\+?\d{4,}(\d{3})", r"...\1", text)
 
 
 @dataclass
@@ -81,6 +101,8 @@ def format_number(user: str, fmt: str) -> str:
     if fmt == "as-is":
         return user
     digits = re.sub(r"\D", "", user)
+    if not digits:  # a name, not a number: send it as it is
+        return user
     return "+" + digits if fmt == "plus" else digits
 
 
@@ -160,6 +182,10 @@ class Outbound:
             str, dict[str, Any]
         ] = {}  # in-dialog requests we sent, for a challenge
         self.tcp: dict[tuple[str, int], asyncio.StreamWriter] = {}
+        self.tcp_by_call: dict[
+            str, tuple[str, int]
+        ] = {}  # Call-ID -> LiveKit's connection
+        self.used: dict[str, float] = {}  # nonce|nc already accepted -> when
         self.tcp_server: asyncio.AbstractServer | None = None
         self.counts: dict[str, int] = {}
 
@@ -170,18 +196,22 @@ class Outbound:
         return list(self.answered)
 
     # -- sealing ------------------------------------------------------------------------------
-    def _seal(self, d: dict[str, Any]) -> str:
+    def _k(self, purpose: str) -> bytes:
+        return hmac.new(self._key, purpose.encode(), hashlib.sha256).digest()
+
+    def _seal(self, d: dict[str, Any], purpose: str) -> str:
+        """purpose: "nonce", "via" or "route". A token made for one is refused as another."""
         raw = (
             base64.urlsafe_b64encode(json.dumps(d, separators=(",", ":")).encode())
             .decode()
             .rstrip("=")
         )
-        sig = hmac.new(self._key, raw.encode(), hashlib.sha256).hexdigest()[:16]
+        sig = hmac.new(self._k(purpose), raw.encode(), hashlib.sha256).hexdigest()[:16]
         return f"{raw}.{sig}"
 
-    def _open(self, tok: str) -> dict[str, Any] | None:
+    def _open(self, tok: str, purpose: str) -> dict[str, Any] | None:
         raw, _, sig = tok.partition(".")
-        want = hmac.new(self._key, raw.encode(), hashlib.sha256).hexdigest()[:16]
+        want = hmac.new(self._k(purpose), raw.encode(), hashlib.sha256).hexdigest()[:16]
         if not hmac.compare_digest(sig, want):
             return None
         try:
@@ -214,6 +244,12 @@ class Outbound:
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
         peer = writer.get_extra_info("peername")[:2]
+        if len(self.tcp) >= TCP_MAX:
+            self._event(
+                "tcp_refused", reason="too many connections", count=len(self.tcp)
+            )
+            writer.close()
+            return
         self.tcp[peer] = writer
         self._event("tcp_connected", peer=f"{peer[0]}:{peer[1]}")
         await self._tcp_read(reader, peer)
@@ -223,7 +259,14 @@ class Outbound:
     ) -> None:
         buf = b""
         try:
-            while data := await reader.read(65536):
+            while True:
+                try:  # LiveKit sends CRLF keep-alives on a live call, so a call is never idle
+                    data = await asyncio.wait_for(reader.read(65536), TCP_IDLE)
+                except TimeoutError:
+                    self._event("tcp_idle_closed", peer=f"{peer[0]}:{peer[1]}")
+                    return
+                if not data:
+                    return
                 buf += data
                 if b"\r\n\r\n" not in buf and len(buf) > MAX_HEADER_BYTES:
                     self._tcp_drop(peer, "headers", len(buf))
@@ -245,7 +288,9 @@ class Outbound:
                         first = msg.split(b"\r\n", 1)[0].decode(errors="replace")
                         self._event("tcp_unmatched", start=first[:80])
         finally:
-            self.tcp.pop(peer, None)
+            w = self.tcp.pop(peer, None)
+            if w is not None:
+                w.close()
 
     def _tcp_drop(self, peer: tuple[str, int], part: str, size: int) -> None:
         """A TCP peer sent more than a SIP message can need: close its connection."""
@@ -254,14 +299,21 @@ class Outbound:
         if w is not None:
             w.close()
 
-    def _send(self, data: bytes, addr: tuple[str, int], transport: str) -> None:
+    def _send(
+        self,
+        data: bytes,
+        addr: tuple[str, int],
+        transport: str,
+        conn: tuple[str, int] | None = None,
+    ) -> None:
+        """Over TCP: on the connection conn (the one LiveKit used for this call), or on one to
+        addr itself; never on another peer's connection, which behind a proxy can share an IP."""
         if transport != "tcp":
             self.send_udp(data, addr)
             return
-        w = self.tcp.get(addr) or next(
-            (w for a, w in self.tcp.items() if a[0] == addr[0]), None
-        )
-        if w is not None:
+        w = self.tcp.get(conn) if conn else None
+        w = w or self.tcp.get(addr)
+        if w is not None and not w.is_closing():
             w.write(data)
             return
 
@@ -273,7 +325,7 @@ class Outbound:
                 return
             self.tcp[addr] = writer
             writer.write(data)
-            asyncio.get_running_loop().create_task(self._tcp_read(reader, addr))
+            await self._tcp_read(reader, addr)
 
         asyncio.get_running_loop().create_task(connect())
 
@@ -313,8 +365,14 @@ class Outbound:
             if m.method in ("INVITE", "CANCEL", "ACK") and not to_us:
                 if m.method == "INVITE" and tag_of(m.get("to")):
                     return False  # a re-INVITE without our Route: not ours
-                if self.is_provider(addr):
+                # The provider's own requests (any of its addresses) are the relay's. LiveKit
+                # reaches us over TCP, which the provider never uses toward us.
+                if transport == "udp" and self._from_provider(addr):
                     return False
+                if m.method != "INVITE" and self._lk_branch(m) not in self.setup:
+                    # Not one of our calls (an incoming call's ACK or CANCEL, for one): leave it
+                    # to the relay. Only LiveKit's ACK for our own 407 is ours, and needs nothing.
+                    return m.method == "ACK" and tag_of(m.get("to")) == self._our_tag(m)
                 self._new(m, addr, transport)
                 return True
         except (ValueError, IndexError, KeyError):
@@ -361,7 +419,9 @@ class Outbound:
         )
 
     def _challenge(self, m: Raw, addr: tuple[str, int], transport: str) -> None:
-        nonce = self._seal({"t": round(time.time(), 1), "n": secrets.token_hex(4)})
+        nonce = self._seal(
+            {"t": round(time.time(), 1), "n": secrets.token_hex(4)}, "nonce"
+        )
         self._reply(
             m,
             addr,
@@ -383,13 +443,23 @@ class Outbound:
         p = parse_challenge(header)
         if p.get("username") != self.c.username or p.get("realm") != self.c.realm:
             return False
-        nonce = self._open(p.get("nonce", ""))
+        nonce = self._open(p.get("nonce", ""), "nonce")
         if not nonce or time.time() - float(nonce.get("t", 0)) > NONCE_TTL:
             return None  # stale: challenge again
 
-        return check_digest(
+        if p.get("uri", "") != m.uri:
+            return False  # a login for another number
+        used = f"{p.get('nonce', '')}|{p.get('nc', '')}"
+        if used in self.used:
+            return None  # seen before: challenge again (a fresh nonce for a redial)
+        ok = check_digest(
             header, m.method, self.c.username, self.c.realm, self.c.password
         )
+        if ok:
+            now = time.time()
+            self.used = {k: v for k, v in self.used.items() if now - v < NONCE_TTL}
+            self.used[used] = now
+        return ok
 
     # -- a new call from LiveKit --------------------------------------------------------------
     def _new(self, m: Raw, addr: tuple[str, int], transport: str) -> None:
@@ -398,25 +468,10 @@ class Outbound:
         if (
             m.method == "ACK"
         ):  # for a failure we relayed: pass to the provider; else ours (407)
-            if not call and tag_of(m.get("to")) == self._our_tag(m):
-                return  # LiveKit's ACK for our own 407 (or other refusal): nothing to do
-            if (
-                not call
-            ):  # an ACK we cannot place: say what it carried (no secrets in an ACK)
-                self._event(
-                    "ack_unplaced",
-                    transport=transport,
-                    has_route=m.first("route") >= 0,
-                    route=m.get("route")[:160],
-                    ruri=m.uri[:80],
-                )
             if call and call.get("final", 0) >= 300 and not call.get("acked"):
                 self._send_provider(self._derived(call, "ACK"))
             return
-        if m.method == "CANCEL":
-            if not call:
-                self._reply(m, addr, transport, "481 Call/Transaction Does Not Exist")
-                return
+        if m.method == "CANCEL" and call:
             self._reply(m, addr, transport, "200 OK")  # hop by hop, as a proxy does
             if "final" not in call:
                 self._send_provider(self._derived(call, "CANCEL"))
@@ -450,6 +505,8 @@ class Outbound:
             "call_id": m.get("call-id"),
         }
         self.setup[key] = call
+        if transport == "tcp":
+            self.tcp_by_call[call["call_id"]] = addr
         self._send_invite(key, call)
         self._event(
             "invite",
@@ -464,7 +521,11 @@ class Outbound:
 
     def _forget_old(self) -> None:
         now = time.time()
-        for k in [k for k, c in self.setup.items() if now - c["created"] > SETUP_TTL]:
+        for k in [
+            k
+            for k, c in self.setup.items()
+            if now - c.get("final_at", now) > SETUP_TTL or now - c["created"] > RING_MAX
+        ]:
             c = self.setup.pop(k)
             self.by_branch.pop(c.get("branch", ""), None)
 
@@ -472,6 +533,9 @@ class Outbound:
         p = self.provider()
         if p:
             self.send_udp(data, p)
+
+    def _from_provider(self, addr: tuple[str, int]) -> bool:
+        return self.is_provider(addr) or addr == self.provider()
 
     def _send_invite(self, key: str, call: dict[str, Any]) -> None:
         """Build (again) the INVITE toward the provider for this attempt, from LiveKit's original."""
@@ -504,7 +568,7 @@ class Outbound:
         a = call["lk_addr"]
         m.headers[vi][1] = ", ".join([with_received(vias[0], a), *vias[1:]])
         branch = BRANCH + hashlib.sha1(f"{key}|{o}".encode()).hexdigest()[:16]
-        vtok = self._seal({"o": o, "f": lf, "t": lt})
+        vtok = self._seal({"o": o, "f": lf, "t": lt, "d": "p"}, "via")
         m.headers.insert(
             vi,
             [
@@ -522,7 +586,10 @@ class Outbound:
                 "pt": pt,
                 "lk": tag_of(lk.get("from")),
                 "tr": call["transport"],
-            }
+                "c": lk.get("call-id"),
+                "pa": "{}:{}".format(*(self.provider() or ("", 0))),
+            },
+            "route",
         )
         rr = [["Record-Route", f"<sip:{self._our_udp()};lr;{TOKEN}={dtok}>"]]
         if call["transport"] == "tcp":
@@ -573,10 +640,15 @@ class Outbound:
             return
         branch = bm.group(1)
         tk = re.search(rf";\s*{VTOKEN}=([^;,\s]+)", ours)
-        vt = self._open(tk.group(1)) if tk else None
+        vt = self._open(tk.group(1), "via") if tk else None
         if vt is None:
             self._event(
                 "refused", reason="reply with a Via we did not seal", source=addr[0]
+            )
+            return
+        if vt.get("d") == "p" and not self._from_provider(addr):
+            self._event(
+                "refused", reason="provider reply from another address", source=addr[0]
             )
             return
         key = self.by_branch.get(branch) or ""
@@ -621,7 +693,7 @@ class Outbound:
             return  # we already sent LiveKit our own 100
         if (
             m.status in (401, 407)
-            and cseq_method != "INVITE"
+            and (cseq_method != "INVITE" or not call)
             and self._answer_in_dialog_challenge(m)
         ):
             return
@@ -649,13 +721,14 @@ class Outbound:
                 rrs = [v for k, v in m.headers if m._is(k, "record-route")]
                 self._event(
                     "provider_answered",
-                    contact=get_uri(m.get("contact"))[:80],
+                    contact=mask(get_uri(m.get("contact"))[:80]),
                     record_routes=len(split_commas(", ".join(rrs))) if rrs else 0,
                     source=f"{addr[0]}:{addr[1]}",
                 )
             self.answered.setdefault(call["call_id"], time.time())
         if call and cseq_method == "INVITE" and m.status >= 200:
             call["final"] = m.status
+            call.setdefault("final_at", time.time())
             call["to_final"] = m.get("to") and set_uri(m.get("to"), call["pt"])
         self._event(
             "response", status=m.status, cseq=cseq_method, call_id=m.get("call-id")
@@ -686,9 +759,13 @@ class Outbound:
         )
         vias[0] = re.sub(
             rf"{VTOKEN}=[^;,\s]+",
-            f"{VTOKEN}=" + self._seal({**sent["vt"], "o": sent["vt"]["o"] + 1}),
+            f"{VTOKEN}=" + self._seal({**sent["vt"], "o": sent["vt"]["o"] + 1}, "via"),
             vias[0],
         )
+        if (
+            meth == "INVITE"
+        ):  # a refused re-INVITE needs its ACK (hop by hop, same branch)
+            self._send(self._ack_for(sent["data"], m), sent["addr"], "udp")
         req.headers[vi][1] = ", ".join(vias)
         try:
             value = digest(
@@ -701,6 +778,24 @@ class Outbound:
         self._event("answered_in_dialog_challenge", call_id=cid, method=meth)
         return True
 
+    @staticmethod
+    def _ack_for(sent: bytes, resp: Raw) -> bytes:
+        """The ACK for a non-2xx answer to the INVITE we sent (RFC 3261 17.1.1.3)."""
+        req = Raw.parse(sent)
+        assert req
+        h = [["Via", split_commas(req.get("via"))[0]]]
+        h += [[k, v] for k, v in req.headers if req._is(k, "route")]
+        n = req.get("cseq").split()[0]
+        h += [
+            ["Max-Forwards", "70"],
+            ["From", req.get("from")],
+            ["To", resp.get("to")],
+            ["Call-ID", req.get("call-id")],
+            ["CSeq", f"{n} ACK"],
+            ["Content-Length", "0"],
+        ]
+        return Raw(f"ACK {req.uri} SIP/2.0", h, b"").bytes()
+
     # -- in-dialog requests -------------------------------------------------------------------
     def _in_dialog(self, m: Raw, addr: tuple[str, int], transport: str) -> None:
         ri = m.first("route")
@@ -709,14 +804,19 @@ class Outbound:
         # remove our own entries (one, or two over TCP), reading the sealed dialog
         while routes and f";{TOKEN}=" in routes[0]:
             tk = re.search(rf";\s*{TOKEN}=([^;>\s]+)", routes[0])
-            d = d or (self._open(tk.group(1)) if tk else None)
+            d = d or (self._open(tk.group(1), "route") if tk else None)
             routes = routes[1:]
+        why = ""
         if d is None:
-            self._event(
-                "refused",
-                reason="in-dialog request with a Route we did not seal",
-                source=addr[0],
-            )
+            why = "in-dialog request with a Route we did not seal"
+        elif d.get("c") and d["c"] != m.get("call-id"):
+            why = "a Route sealed for another call"
+        elif m.method not in IN_DIALOG or not tag_of(m.get("to")):
+            why = "not an in-dialog request"
+        elif tag_of(m.get("from")) != d["lk"] and not self._from_provider(addr):
+            why = "a provider-side request from another address"
+        if why or d is None:
+            self._event("refused", reason=why, method=m.method, source=addr[0])
             self._reply(m, addr, transport, "403 Forbidden")
             return
         if routes:
@@ -729,6 +829,8 @@ class Outbound:
         cid = m.get("call-id")
         if m.method == "BYE":
             self.answered.pop(cid, None)
+        if from_lk and transport == "tcp":
+            self.tcp_by_call[cid] = addr
         mf = m.first("max-forwards")
         if mf >= 0:
             m.headers[mf][1] = str(max(int(m.headers[mf][1] or 70) - 1, 0))
@@ -749,12 +851,12 @@ class Outbound:
             set_cseq(m, int(n) + o, meth)
             m.headers[m.first("from")][1] = set_uri(m.get("from"), d["pf"])
             m.headers[m.first("to")][1] = set_uri(m.get("to"), d["pt"])
-            vt = {"o": o, "f": d["lf"], "t": d["lt"]}
+            vt = {"o": o, "f": d["lf"], "t": d["lt"], "d": "p"}
             m.headers.insert(
                 vi,
                 [
                     "Via",
-                    f"SIP/2.0/UDP {self._our_udp()};branch={branch};rport;{VTOKEN}={self._seal(vt)}",
+                    f"SIP/2.0/UDP {self._our_udp()};branch={branch};rport;{VTOKEN}={self._seal(vt, 'via')}",
                 ],
             )
             # LiveKit's login is for us, not the provider
@@ -767,13 +869,16 @@ class Outbound:
             # address the INVITE went to (its edge knows the dialog); Request-URI and Route stay as
             # they are. A Contact can name an address only the provider's own network reaches.
             host, port = uri_hostport(routes[0]) if routes else uri_hostport(m.uri)
-            dest = self.provider() or (host, port)
+            pa = d.get(
+                "pa", ""
+            )  # the address this call's INVITE went to, kept for the call
+            ph, _, pp = pa.rpartition(":")
+            dest = (ph, int(pp)) if ph else (self.provider() or (host, port))
             if m.method == "ACK":
                 self._event(
                     "ack_to_provider",
-                    ruri=m.uri[:80],
+                    ruri=mask(m.uri[:80]),
                     routes=len(routes),
-                    next_hop=f"{host}:{port}",
                     sent_to=f"{dest[0]}:{dest[1]}",
                 )
             data = m.bytes()
@@ -792,10 +897,12 @@ class Outbound:
                 vi,
                 [
                     "Via",
-                    f"SIP/2.0/{lk_tr.upper()} {sent_by};branch={branch};rport;{VTOKEN}={self._seal(vt)}",
+                    f"SIP/2.0/{lk_tr.upper()} {sent_by};branch={branch};rport;{VTOKEN}={self._seal(vt, 'via')}",
                 ],
             )
             host, port = uri_hostport(routes[0]) if routes else uri_hostport(m.uri)
-            self._send(m.bytes(), (host, port), lk_tr)
+            self._send(m.bytes(), (host, port), lk_tr, self.tcp_by_call.get(cid))
+            if m.method == "BYE":
+                self.tcp_by_call.pop(cid, None)
             direction = "to livekit"
         self._event("request", method=m.method, call_id=cid, direction=direction)

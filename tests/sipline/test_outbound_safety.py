@@ -1,0 +1,409 @@
+"""Outgoing calls: what a stranger, a stale call or a bad connection must not be able to do.
+
+Each test is one finding of the PR 106 review (A1-A6, B7-B13) or of the rehearsal."""
+
+import asyncio
+import logging
+import socket
+
+import pytest
+
+from shipvoice.sipline import _line as lines
+from shipvoice.sipline import _outbound as out
+from shipvoice.sipline._outbound import BRANCH, TOKEN, VTOKEN, Outbound, OutboundConfig
+from shipvoice.sipline._sip import Raw, digest, parse, parse_challenge
+from tests.sipline.test_outbound import LK_PW, LK_USER, call, done, setup, until
+
+PROV = ("192.0.2.1", 5060)
+LK = ("198.51.100.7", 5080)
+
+
+def outbound(**kw):
+    sent: list[tuple[bytes, tuple[str, int]]] = []
+    ev: list[dict] = []
+    o = Outbound(
+        OutboundConfig(username=LK_USER, password=LK_PW),
+        line_user="1001",
+        auth_user="1001",
+        line_password="x",
+        domain="example.test",
+        send_udp=lambda d, a: sent.append((d, a)),
+        provider=lambda: PROV,
+        is_provider=kw.pop("is_provider", lambda a: a == PROV),
+        public=lambda: ("192.0.2.2", 5070),
+        on_event=ev.append,
+    )
+    return o, sent, ev
+
+
+def req(method, ruri, to_tag="", cid="c1", route="", branch="z9hG4bKlk1", extra=()):
+    h = [["Via", f"SIP/2.0/UDP {LK[0]}:{LK[1]};branch={branch};rport"]]
+    if route:
+        h.append(["Route", route])
+    h += [
+        ["From", "<sip:+15550001111@lk.example>;tag=lkf"],
+        ["To", f"<{ruri}>" + (f";tag={to_tag}" if to_tag else "")],
+        ["Call-ID", cid],
+        ["CSeq", f"1 {method}"],
+        *[list(x) for x in extra],
+        ["Content-Length", "0"],
+    ]
+    return Raw(f"{method} {ruri} SIP/2.0", h, b"").bytes()
+
+
+def statuses(sent):
+    return [m.status for d, _ in sent if (m := Raw.parse(d)) and m.is_response]
+
+
+# -- A1 ---------------------------------------------------------------------------------------
+def test_ack_and_cancel_of_other_calls_are_left_to_the_relay():
+    """LiveKit's ACK for its own re-INVITE on an incoming call, and its CANCEL, are not ours."""
+    o, sent, ev = outbound()
+    ack = req("ACK", "sip:+15557654321@192.0.2.2", to_tag="theirs")
+    assert o.handle(ack, LK) is False
+    assert o.handle(req("CANCEL", "sip:+15557654321@192.0.2.2"), LK) is False
+    assert sent == [] and ev == []
+
+
+def test_ack_for_our_own_407_is_taken_quietly():
+    o, sent, ev = outbound()
+    inv = req("INVITE", "sip:+15557654321@192.0.2.2")
+    assert o.handle(inv, LK)  # 407
+    tag = o._our_tag(Raw.parse(inv))
+    assert o.handle(req("ACK", "sip:+15557654321@192.0.2.2", to_tag=tag), LK) is True
+    assert statuses(sent) == [407] and ev == []
+
+
+# -- A2 ---------------------------------------------------------------------------------------
+def _login(o, sent, ruri, uri=None, nc=1):
+    o.handle(req("INVITE", ruri, branch="z9hG4bKch"), LK)
+    ch = parse_challenge(Raw.parse(sent[-1][0]).get("proxy-authenticate"))
+    return digest("INVITE", uri or ruri, LK_USER, LK_PW, ch, nc, "cn")
+
+
+def test_a_login_works_only_for_its_own_number():
+    o, sent, _ = outbound()
+    a = "sip:+15557654321@192.0.2.2"
+    b = "sip:+19005550000@192.0.2.2"
+    auth = _login(o, sent, a, uri=a)
+    o.handle(
+        req("INVITE", b, branch="z9hG4bKb", extra=[["Proxy-Authorization", auth]]), LK
+    )
+    assert statuses(sent)[-1] == 403
+
+
+def test_a_login_is_accepted_once_and_a_redial_is_challenged_again():
+    o, sent, _ = outbound()
+    a = "sip:+15557654321@192.0.2.2"
+    auth = _login(o, sent, a)
+    first = req(
+        "INVITE", a, branch="z9hG4bK1", cid="c1", extra=[["Proxy-Authorization", auth]]
+    )
+    o.handle(first, LK)
+    assert statuses(sent)[-1] == 100
+    o.handle(first, LK)  # a retransmission: same call, sent on again, no new answer
+    assert statuses(sent)[-1] == 100 and len(o.setup) == 1
+    o.handle(
+        req(
+            "INVITE",
+            a,
+            branch="z9hG4bK2",
+            cid="c2",
+            extra=[["Proxy-Authorization", auth]],
+        ),
+        ("203.0.113.5", 5060),
+    )  # the same login replayed, from anywhere
+    assert statuses(sent)[-1] == 407 and len(o.setup) == 1
+
+
+# -- A3 ---------------------------------------------------------------------------------------
+def _route(o, cid="c1", purpose="route"):
+    tok = o._seal(
+        {
+            "o": 0,
+            "lf": "a",
+            "lt": "b",
+            "pf": "c",
+            "pt": "d",
+            "lk": "lkf",
+            "tr": "udp",
+            "c": cid,
+        },
+        purpose,
+    )
+    return f"<sip:192.0.2.2:5070;lr;{TOKEN}={tok}>"
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [
+        req(
+            "BYE", "sip:x@192.0.2.1", to_tag="t", cid="other", route="R"
+        ),  # another call
+        req("REGISTER", "sip:192.0.2.1", to_tag="t", route="R"),  # a sign-in
+        req("INVITE", "sip:+1900@192.0.2.1", route="R"),  # a new call (no To tag)
+        req(
+            "MESSAGE", "sip:x@192.0.2.1", to_tag="t", route="R"
+        ),  # not a call's request
+    ],
+)
+def test_a_route_token_opens_only_its_own_call(msg):
+    o, sent, ev = outbound()
+    msg = msg.replace(b"Route: R", f"Route: {_route(o)}".encode())
+    assert o.handle(msg, LK) is True
+    assert statuses(sent) == [403] and ev[-1]["kind"] == "refused"
+
+
+def test_tokens_of_one_kind_are_refused_as_another():
+    o, sent, _ = outbound()
+    msg = req("BYE", "sip:x@192.0.2.1", to_tag="t", route=_route(o, purpose="via"))
+    o.handle(msg, LK)
+    assert statuses(sent) == [403]
+
+
+def test_a_provider_side_request_from_another_address_is_refused():
+    o, sent, _ = outbound()
+    h = req("BYE", "sip:x@192.0.2.1", to_tag="lkf", route=_route(o))
+    h = h.replace(b";tag=lkf\r\nTo", b";tag=pv1\r\nTo")  # From is the provider side now
+    o.handle(h, ("203.0.113.9", 5060))
+    assert statuses(sent) == [403]
+
+
+# -- A4 ---------------------------------------------------------------------------------------
+async def test_a_call_ringing_past_64_s_can_still_be_cancelled():
+    prov, r = await setup({"answer": "ring"})
+    lk = await call(r)
+    await until(lambda: lk.got(status=180))
+    for c in r.outbound.setup.values():
+        c["created"] -= 120  # ringing for two minutes
+    other = await call(r)  # a new call runs the clean-up
+    await until(lambda: other.got(status=180))
+    lk.cancel()
+    await until(lambda: lk.got(cseq="CANCEL"))
+    assert lk.got(cseq="CANCEL")[0].status == 200
+    assert (await asyncio.wait_for(lk.final, 3)).status == 487
+    other.cancel()
+    await done(prov, r, lk, other)
+
+
+# -- A5 ---------------------------------------------------------------------------------------
+async def test_a_busy_tcp_port_is_retried_and_said(monkeypatch):
+    monkeypatch.setattr(lines, "PORT_RETRY_FIRST", 0.1)
+    busy = socket.socket()
+    busy.bind(("127.0.0.1", 0))
+    busy.listen()
+    port = busy.getsockname()[1]
+    prov, r = await setup(line_kw={"out_tcp_port": port})
+    pub = lines._public(r.state)
+    assert pub["outgoing"].startswith(f"off: cannot open TCP port {port}")
+    busy.close()
+    await until(lambda: lines._public(r.state)["outgoing"] == "on")
+    lk = await call(r, tcp=True)
+    assert (await asyncio.wait_for(lk.final, 3)).status == 200
+    await done(prov, r, lk)
+
+
+# -- A6 ---------------------------------------------------------------------------------------
+class _W:
+    def __init__(self):
+        self.data = b""
+
+    def write(self, d):
+        self.data += d
+
+    def is_closing(self):
+        return False
+
+    def close(self):
+        pass
+
+
+async def test_tcp_answers_never_go_on_another_peers_connection():
+    o, _, ev = outbound()
+    a, b = _W(), _W()
+    o.tcp = {("127.0.0.1", 1): a, ("127.0.0.1", 2): b}
+    o._send(b"X", ("127.0.0.1", 9), "tcp", conn=("127.0.0.1", 3))
+    await until(lambda: ev and ev[-1]["kind"] == "tcp_connect_failed")
+    assert a.data == b"" and b.data == b""
+    o._send(b"Y", ("127.0.0.1", 9), "tcp", conn=("127.0.0.1", 2))
+    assert b.data == b"Y"
+
+
+# -- B7 ---------------------------------------------------------------------------------------
+def test_get_lines_shows_setup_state_only():
+    s = {
+        "name": "1001",
+        "user": "1001",
+        "state": "registered",
+        "last_ok": 0,
+        "expires_in": 60,
+        "last_error": None,
+        "trunk": None,
+        "livekit_setup": {
+            "problems": ["outbound trunk ST_abc 'sipline 1001' is not ours"]
+        },
+    }
+    pub = lines._public(s)
+    assert pub["livekit_setup"] == "1 problem(s), see the log"
+    assert "1001" not in str(pub) and "ST_abc" not in str(pub)
+
+
+# -- B8 ---------------------------------------------------------------------------------------
+async def test_bye_goes_to_the_address_the_call_was_set_up_with():
+    prov, r = await setup()
+    lk = await call(r)
+    await asyncio.wait_for(lk.final, 3)
+    r._addr = ("127.0.0.1", 9)  # the registrar's name now points elsewhere
+    lk.bye()
+    await until(lambda: [q for q, _ in prov.requests if q.method == "BYE"])
+    await done(prov, r, lk)
+
+
+# -- B9 ---------------------------------------------------------------------------------------
+async def test_idle_tcp_is_closed_and_keepalives_hold_it_open(monkeypatch):
+    from tests.sipline.test_outbound import _closed, _free_port
+
+    monkeypatch.setattr(out, "TCP_IDLE", 0.4)
+    prov, r = await setup(line_kw={"out_tcp_port": await _free_port()})
+    port = r.outbound.c.tcp_port
+    idle_r, idle_w = await asyncio.open_connection("127.0.0.1", port)
+    live_r, live_w = await asyncio.open_connection("127.0.0.1", port)
+    for _ in range(5):  # 1 s of CRLF keep-alives on the live one
+        live_w.write(b"\r\n\r\n")
+        await asyncio.sleep(0.2)
+    assert await _closed(idle_r)
+    assert not live_r.at_eof()
+    idle_w.close()
+    live_w.close()
+    await done(prov, r)
+
+
+async def test_tcp_connections_are_capped(monkeypatch):
+    from tests.sipline.test_outbound import _closed, _free_port
+
+    monkeypatch.setattr(out, "TCP_MAX", 1)
+    prov, r = await setup(line_kw={"out_tcp_port": await _free_port()})
+    port = r.outbound.c.tcp_port
+    _, w1 = await asyncio.open_connection("127.0.0.1", port)
+    await until(lambda: len(r.outbound.tcp) == 1)
+    r2, w2 = await asyncio.open_connection("127.0.0.1", port)
+    assert await _closed(r2)
+    assert r.outbound.counts.get("tcp_refused") == 1
+    w1.close()
+    w2.close()
+    await done(prov, r)
+
+
+# -- B10 / B11 --------------------------------------------------------------------------------
+def test_a_provider_range_address_is_the_providers_not_a_new_outgoing_call():
+    o, sent, _ = outbound(is_provider=lambda a: a[0].startswith("192.0.2."))
+    assert (
+        o.handle(req("INVITE", "sip:+15557654321@192.0.2.2"), ("192.0.2.77", 5060))
+        is False
+    )
+    assert sent == []
+
+
+def test_a_reply_to_the_provider_side_from_another_address_is_dropped():
+    o, sent, ev = outbound()
+    vt = o._seal({"o": 0, "f": "<sip:a@b>", "t": "<sip:c@d>", "d": "p"}, "via")
+    h = [
+        ["Via", f"SIP/2.0/UDP 192.0.2.2:5070;branch={BRANCH}x;rport;{VTOKEN}={vt}"],
+        ["Via", f"SIP/2.0/UDP {LK[0]}:{LK[1]};branch=z9hG4bKlk"],
+        ["From", "<sip:a@b>;tag=1"],
+        ["To", "<sip:c@d>;tag=2"],
+        ["Call-ID", "c1"],
+        ["CSeq", "2 BYE"],
+        ["Content-Length", "0"],
+    ]
+    assert o.handle(Raw("SIP/2.0 200 OK", h, b"").bytes(), ("203.0.113.9", 5060))
+    assert sent == [] and ev[-1]["reason"] == "provider reply from another address"
+
+
+# -- B12 --------------------------------------------------------------------------------------
+def test_logs_keep_the_last_3_digits_and_no_tokens():
+    s = out.mask(f"sip:+15557654321@192.0.2.1;lr;{TOKEN}=abc.def;{VTOKEN}=x.y")
+    assert "555765" not in s and s.endswith("...321@192.0.2.1;lr")
+    assert TOKEN + "=" not in s and VTOKEN + "=" not in s
+
+
+async def test_no_full_number_or_token_reaches_the_log(caplog):
+    caplog.set_level(logging.INFO)
+    prov, r = await setup()
+    lk = await call(r)
+    await asyncio.wait_for(lk.final, 3)
+    lk.bye()
+    await until(lambda: lk.got(status=200, cseq="BYE"))
+    await done(prov, r, lk)
+    assert "5551234567" not in caplog.text
+    assert f";{TOKEN}=" not in caplog.text and f";{VTOKEN}=" not in caplog.text
+
+
+# -- B13 --------------------------------------------------------------------------------------
+async def test_a_provider_challenge_to_a_reinvite_is_answered():
+    prov, r = await setup({"challenge_reinvite": True})
+    lk = await call(r)
+    await asyncio.wait_for(lk.final, 3)
+    lk._in_dialog("INVITE")
+    await until(lambda: len(lk.got(status=200, cseq="INVITE")) > 1)
+    reinv = [q for q, _ in prov.requests if q.method == "INVITE"]
+    assert len(reinv) == 2 and reinv[1].get("proxy-authorization")
+    assert not lk.got(status=407, cseq="INVITE")[1:]  # only the call's own first 407
+    assert any(
+        a.get("cseq").split()[0] == reinv[0].get("cseq").split()[0] for a in prov.acks
+    )
+    await done(prov, r, lk)
+
+
+# -- small ------------------------------------------------------------------------------------
+def test_a_name_is_dialled_as_it_is():
+    assert out.format_number("reception", "digits") == "reception"
+    assert out.format_number("+1 (555) 123-4567", "digits") == "15551234567"
+
+
+# -- rehearsal --------------------------------------------------------------------------------
+def test_outgoing_says_waiting_until_the_line_is_signed_in():
+    s = {
+        "name": "line",
+        "user": "1001",
+        "state": "retrying",
+        "last_ok": None,
+        "expires_in": None,
+        "last_error": "x",
+        "trunk": None,
+    }
+    assert (
+        lines._public(s)["outgoing"] == "waiting: the line is not signed in (retrying)"
+    )
+
+
+async def test_an_unresolvable_relay_to_says_so_without_the_address(caplog):
+    from tests.sipline.fake_registrar import FakeRegistrar
+
+    reg = await FakeRegistrar(users={"1001": "pw"}).start()
+    c = lines.LineConfig(
+        registrar=f"127.0.0.1:{reg.addr[1]}",
+        user="1001",
+        password="pw",
+        local_host="127.0.0.1",
+        keepalive=0,
+        relay_to="nowhere.invalid:5060",
+    )
+    r = lines.Registration(c)
+    await r.start()
+    await until(
+        lambda: "SIPLINE_RELAY_TO does not resolve" in str(r.state.get("last_error"))
+    )
+    assert "nowhere.invalid" not in str(lines._public(r.state))
+    await r.stop()
+    reg.close()
+
+
+def test_a_message_with_a_body_logs_nothing(caplog):
+    """The parser once got the headers only, and logged every SDP as a short body."""
+    caplog.set_level(logging.DEBUG)
+    m = parse(
+        b"INVITE sip:a@b SIP/2.0\r\nCall-ID: c\r\nContent-Length: 5\r\n\r\nv=0\r\n"
+    )
+    assert m is not None and m.body == b"v=0\r\n"
+    assert "shorter" not in caplog.text.lower()

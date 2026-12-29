@@ -168,15 +168,14 @@ class LineConfig:
     local_host: str = "0.0.0.0"
     local_port: int = 0
     name: str = ""
-    relay_to: str = (
-        ""  # mode B: relay calls that arrive on our socket to this SIP host (LiveKit's)
-    )
+    relay_to: str = ""  # pass calls the provider sends to our socket on to this SIP host (LiveKit's)
     relay_providers: list[str] = field(
         default_factory=list
     )  # CIDRs allowed to start calls, besides the registrar's own addresses
     line_key: str = ""  # marks our own Contacts; default derived from user@registrar
     livekit_trunk: str = (
-        ""  # optional: LiveKit inbound trunk whose allowed addresses we keep current
+        ""  # the inbound trunk whose allowed addresses we keep current; default: the one
+        # the automatic setup finds or makes
     )
     trunk_stale_after: float = 1800.0  # drop an address we added once unseen this long
     drain: float = 300.0  # on stop, keep relaying calls in progress up to this long (after signing out)
@@ -289,6 +288,8 @@ class Registration:
         self.call_id = f"{secrets.token_hex(12)}@sipline"
         self.tag = secrets.token_hex(6)
         self.cseq = 0
+        self._registrar_ips: set[str] = set()
+        self._tcp_task: asyncio.Task[None] | None = None
         self._query_ok = True  # the registrar answers a REGISTER without Contact
         self._seen_me = False  # our own Contact was recognisable in its last reply
         self.nc = 0
@@ -381,7 +382,7 @@ class Registration:
                 domain=config.domain or _hostport(config.registrar)[0],
                 send_udp=self._sendto,
                 provider=lambda: self._addr,
-                is_provider=lambda addr: addr == self._addr,
+                is_provider=self._from_provider,
                 public=self._public,
                 on_event=lambda e: self._event("out_" + e.pop("kind"), **e),
             )
@@ -435,7 +436,24 @@ class Registration:
         self.local = self.transport.get_extra_info("sockname")[:2]
         self.state["contact"] = self.our_contact()
         if self.outbound and self.outbound.c.tcp_port and not self.outbound.tcp_server:
-            await self.outbound.start_tcp(self.c.local_host)
+            self._tcp_task = asyncio.create_task(self._tcp_retrying())
+
+    async def _tcp_retrying(self) -> None:
+        """LiveKit reaches outgoing calls over TCP. A busy port is retried, and said."""
+        assert self.outbound
+        wait = PORT_RETRY_FIRST
+        while not self.outbound.tcp_server:
+            try:
+                await self.outbound.start_tcp(self.c.local_host)
+                self.state["outgoing"] = self.outgoing_off or None
+            except OSError as e:
+                self.state["outgoing"] = (
+                    f"off: cannot open TCP port {self.outbound.c.tcp_port} for LiveKit "
+                    f"({e.strerror or e}); retrying"
+                )
+                log.warning("sipline %s: %s", self.c.user, self.state["outgoing"])
+                await asyncio.sleep(wait)
+                wait = min(wait * 2, PORT_RETRY_MAX)
 
     async def _open_retrying(self) -> None:
         """The UDP port can be busy for a moment, for example while an old process still drains."""
@@ -455,10 +473,11 @@ class Registration:
     async def stop(self) -> None:
         """Un-register our own Contact (best effort, a few seconds at most), then close."""
         self._stopping = True
-        if self._trunk_task:
-            self._trunk_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self._trunk_task
+        for task in (self._trunk_task, self._tcp_task):
+            if task:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await task
         if self.task:
             self.task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -491,6 +510,17 @@ class Registration:
         if self.transport:
             self.transport.close()
 
+    def _from_provider(self, addr: tuple[str, int]) -> bool:
+        """The registrar (every address its name resolves to) or a provider range."""
+        if (
+            self.relay
+        ):  # the relay knows the provider's ranges (SIPLINE_RELAY_PROVIDERS)
+            return self.relay.from_provider(addr[0])
+        port = self._addr[1] if self._addr else 0
+        return addr == self._addr or (
+            addr[0] in self._registrar_ips and addr[1] == port
+        )
+
     def _sendto(self, data: bytes, addr: tuple[str, int]) -> None:
         if self.transport:
             self.transport.sendto(data, addr)
@@ -516,8 +546,9 @@ class Registration:
                 host, port, family=socket.AF_INET, type=socket.SOCK_DGRAM
             )
         except OSError as e:
-            raise _Retry(f"cannot resolve {host}: {e}") from e
+            raise _Retry(f"the registrar does not resolve ({e.strerror or e})") from e
         self._addr = (str(infos[0][4][0]), int(infos[0][4][1]))
+        self._registrar_ips = {str(i[4][0]) for i in infos}
         if self.relay:
             self.relay.registrar_ips = {str(i[4][0]) for i in infos}
         self.state["contact"] = self.our_contact()
@@ -711,7 +742,7 @@ class Registration:
                     except OSError as e:
                         if not self.relay.target:
                             raise _Retry(
-                                f"SIPLINE_RELAY_TO {self.c.relay_to} does not resolve ({e}). "
+                                f"SIPLINE_RELAY_TO does not resolve ({e.strerror or e}). "
                                 "The line stays signed out until it does, so callers never "
                                 "reach a line that cannot pass their call on; retrying"
                             ) from e
@@ -902,7 +933,7 @@ class Registration:
             try:
                 if self.setup and not self.state.get("livekit_setup", {}).get("done"):
                     res = await self.setup.ensure(ip)
-                    self.state["livekit_setup"] = {**res, "done": True}
+                    self.state["livekit_setup"] = {**res, "done": bool(res.get("ok"))}
                     self._event(
                         "livekit_setup",
                         actions=res["actions"],
@@ -1098,5 +1129,12 @@ def _public(s: dict[str, Any]) -> dict[str, Any]:
             if s["state"] == "registered"
             else f"waiting: the line is not signed in ({s['state']})"
         ),
-        "livekit_setup_problems": s.get("livekit_setup", {}).get("problems", []),
+        # Problem details name the line and LiveKit objects: they go to the log only.
+        "livekit_setup": (
+            None
+            if "livekit_setup" not in s
+            else "ok"
+            if not s["livekit_setup"].get("problems")
+            else f"{len(s['livekit_setup']['problems'])} problem(s), see the log"
+        ),
     }

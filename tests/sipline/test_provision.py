@@ -331,7 +331,7 @@ async def test_env_only_both_directions(monkeypatch, caplog):
     lk.invite()
     assert (await asyncio.wait_for(lk.final, 3)).status == 200
     pub = lines._public(r.state)
-    assert pub["outgoing"] == "on" and pub["livekit_setup_problems"] == []
+    assert pub["outgoing"] == "on" and pub["livekit_setup"] == "ok"
     assert out["auth_password"] not in caplog.text and out[
         "auth_password"
     ] not in json.dumps(r.state, default=str)

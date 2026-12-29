@@ -47,6 +47,8 @@ class FakeProvider(FakeRegistrar):
     dialogs: dict[str, dict[str, Any]] = field(default_factory=dict)
     seq: int = 100
     challenge_bye: bool = False  # ask for the login on BYE too, as some PBXs do
+    challenge_reinvite: bool = False  # and on a re-INVITE
+    acks: list = field(default_factory=list)  # every ACK
 
     def _handle(self, data: bytes, addr) -> None:  # type: ignore[override]
         m = parse(data)
@@ -102,6 +104,21 @@ class FakeProvider(FakeRegistrar):
         d = self.dialogs.get(cid)
         if d and tag_of(r.get("to")):  # re-INVITE inside a dialog
             self.requests.append((r, addr))
+            if self.challenge_reinvite and not (
+                r.get("proxy-authorization") or r.get("authorization")
+            ):
+                self._send_reply(
+                    r,
+                    addr,
+                    "407 Proxy Authentication Required",
+                    [
+                        [
+                            "Proxy-Authenticate",
+                            f'Digest realm="{self.realm}", nonce="{secrets.token_hex(8)}", algorithm=MD5',
+                        ]
+                    ],
+                )
+                return
             self._send_reply(
                 r,
                 addr,
@@ -186,6 +203,7 @@ class FakeProvider(FakeRegistrar):
         cid = r.get("call-id")
         d = self.dialogs.get(cid)
         if r.method == "ACK":
+            self.acks.append(r)
             return
         if r.method == "CANCEL":
             if not d or d["state"] != "early":
@@ -358,6 +376,7 @@ class FakeLiveKit:
             ],
             ["P-Asserted-Identity", f"<sip:{self.caller}@lk.sip.example>"],
             ["Content-Type", "application/sdp"],
+            ["Content-Length", str(len(SDP_LK))],
         ]
         if auth:
             h.append(["Proxy-Authorization", auth])

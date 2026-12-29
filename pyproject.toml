@@ -131,8 +131,8 @@ registers = ["livekit-agents>=1.9.1,<2"]
 # its JSON server.
 queue = ["livekit-agents>=1.9.1,<2", "redis>=5.3.1,<9", "fastapi>=0.135.0,<1", "uvicorn>=0.40.0,<1"]
 # A SIP line signed in from your FastAPI app, its calls relayed to LiveKit. FastAPI 0.112.2
-# is the first release that runs a router's own lifespan. livekit-api only for the optional
-# trunk address update.
+# is the first release that runs a router's own lifespan. livekit-api makes and keeps current
+# what LiveKit needs: the inbound trunk, its dispatch rule and the outbound trunk.
 sipline = ["fastapi>=0.112.2,<1", "livekit-api>=2.0.1,<3", "aiosipua==0.7.1"]
 all = ["shipvoice[livekit,serve,plugins,models,anysfu,registers,queue,livekit-cloud,sipline]"]
 

@@ -461,3 +461,18 @@ def test_provider_addresses_come_from_the_environment(monkeypatch):
     monkeypatch.setenv("SIPLINE_PROVIDERS", "198.51.100.0/24, 203.0.113.9")
     c = lines.LineConfig.from_env()
     assert c.relay_providers == ["198.51.100.0/24", "203.0.113.9"]
+
+
+def test_our_route_carries_only_a_calls_own_requests():
+    """Even from the provider or LiveKit: no sign-in and no new call through our Route."""
+    n = Net()
+    reg = in_dialog("REGISTER", PROV, "sip:test.sip.twilio.com").replace(
+        b";tag=lk1", b""
+    )
+    ((m, addr, _),) = n.feed(reg, PROV)
+    assert addr == PROV and m.status == 403
+    new = in_dialog("INVITE", LK, "sip:victim@198.51.100.99").replace(b";tag=lk1", b"")
+    ((m, addr, _),) = n.feed(new, LK)
+    assert addr == LK and m.status == 403
+    ((m, addr, _),) = n.feed(in_dialog("BYE", LK, f"sip:robot@{PROV[0]}:5060"), LK)
+    assert addr != LK  # a call's own BYE still goes through
