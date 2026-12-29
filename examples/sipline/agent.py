@@ -27,8 +27,12 @@ async def entrypoint(ctx: JobContext) -> None:
     await ctx.connect()
     # Incoming: start the session right away. LiveKit keeps the caller ringing until the agent
     # is up, so waiting here for the call to be "active" would never end.
-    session = AgentSession(stt="deepgram/nova-3", llm="openai/gpt-4.1-mini", tts="cartesia/sonic-3")
-    await session.start(room=ctx.room, agent=agents.Agent(instructions="You answer the phone."))
+    session = AgentSession(
+        stt="deepgram/nova-3", llm="openai/gpt-4.1-mini", tts="cartesia/sonic-3"
+    )
+    await session.start(
+        room=ctx.room, agent=agents.Agent(instructions="You answer the phone.")
+    )
     if ctx.job.metadata == "outgoing":
         return  # outgoing: the callee speaks first
     await session.generate_reply(instructions="Greet the caller.")
@@ -39,7 +43,9 @@ async def call(number: str) -> None:
     room = f"out-{uuid.uuid4().hex[:8]}"
     async with api.LiveKitAPI() as lk:
         await lk.agent_dispatch.create_dispatch(
-            api.CreateAgentDispatchRequest(agent_name=AGENT_NAME, room=room, metadata="outgoing")
+            api.CreateAgentDispatchRequest(
+                agent_name=AGENT_NAME, room=room, metadata="outgoing"
+            )
         )
         await lk.sip.create_sip_participant(
             api.CreateSIPParticipantRequest(

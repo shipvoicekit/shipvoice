@@ -234,7 +234,9 @@ from shipvoice.sipline import outbound_trunk
 
 # in your agent: place an outgoing call through the line
 await lk.sip.create_sip_participant(
-    api.CreateSIPParticipantRequest(sip_trunk_id=await outbound_trunk(), sip_call_to=number, room_name=room)
+    api.CreateSIPParticipantRequest(
+        sip_trunk_id=await outbound_trunk(), sip_call_to=number, room_name=room
+    )
 )
 ```
 
