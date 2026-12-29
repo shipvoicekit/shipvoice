@@ -161,7 +161,7 @@ Hanging up from the agent, in either direction, sends the BYE through your app t
   a peer that sends more has its connection closed. At most 256 connections are open at once, and
   one with nothing on it for 3 minutes is closed (LiveKit's keep-alives keep a call's open).
 - LiveKit dials outgoing calls over TCP. Over UDP, LiveKit's address must not be inside
-  `SIPLINE_RELAY_PROVIDERS`, or its calls are taken for the provider's.
+  `SIPLINE_PROVIDERS`, or its calls are taken for the provider's.
 - Each login LiveKit sends is for one number and is accepted once; a redial gets a new challenge.
 - Two deployments of the same line in one LiveKit project share its trunks, so each sets the
   trunk address to its own. Run one deployment per line and LiveKit project.

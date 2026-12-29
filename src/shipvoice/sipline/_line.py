@@ -514,7 +514,7 @@ class Registration:
         """The registrar (every address its name resolves to) or a provider range."""
         if (
             self.relay
-        ):  # the relay knows the provider's ranges (SIPLINE_RELAY_PROVIDERS)
+        ):  # the relay knows the provider's ranges (SIPLINE_PROVIDERS)
             return self.relay.from_provider(addr[0])
         port = self._addr[1] if self._addr else 0
         return addr == self._addr or (
