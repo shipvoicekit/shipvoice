@@ -50,6 +50,11 @@ from ._sip import Raw, check_digest, digest, parse_challenge
 
 log = logging.getLogger("shipvoice.sipline.outbound")
 
+# The most a TCP peer may send for one message, as aiosipua allows (64 KB, 1 MB). This port is
+# public: without a limit, one connection could grow our buffer without end.
+MAX_HEADER_BYTES = 64 * 1024
+MAX_BODY_BYTES = 1024 * 1024
+
 BRANCH = "z9hG4bKso"
 TOKEN = "slo"  # Record-Route parameter carrying the dialog
 VTOKEN = "slv"  # Via parameter carrying what a transaction's responses need
@@ -220,10 +225,19 @@ class Outbound:
         try:
             while data := await reader.read(65536):
                 buf += data
+                if b"\r\n\r\n" not in buf and len(buf) > MAX_HEADER_BYTES:
+                    self._tcp_drop(peer, "headers", len(buf))
+                    return
                 while b"\r\n\r\n" in buf:
                     head, _, rest = buf.partition(b"\r\n\r\n")
+                    if len(head) > MAX_HEADER_BYTES:
+                        self._tcp_drop(peer, "headers", len(head))
+                        return
                     cl = re.search(rb"(?im)^(?:content-length|l)\s*:\s*(\d+)", head)
                     n = int(cl.group(1)) if cl else 0
+                    if n > MAX_BODY_BYTES:
+                        self._tcp_drop(peer, "body", n)
+                        return
                     if len(rest) < n:
                         break
                     msg, buf = head + b"\r\n\r\n" + rest[:n], rest[n:]
@@ -232,6 +246,13 @@ class Outbound:
                         self._event("tcp_unmatched", start=first[:80])
         finally:
             self.tcp.pop(peer, None)
+
+    def _tcp_drop(self, peer: tuple[str, int], part: str, size: int) -> None:
+        """A TCP peer sent more than a SIP message can need: close its connection."""
+        self._event("tcp_too_large", peer=f"{peer[0]}:{peer[1]}", part=part, size=size)
+        w = self.tcp.get(peer)
+        if w is not None:
+            w.close()
 
     def _send(self, data: bytes, addr: tuple[str, int], transport: str) -> None:
         if transport != "tcp":

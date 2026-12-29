@@ -421,3 +421,40 @@ def test_a_crlf_keepalive_is_ignored_quietly():
     )
     assert o.handle(b"\r\n\r\n", ("192.0.2.9", 5060)) is True
     assert ev == []
+
+
+async def _free_port():
+    with socket.socket() as so:
+        so.bind(("127.0.0.1", 0))
+        return so.getsockname()[1]
+
+
+async def _closed(reader) -> bool:
+    try:
+        return await asyncio.wait_for(reader.read(), 3) == b""
+    except ConnectionError:
+        return True
+
+
+async def test_tcp_headers_over_64_kb_close_the_connection():
+    prov, r = await setup(line_kw={"out_tcp_port": await _free_port()})
+    reader, writer = await asyncio.open_connection("127.0.0.1", r.outbound.c.tcp_port)
+    writer.write(b"INVITE sip:x@y SIP/2.0\r\nX-Pad: " + b"a" * (70 * 1024))
+    await writer.drain()
+    assert await _closed(reader)
+    assert r.outbound.counts.get("tcp_too_large") == 1
+    writer.close()
+    await done(prov, r)
+
+
+async def test_tcp_body_over_1_mb_closes_the_connection():
+    prov, r = await setup(line_kw={"out_tcp_port": await _free_port()})
+    reader, writer = await asyncio.open_connection("127.0.0.1", r.outbound.c.tcp_port)
+    writer.write(
+        b"INVITE sip:x@y SIP/2.0\r\nCall-ID: c\r\nContent-Length: 2000000\r\n\r\n"
+    )
+    await writer.drain()
+    assert await _closed(reader)
+    assert r.outbound.counts.get("tcp_too_large") == 1
+    writer.close()
+    await done(prov, r)
