@@ -26,18 +26,38 @@ CALL = [
 ]
 
 
+LEFT_OUT = {
+    "known": {"in_instructions": True},
+    "one_time": {"answer_is_for": "this caller"},
+    "out_of_scope": {"in_scope": False},
+}
+
+
+def row(q, **facts):
+    return {
+        "question": q["question"],
+        "same_as": q.get("same_as"),
+        "in_scope": True,
+        "in_instructions": False,
+        "answer_is_for": "every caller",
+        **facts,
+    }
+
+
 def reply(found=(), left_out=(), unanswered=()):
-    return (
-        "```json\n"
-        + json.dumps(
-            {
-                "found": list(found),
-                "unanswered": list(unanswered),
-                "left_out": list(left_out),
-            }
-        )
-        + "\n```"
-    )
+    """What the model says about each question of a call."""
+    rows = [
+        row(q, answered_by="nobody", quote=q["quote"], answer="") for q in unanswered
+    ]
+    rows += [
+        row(q, answered_by="teammate", answer_quote=q["quote"], answer=q["answer"])
+        for q in found
+    ]
+    rows += [
+        row(q, answered_by="teammate", answer="Yes.", **LEFT_OUT[q["reason"]])
+        for q in left_out
+    ]
+    return "```json\n" + json.dumps({"questions": rows}) + "\n```"
 
 
 async def test_a_call_nobody_spoke_on_costs_no_model_call():
@@ -207,12 +227,19 @@ async def test_an_answer_with_a_mask_needs_a_person():
     assert learned.new[0].needs_person
 
 
-async def test_left_out_reasons_the_model_made_up_are_dropped():
-    model = Replies(
-        reply(left_out=[{"question": "Hours?", "reason": "boring"}, "nonsense"])
-    )
-    learned = await learn(CALL, llm=model)
-    assert learned.left_out == []
+@pytest.mark.parametrize("reason", ["known", "one_time", "out_of_scope"])
+async def test_a_question_nobody_answered_can_be_left_out_too(reason):
+    asked = row(PARKING, answered_by="nobody", quote=PARKING["quote"])
+    model = Replies(json.dumps({"questions": [{**asked, **LEFT_OUT[reason]}]}))
+    learned = await learn(ALONE, llm=model)
+    assert learned.new == []
+    assert learned.left_out == [LeftOut("Is there parking?", reason)]
+
+
+async def test_a_question_the_agent_answered_is_not_kept():
+    asked = row(PARKING, answered_by="agent", quote=PARKING["quote"])
+    learned = await learn(ALONE, llm=Replies(json.dumps({"questions": [asked]})))
+    assert learned.new == [] and learned.left_out == []
 
 
 async def test_a_reply_that_is_not_json_fails_loudly():
@@ -291,10 +318,9 @@ async def test_the_same_question_word_for_word_is_merged_when_the_model_misses_i
 
 
 async def test_lists_the_model_got_wrong_are_ignored():
-    learned = await learn(
-        ALONE, llm=Replies('{"found": "none", "unanswered": [1], "left_out": null}')
-    )
-    assert learned.new == [] and learned.left_out == []
+    for wrong in ('{"questions": "none"}', '{"questions": [1, {}]}', "{}"):
+        learned = await learn(ALONE, llm=Replies(wrong))
+        assert learned.new == [] and learned.left_out == []
 
 
 async def test_a_question_both_found_and_unanswered_in_one_reply_is_kept_once_with_its_answer():

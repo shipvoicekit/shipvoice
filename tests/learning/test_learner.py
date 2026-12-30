@@ -40,11 +40,12 @@ def broken(ctx):
 
 PARKING = json.dumps(
     {
-        "found": [
+        "questions": [
             {
                 "question": "Is there parking?",
+                "answered_by": "teammate",
                 "answer": "Free parking behind the building.",
-                "quote": "free parking behind the building",
+                "answer_quote": "free parking behind the building",
                 "same_as": None,
             }
         ]
@@ -171,7 +172,15 @@ async def test_a_call_the_caller_never_spoke_on_makes_no_model_call(tmp_path):
 
 
 UNANSWERED = json.dumps(
-    {"unanswered": [{"question": "Is there parking?", "quote": "is there parking"}]}
+    {
+        "questions": [
+            {
+                "question": "Is there parking?",
+                "answered_by": "nobody",
+                "quote": "is there parking",
+            }
+        ]
+    }
 )
 
 

@@ -19,7 +19,6 @@ Reason = Literal["known", "one_time", "out_of_scope", "no_quote"]
 #: prompt stays small however many there are.
 PAST_LIMIT = 50
 
-_REASONS = {"known", "one_time", "out_of_scope"}
 _EDGE = set("$€£%+-")
 _MASK = re.compile(r"\[[A-Z][A-Z_ ]*\]|<redaction\b")
 
@@ -57,7 +56,7 @@ class Suggestion:
 
 @dataclass(frozen=True)
 class LeftOut:
-    """A question that was answered but is not worth learning, and why:
+    """A question that is not worth learning, and why:
     the agent already ``known`` it, it was a ``one_time`` favour, it is
     ``out_of_scope``, or the words it rests on were never said (``no_quote``)."""
 
@@ -77,36 +76,32 @@ class Learned:
 
 
 PROMPT = """\
-You read one finished phone call between a caller and an AI agent. A teammate may \
-have joined to help. Find what the business should teach the agent: each question the \
-caller asked that the agent could not answer, and that another caller could ask too.
+You read one finished phone call between a caller and a business's AI agent. A teammate \
+from the business may have joined to help. List every question or request the caller \
+made, one entry each, and fill in every field:
 
-First check each question. Put it in "left_out", never in the other lists, when:
-- known: the agent's instructions already answer it
-- one_time: a true answer depends on who is calling. Their own file, order, bill, booking \
-or results, and any favour or exception made for them this time.
-- out_of_scope: it is not about this business or what it offers, or it is outside the scope
-
-Of the rest, if a teammate answered it, put it in "found":
-- question: the question in general words, with no names or details of this caller
-- answer: the answer the agent should give every caller next time
-- quote: the teammate's words that give the answer, copied exactly from one teammate line
-- same_as: the id of an earlier question that asks the same thing, or null
-
-If nobody answered it, put it in "unanswered":
-- question: as above
-- quote: the caller's words that ask it, copied exactly from one caller line
-- same_as: as above
-
-A question is unanswered when the agent said it did not know, could not say, or would \
-have someone get back to the caller, or when it gave no answer. A question the agent \
-did answer is not unanswered, and neither is small talk or a request the agent carried out.
+- quote: the caller's words that ask it, copied exactly from the caller's lines
+- question: the same question in general words, with no names or details of this caller
+- same_as: the id of the earlier question that asks the same thing, or null
+- answered_by: "teammate" if a teammate gave the answer. "agent" if the agent gave the \
+answer or carried out the request. "nobody" if they did not know, could not say, or \
+said someone would get back to the caller.
+- answer_quote: the teammate's words that give the answer, copied exactly from the \
+teammate's lines, or ""
+- in_scope: false if it has nothing to do with this business, or is outside the scope
+- in_instructions: true only if the agent instructions themselves state the answer. \
+Earlier questions are not answers.
+- answer_is_for: "this caller" if the answer needs their own file, order, bill, visit, \
+booking or results, or if the teammate made a favour or an exception for them. \
+"every caller" if the business would tell any caller the same thing, even when it was \
+said to this one.
+- answer: if a teammate answered, the answer the agent should give next time, or ""
 
 Never guess a fact nobody said. Keep masks such as [ADDRESS] as they are.
-Reply with JSON only, "left_out" first:
-{"left_out": [{"question": "", "reason": ""}],
- "found": [{"question": "", "answer": "", "quote": "", "same_as": null}],
- "unanswered": [{"question": "", "quote": "", "same_as": null}]}"""
+Reply with JSON only:
+{"questions": [{"quote": "", "question": "", "same_as": null, "answered_by": "", \
+"answer_quote": "", "in_scope": true, "in_instructions": false, "answer_is_for": "", \
+"answer": ""}]}"""
 
 
 def _tokens(text: str) -> list[tuple[str, int, int]]:
@@ -163,7 +158,7 @@ def _payload(
     return (
         f"Agent instructions:\n<known>\n{known or '(none)'}\n</known>\n\n"
         f"Scope: {scope or 'this business and what it offers'}\n\n"
-        f"Earlier questions:\n{earlier}\n\n"
+        f"Earlier questions, for same_as only:\n{earlier}\n\n"
         f"Call:\n{call}"
     )
 
@@ -219,25 +214,12 @@ async def learn(
     learned = Learned()
     kept: set[str] = set()  # the same question twice in one reply is one question
 
-    def items(key: str) -> list[dict[str, Any]]:
-        rows = reply.get(key)
-        return (
-            [i for i in rows if isinstance(i, dict)] if isinstance(rows, list) else []
-        )
-
     def said(item: dict[str, Any], key: str) -> str:
         return str(item.get(key) or "").strip()
 
-    for item in items("left_out"):
-        question, reason = said(item, "question"), said(item, "reason")
-        if question and reason in _REASONS:
-            learned.left_out.append(LeftOut(question, reason))  # type: ignore[arg-type]
-
-    def keep(item: dict[str, Any], speaker: str, answer: str) -> None:
-        question = said(item, "question")
-        if not question:
-            return
-        words = quoted(said(item, "quote"), turns, speaker)
+    def keep(item: dict[str, Any], question: str, answer: str) -> None:
+        speaker, key = ("teammate", "answer_quote") if answer else ("caller", "quote")
+        words = quoted(said(item, key), turns, speaker)
         if words is None:
             learned.left_out.append(LeftOut(question, "no_quote"))
             return
@@ -262,9 +244,24 @@ async def learn(
             earlier = replace(earlier, answer=answer, status="open")
         learned.repeats.append(replace(earlier, quotes=(*earlier.quotes, heard)))
 
-    for item in items("found"):
-        if answer := said(item, "answer"):
-            keep(item, "teammate", answer)
-    for item in items("unanswered"):
-        keep(item, "caller", "")
+    rows = reply.get("questions")
+    asked = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+    # Answered ones first, so a question asked twice is kept with its answer.
+    asked.sort(key=lambda r: said(r, "answered_by") != "teammate")
+    for item in asked:
+        question, by = said(item, "question"), said(item, "answered_by")
+        if not question or by not in ("teammate", "nobody"):
+            continue
+        # The model states facts about each question. What to keep is decided here.
+        reason: Reason | None = None
+        if item.get("in_scope") is False:
+            reason = "out_of_scope"
+        elif said(item, "answer_is_for") == "this caller":
+            reason = "one_time"
+        elif item.get("in_instructions") is True:
+            reason = "known"
+        if reason:
+            learned.left_out.append(LeftOut(question, reason))
+            continue
+        keep(item, question, said(item, "answer") if by == "teammate" else "")
     return learned
