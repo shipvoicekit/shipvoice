@@ -39,10 +39,10 @@ import { useEffect, useState } from "react";
 
 import { useConnect } from "./connect.js";
 import { Returned } from "./returned.js";
-import type { Mailbox } from "./settings.js";
+import type { Mailbox, Mailboxes } from "./read-only.js";
 
 export function Connector({ logo }: ConnectorProps) {
-  const boxes = useHostActions().teamMailboxes;
+  const boxes = useHostActions().teamMailboxes as Mailboxes | undefined;
   const { busy, problem, connect } = useConnect();
   const [mine, setMine] = useState<Mailbox[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -114,7 +114,8 @@ export function Connector({ logo }: ConnectorProps) {
         <>
           <ItemGroup aria-label="Your mailboxes" className="gap-2">
             {mine.map((box) => {
-              const connected = box.status === "connected" && box.can_send;
+              const connected =
+                box.status === "connected" && (box.can_send || box.read_only);
               return (
                 <Item key={box.id} variant="outline" role="listitem">
                   <ItemMedia>{logo}</ItemMedia>
@@ -124,6 +125,7 @@ export function Connector({ logo }: ConnectorProps) {
                     </ItemTitle>
                     <ItemDescription>
                       {connected ? "Connected, " : "Not being read, "}
+                      {box.read_only && "read only, "}
                       {box.private ? "private to you" : "shared with the team"}
                     </ItemDescription>
                   </ItemContent>
@@ -172,6 +174,19 @@ export function Connector({ logo }: ConnectorProps) {
                           >
                             Agents may use this mailbox
                           </DropdownMenuCheckboxItem>
+                          {boxes.setReadOnly && (
+                            <DropdownMenuCheckboxItem
+                              checked={box.read_only ?? false}
+                              onCheckedChange={(on) =>
+                                void change(
+                                  boxes.setReadOnly!(box.id, on),
+                                  set(box, { read_only: on, can_send: !on }),
+                                )
+                              }
+                            >
+                              Read only, never send
+                            </DropdownMenuCheckboxItem>
+                          )}
                         </DropdownMenuGroup>
                         <DropdownMenuSeparator />
                         <DropdownMenuGroup>

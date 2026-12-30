@@ -1,10 +1,12 @@
 /**
  * Gmail's mailboxes, a row for each person's: whose it is, whether it is being
  * read, and what they chose. Each person connects theirs, and changes it,
- * under Connectors in Settings. An owner may disconnect any of them.
+ * under Connectors in Settings. An owner may disconnect any of them, or make
+ * it read only.
  */
 import { Address } from "./address.js";
-import { useHostActions, useWhen, type TeamMailbox } from "@shipvoice/sdk-ui";
+import type { Mailbox, Mailboxes } from "./read-only.js";
+import { useHostActions, useWhen } from "@shipvoice/sdk-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,6 +27,7 @@ import {
   EmptyTitle,
   Skeleton,
   Spinner,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -34,7 +37,7 @@ import {
 } from "@shipvoice/sdk-ui/kit";
 import { useEffect, useState } from "react";
 
-export type Mailbox = TeamMailbox;
+export type { Mailbox } from "./read-only.js";
 
 function Disconnect({
   title,
@@ -94,7 +97,7 @@ export function NoMailbox() {
 const PANEL = "rounded-[22px] bg-background p-5 ring-1 ring-black/[.06]";
 
 export function SettingsPanel() {
-  const boxes = useHostActions().teamMailboxes!;
+  const boxes = useHostActions().teamMailboxes! as Mailboxes;
   const when = useWhen();
   const [mailboxes, setMailboxes] = useState<Mailbox[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -119,6 +122,23 @@ export function SettingsPanel() {
       setMailboxes((list) => (list ?? []).filter((b) => b.id !== box.id));
     } catch {
       setProblem("The mailbox could not be disconnected.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function readOnly(box: Mailbox, on: boolean): Promise<void> {
+    setBusy(box.id);
+    setProblem(null);
+    try {
+      await boxes.setReadOnly!(box.id, on);
+      setMailboxes((list) =>
+        (list ?? []).map((b) =>
+          b.id === box.id ? { ...b, read_only: on } : b,
+        ),
+      );
+    } catch {
+      setProblem("The mailbox could not be changed. Try again.");
     } finally {
       setBusy(null);
     }
@@ -151,6 +171,7 @@ export function SettingsPanel() {
                 <TableHead className="max-sm:hidden">Status</TableHead>
                 <TableHead className="max-md:hidden">Mail</TableHead>
                 <TableHead className="max-md:hidden">Agents</TableHead>
+                {boxes.setReadOnly && <TableHead>Read only</TableHead>}
                 <TableHead className="max-lg:hidden">Last read</TableHead>
                 <TableHead>
                   <span className="sr-only">Actions</span>
@@ -189,6 +210,18 @@ export function SettingsPanel() {
                     <TableCell className="max-md:hidden">
                       {box.agents ? "Allowed" : "Not allowed"}
                     </TableCell>
+                    {boxes.setReadOnly && (
+                      <TableCell>
+                        <Switch
+                          aria-label={`Only read ${box.address}, never send from it`}
+                          checked={box.read_only ?? false}
+                          disabled={
+                            busy !== null || !(box.mine || box.can_remove)
+                          }
+                          onCheckedChange={(on) => void readOnly(box, on)}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell className="text-muted-foreground tabular-nums max-lg:hidden">
                       {box.last_read_at ? when(box.last_read_at) : "Not yet"}
                     </TableCell>

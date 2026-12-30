@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { vi } from "vitest";
 import { WithHost, fakeHost } from "@shipvoice/sdk-ui/testing";
 import { SettingsPanel } from "../src/settings.js";
 import type { Mailbox } from "../src";
@@ -28,7 +29,7 @@ const theirs: Mailbox = {
   private: true,
 };
 
-function shown(list: Promise<Mailbox[]>) {
+function shown(list: Promise<Mailbox[]>, more: object = {}) {
   const changes: string[] = [];
   const host = fakeHost({
     connection: null,
@@ -46,6 +47,7 @@ function shown(list: Promise<Mailbox[]>) {
           changes.push(`agents ${id} ${on}`),
           Promise.resolve()
         ),
+        ...more,
       },
     },
   });
@@ -68,6 +70,36 @@ test("each person's mailbox is a row, with what they chose and no switch", async
     "sam@agency.testSamConnectedConnectedPrivate",
   );
   expect(screen.queryByRole("switch")).toBeNull();
+});
+
+test("an owner makes a teammate's mailbox read only, and a refusal changes nothing", async () => {
+  const setReadOnly = vi
+    .fn<(id: string, on: boolean) => Promise<void>>()
+    .mockResolvedValueOnce()
+    .mockRejectedValueOnce(new Error("down"));
+  shown(
+    Promise.resolve([
+      { ...mine, mine: false },
+      { ...theirs, read_only: false },
+    ]),
+    { setReadOnly },
+  );
+  const named = (address: string) =>
+    screen.findByRole<HTMLButtonElement>("switch", {
+      name: `Only read ${address}, never send from it`,
+    });
+  // Someone else's, which this person may not change.
+  expect((await named("dana@agency.test")).disabled).toBe(true);
+
+  const sam = await named("sam@agency.test");
+  fireEvent.click(sam);
+  await waitFor(() => expect(sam.getAttribute("aria-checked")).toBe("true"));
+  expect(setReadOnly).toHaveBeenLastCalledWith("mb_2", true);
+
+  await waitFor(() => expect(sam.disabled).toBe(false));
+  fireEvent.click(sam);
+  expect(await screen.findByText(/could not be changed/)).toBeTruthy();
+  expect(sam.getAttribute("aria-checked")).toBe("true");
 });
 
 test("no mailbox yet says how mail reaches contacts", async () => {

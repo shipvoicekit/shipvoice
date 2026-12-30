@@ -1,6 +1,6 @@
 {
   "name": "@shipvoice/integration-gmail",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Gmail's page in the ShipVoice Pro console: the mail of each day, each person's mailboxes, who keeps their mail private, and which ones agents may use.",
   "license": "MIT",
   "repository": {
