@@ -225,7 +225,7 @@ async def test_tcp_answers_never_go_on_another_peers_connection():
     o, _, ev = outbound()
     a, b = _W(), _W()
     o.tcp = {("127.0.0.1", 1): a, ("127.0.0.1", 2): b}
-    o._send(b"X", ("127.0.0.1", 9), "tcp", conn=("127.0.0.1", 3))
+    o._send(b"X", ("127.0.0.1", 9), "tcp", conn=("127.0.0.1", 3), for_call="c1")
     await until(lambda: ev and ev[-1]["kind"] == "tcp_connect_failed")
     assert a.data == b"" and b.data == b""
     o._send(b"Y", ("127.0.0.1", 9), "tcp", conn=("127.0.0.1", 2))
@@ -604,11 +604,53 @@ def test_a_hang_up_needs_the_calls_own_tags():
     assert statuses(sent) == [403]
 
 
-def test_the_provider_side_hang_up_from_a_new_address_is_taken():
-    o, sent, _ = outbound()
-    h = req("BYE", "sip:x@192.0.2.1", to_tag="lkf", route=_route(o, li=LK[0]))
+def test_a_provider_side_hang_up_from_a_stranger_is_refused_and_opens_nothing():
+    """Only LiveKit's side may hang up from a new address: its BYE goes to the sealed provider
+    address. The provider's side goes to LiveKit, so it must come from the provider."""
+    o, sent, ev = outbound()
+    route = _route(o, li=LK[0], tr="tcp", lc="10.0.0.5:5060", pa="192.0.2.1:5060")
+    h = req("BYE", "sip:x@10.0.0.99:5060;transport=tcp", to_tag="lkf", route=route)
     h = h.replace(b";tag=lkf\r\nTo", b";tag=pv1\r\nTo")
     o.handle(h, NEW_ADDR)
+    assert statuses(sent) == [403] and o.tcp == {}
+    assert ev[-1]["reason"] == "a provider-side request from another address"
+
+
+def test_the_provider_side_goes_to_livekits_sealed_address_only():
+    o, _, _ = outbound()
+    went = []
+    o._send = lambda data, addr, tr, conn=None, for_call="": went.append(
+        (addr, tr, for_call)
+    )
+    route = _route(o, li=LK[0], tr="tcp", lc="198.51.100.7:5080", pa="192.0.2.1:5060")
+    h = req("BYE", "sip:x@10.0.0.99:5060;transport=tcp", to_tag="lkf", route=route)
+    h = h.replace(b";tag=lkf\r\nTo", b";tag=pv1\r\nTo")  # names an internal address
+    o.handle(h, PROV)
+    assert went == [(("198.51.100.7", 5080), "tcp", "c1")]
+
+
+def test_a_response_never_opens_a_connection():
+    o, _, ev = outbound()
+    o._send(b"SIP/2.0 200 OK\r\n\r\n", ("10.0.0.5", 5060), "tcp")
+    assert o.tcp == {} and ev[-1]["kind"] == "tcp_no_connection"
+
+
+def test_a_connection_we_opened_counts_only_for_its_own_call():
+    o, sent, ev = outbound()
+    mine = ("198.51.100.50", 5060)
+    o.tcp_own.add(mine)
+    o.tcp_by_call["c1"] = (mine, time.time())
+    other = _route(o, cid="c2", li=LK[0], ts=int(time.time()))
+    o.handle(
+        req("REFER", "sip:x@192.0.2.1", to_tag="t", cid="c2", route=other), mine, "tcp"
+    )
+    assert sent == []  # not passed on; its 403 goes back on that connection
+    assert ev[-2]["reason"] == "a LiveKit-side request from another address"
+    sent.clear()
+    own = _route(o, cid="c1", li=LK[0], ts=int(time.time()))
+    o.handle(
+        req("REFER", "sip:x@192.0.2.1", to_tag="t", cid="c1", route=own), mine, "tcp"
+    )
     assert sent and 403 not in statuses(sent)
 
 
@@ -666,3 +708,43 @@ async def test_keep_alives_do_not_stand_in_for_a_login(monkeypatch):
     assert r.outbound.counts.get("tcp_no_login") == 1
     w.close()
     await done(prov, r)
+
+
+def test_a_request_whose_cseq_names_another_method_is_refused():
+    o, sent, ev = outbound()
+    route = _route(o, li=LK[0], ts=int(time.time()))
+    h = req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route).replace(
+        b"1 BYE", b"1 REGISTER"
+    )
+    o.handle(h, LK)
+    assert statuses(sent) == [403] and ev[-1]["reason"] == "a CSeq for another method"
+
+
+def test_a_challenge_is_signed_for_the_requests_own_method(monkeypatch):
+    o, _, _ = outbound()
+    signed = []
+    real = out.digest
+    monkeypatch.setattr(
+        out, "digest", lambda meth, *a: signed.append(meth) or real(meth, *a)
+    )
+    msg = req("BYE", "sip:x@192.0.2.1", to_tag="t", cid="c9").replace(
+        b"1 BYE", b"2 INVITE"
+    )
+    o.recent["c92 INVITE"] = {
+        "data": msg,
+        "addr": PROV,
+        "vt": {"o": 0, "f": "a", "t": "b", "d": "p"},
+        "ts": time.time(),
+    }
+    ch = Raw(
+        "SIP/2.0 407 Proxy Authentication Required",
+        [
+            ["Call-ID", "c9"],
+            ["CSeq", "2 INVITE"],
+            ["To", "<sip:x@192.0.2.1>;tag=t"],
+            ["Proxy-Authenticate", 'Digest realm="r", nonce="n", algorithm=MD5'],
+        ],
+        b"",
+    )
+    o._answer_in_dialog_challenge(ch)
+    assert signed == ["BYE"]

@@ -196,6 +196,7 @@ class Outbound:
         # that connection from idle-closing
         self.tcp_by_call: dict[str, tuple[tuple[str, int], float]] = {}
         self.tcp_ok: set[tuple[str, int]] = set()  # connections that have logged in
+        self.tcp_own: set[tuple[str, int]] = set()  # connections we opened (to LiveKit)
         self.ended: dict[
             str, float
         ] = {}  # Call-ID -> hung up at (this copy saw the BYE)
@@ -292,7 +293,7 @@ class Outbound:
         opened = time.monotonic()
         try:
             while True:
-                ok = peer in self.tcp_ok
+                ok = peer in self.tcp_ok or peer in self.tcp_own
                 wait = (
                     TCP_IDLE
                     if ok
@@ -301,7 +302,7 @@ class Outbound:
                 try:
                     data = await asyncio.wait_for(reader.read(65536), wait)
                 except TimeoutError:
-                    if not ok and peer not in self.tcp_ok:
+                    if not ok and peer not in self.tcp_ok and peer not in self.tcp_own:
                         self._event("tcp_no_login", peer=f"{peer[0]}:{peer[1]}")
                         return
                     if self._live_on(peer):
@@ -310,7 +311,11 @@ class Outbound:
                     return
                 if not data:
                     return
-                if peer not in self.tcp_ok and time.monotonic() - opened > TCP_LOGIN:
+                if (
+                    peer not in self.tcp_ok
+                    and peer not in self.tcp_own
+                    and time.monotonic() - opened > TCP_LOGIN
+                ):
                     self._event("tcp_no_login", peer=f"{peer[0]}:{peer[1]}")
                     return  # keep-alives alone do not keep a connection that never logged in
                 buf += data
@@ -340,6 +345,7 @@ class Outbound:
                         self._event("tcp_unmatched", start=first[:80])
         finally:
             self.tcp_ok.discard(peer)
+            self.tcp_own.discard(peer)
             w = self.tcp.pop(peer, None)
             if w is not None:
                 w.close()
@@ -357,9 +363,12 @@ class Outbound:
         addr: tuple[str, int],
         transport: str,
         conn: tuple[str, int] | None = None,
+        for_call: str = "",
     ) -> None:
         """Over TCP: on the connection conn (the one LiveKit used for this call), or on one to
-        addr itself; never on another peer's connection, which behind a proxy can share an IP."""
+        addr itself; never on another peer's connection, which behind a proxy can share an IP.
+        A new connection is opened only for a request of a call (for_call), and only to an
+        address sealed in that call's route; a response never opens one."""
         if transport != "tcp":
             self.send_udp(data, addr)
             return
@@ -368,15 +377,23 @@ class Outbound:
         if w is not None and not w.is_closing():
             w.write(data)
             return
+        if not for_call:
+            self._event("tcp_no_connection", peer=f"{addr[0]}:{addr[1]}")
+            return
 
-        async def connect() -> None:  # no connection from LiveKit's address: open one
+        async def connect() -> (
+            None
+        ):  # LiveKit's connection is gone: open one to its address
             try:
                 reader, writer = await asyncio.open_connection(*addr)
             except OSError as e:
                 self._event("tcp_connect_failed", error=repr(e))
                 return
             self.tcp[addr] = writer
-            self.tcp_ok.add(addr)  # one we opened ourselves, to LiveKit
+            self.tcp_own.add(
+                addr
+            )  # counts as logged in for this call only (tcp_by_call)
+            self.tcp_by_call[for_call] = (addr, time.time())
             writer.write(data)
             await self._tcp_read(reader, addr)
 
@@ -653,6 +670,10 @@ class Outbound:
                 "c": lk.get("call-id"),
                 "pa": pa,
                 "li": call["lk_addr"][0],  # LiveKit's address for this call
+                # where the provider's requests in this call go (LiveKit's Contact)
+                "lc": "{}:{}".format(
+                    *uri_hostport(get_uri(lk.get("contact")) or lk.uri)
+                ),
                 "ts": int(time.time()),
             },
             "route",
@@ -844,7 +865,13 @@ class Outbound:
         req.headers[vi][1] = ", ".join(vias)
         try:
             value = digest(
-                meth, req.uri, self.auth_user, self._pw, ch, 1, secrets.token_hex(8)
+                req.method,
+                req.uri,
+                self.auth_user,
+                self._pw,
+                ch,
+                1,
+                secrets.token_hex(8),
             )
         except ValueError:
             return False
@@ -889,12 +916,14 @@ class Outbound:
         # at any age: LiveKit may send it on a new connection (a reconnect, or to a copy started
         # since), and it treats any refusal as final, which would leave the provider's leg up.
         tags = {tag_of(m.get("from")), tag_of(m.get("to"))}
+        lk_side = d is not None and tag_of(m.get("from")) == d["lk"]
         bye = (
             m.method == "BYE"
             and d is not None
             and d.get("c") == cid
             and d["lk"] in tags
             and "" not in tags
+            and (lk_side or self._is_call_provider(addr, d.get("pa", "")))
         )
         if d is None:
             why = "in-dialog request with a Route we did not seal"
@@ -902,6 +931,8 @@ class Outbound:
             why = "a Route sealed for another call"
         elif m.method not in IN_DIALOG or not tag_of(m.get("to")):
             why = "not an in-dialog request"
+        elif m.cseq_method() != m.method:
+            why = "a CSeq for another method"
         elif bye:
             pass
         elif now - float(d.get("ts", now)) > CALL_MAX:
@@ -913,7 +944,15 @@ class Outbound:
         elif tag_of(m.get("from")) == d["lk"]:
             # LiveKit's side: from the address the call came from (a copy that restarted since
             # knows nothing else of the call), or on a connection that logged in
-            if d.get("li") and addr[0] != d["li"] and addr not in self.tcp_ok:
+            own = (
+                self.tcp_by_call.get(cid, (None, 0))[0] == addr
+            )  # the connection we opened
+            if (
+                d.get("li")
+                and addr[0] != d["li"]
+                and addr not in self.tcp_ok
+                and not own
+            ):
                 why = "a LiveKit-side request from another address"
         elif not self._is_call_provider(addr, d.get("pa", "")):
             why = "a provider-side request from another address"
@@ -1006,9 +1045,15 @@ class Outbound:
                     f"SIP/2.0/{lk_tr.upper()} {sent_by};branch={branch};rport;{VTOKEN}={self._seal(vt, 'via')}",
                 ],
             )
-            host, port = uri_hostport(routes[0]) if routes else uri_hostport(m.uri)
+            # To LiveKit's address sealed at setup, never one this request names: a request
+            # must not choose where we send (or open a connection to).
+            lc = d.get("lc", "")
+            lh, _, lp = lc.rpartition(":")
+            host, port = (lh, int(lp)) if lh else uri_hostport(m.uri)
             conn = self.tcp_by_call.get(cid)
-            self._send(m.bytes(), (host, port), lk_tr, conn[0] if conn else None)
+            self._send(
+                m.bytes(), (host, port), lk_tr, conn[0] if conn else None, for_call=cid
+            )
             direction = "to livekit"
         if m.method == "BYE":
             self._ended(cid)
