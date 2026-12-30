@@ -12,6 +12,10 @@ pub struct Hit {
 pub struct Patterns {
     pub email: regex.Matcher
     pub spoken_email: regex.Matcher
+    /// "john.doe at example.com": speech to text often writes the dots and not the "@".
+    pub half_email: regex.Matcher
+    /// "johndoe at example.com": an address only when an email came up.
+    pub plain_email: regex.Matcher
     pub passport: regex.Matcher
     pub postal: regex.Matcher
     pub licence: regex.Matcher
@@ -41,12 +45,15 @@ pub struct Options {
 pub fn Patterns.build(names: Vec<str>) -> Patterns fails { regex.Refused } {
     let o: regex.CompileOptions = regex.CompileOptions {}
     let email: regex.Matcher = regex.Matcher.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}", o)?
-    let spoken_email: regex.Matcher = regex.Matcher.compile("(?i)\\b[a-z0-9]+(\\s+(dot|underscore|dash)\\s+[a-z0-9]+)*\\s+at\\s+[a-z0-9]+(\\s+dot\\s+[a-z0-9]+)*\\s+dot\\s+(com|ca|net|org|io|co|uk|in|edu|gov|info)\\b", o)?
+    // a dot may be said or written on either side: "john.doe at example dot com"
+    let spoken_email: regex.Matcher = regex.Matcher.compile("(?i)\\b[a-z0-9]+((\\s+(dot|underscore|dash)\\s+|[._+-])[a-z0-9]+)*\\s+at\\s+[a-z0-9-]+((\\s+dot\\s+|\\.)[a-z0-9-]+)*\\s+dot\\s+(com|ca|net|org|io|co|uk|in|edu|gov|info)\\b", o)?
+    let half_email: regex.Matcher = regex.Matcher.compile("(?i)\\b[a-z0-9]+([+-][a-z0-9]+)*(\\s+(dot|underscore|dash)\\s+|[._])[a-z0-9]+((\\s+(dot|underscore|dash)\\s+|[._+-])[a-z0-9]+)*\\s+at\\s+[a-z0-9-]+((\\s+dot\\s+|\\.)[a-z0-9-]+)*\\.[a-z]{2,}\\b", o)?
+    let plain_email: regex.Matcher = regex.Matcher.compile("(?i)\\b[a-z0-9]+([+-][a-z0-9]+)*\\s+at\\s+[a-z0-9-]+((\\s+dot\\s+|\\.)[a-z0-9-]+)*\\.[a-z]{2,}\\b", o)?
     let passport: regex.Matcher = regex.Matcher.compile("\\b[A-Z]{2} ?[0-9]{6}\\b", o)?
     let postal: regex.Matcher = regex.Matcher.compile("\\b[ABCEGHJ-NPRSTVXYabceghj-nprstvxy][0-9][A-Za-z][ -]?[0-9][A-Za-z][0-9]\\b", o)?
     // Ontario and Quebec licences have a shape nothing else has
     let licence: regex.Matcher = regex.Matcher.compile("\\b[A-Za-z][0-9]{4}[ -]?([0-9]{5}[ -]?[0-9]{5}|[0-9]{6}[ -]?[0-9]{2})\\b", o)?
-    Patterns { email, spoken_email, passport, postal, licence, names: name_forms(names) }
+    Patterns { email, spoken_email, half_email, plain_email, passport, postal, licence, names: name_forms(names) }
 }
 
 /// Luhn checksum, used by SIN and payment card numbers.
@@ -266,6 +273,27 @@ priv fn regex_hits(m: regex.Matcher, s: str, label: str, mut hits: Vec<Hit>) {
     }
 }
 
+/// "johndoe at example.com" reads like "look at example.com", so it is an address only when an
+/// email came up earlier in the same turn or in the turn before.
+priv fn plain_email_hits(m: regex.Matcher, s: str, ts: Vec<Token>, turn_of: Vec<u64>, mut hits: Vec<Hit>) {
+    let found: Vec<Hit> = []
+    regex_hits(m, s, "EMAIL", mut found)
+    let k: u64 = 0
+    for h in found {
+        while k < ts.len() && ts[k].lo < h.lo { k += 1 }
+        if k >= ts.len() { return }
+        if word_in(ts, k, ["us", "me", "look", "looking", "online", "site", "website", "page", "here", "it", "is", "are"]) { continue }
+        let j: u64 = k
+        while j > 0 && turn_of[j - 1] + 1 >= turn_of[k] {
+            j -= 1
+            if word_in(ts, j, ["email", "emails", "mail"]) {
+                hits.push(h.clone())
+                break
+            }
+        }
+    }
+}
+
 /// Every hit in one line, sorted, with overlaps resolved: the earlier start wins, and on the
 /// same start the longer span wins.
 pub fn find_hits(s: str, p: Patterns, opts: Options) -> Vec<Hit> {
@@ -273,6 +301,7 @@ pub fn find_hits(s: str, p: Patterns, opts: Options) -> Vec<Hit> {
     if opts.mask_emails {
         regex_hits(p.email, s, "EMAIL", mut hits)
         regex_hits(p.spoken_email, s, "EMAIL", mut hits)
+        regex_hits(p.half_email, s, "EMAIL", mut hits)
     }
     regex_hits(p.passport, s, "PASSPORT", mut hits)
     if opts.mask_postal { regex_hits(p.postal, s, "POSTAL_CODE", mut hits) }
@@ -280,6 +309,7 @@ pub fn find_hits(s: str, p: Patterns, opts: Options) -> Vec<Hit> {
     regex_hits(p.licence, s, "DRIVERS_LICENCE", mut hits)
     let ts: Vec<Token> = tokenize(s)
     let turn_of: Vec<u64> = turn_numbers(s, ts)
+    if opts.mask_emails { plain_email_hits(p.plain_email, s, ts, turn_of, mut hits) }
     asked_hits(ts, turn_of, mut hits)
     if opts.mask_addresses { address_hits(s, ts, turn_of, mut hits) }
     if opts.mask_postal { spoken_postal_hits(ts, mut hits) }

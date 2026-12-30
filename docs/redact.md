@@ -77,7 +77,7 @@ run, self-hosted ones included. `session.history` itself is not changed.
 | `HEALTH_CARD` | 10 digits near "OHIP" or "health card" |
 | `BANK_ACCOUNT` | 5 to 17 digits near "account", "transit" or "institution", and 3 or 4 right after "institution" or "transit" |
 | `PHONE` | A valid North American number, 7 digits near "phone", and "area code 416 ... 555 0123" |
-| `EMAIL` | Written, or spoken as "john dot doe at example dot com" |
+| `EMAIL` | Written, spoken as "john dot doe at example dot com", or half of each: "john.doe at example.com". A plain "john at example.com" only after an email came up |
 | `POSTAL_CODE` | A Canadian postal code |
 | `ADDRESS` | A number, a name and a street type ("416 Main Street, unit 5", "22B Baker Street", "77 rue Saint-Denis"), a PO box, or a number and a name after a question about an address |
 | `NAME` | Each name you pass and each part of it 3 letters or longer, whole words only, ignoring case and accents |
@@ -227,6 +227,7 @@ Used as hosted services, each of these receives the call, which may be fine if t
   say can be masked, and a three-digit count after an unanswered "security code?" can be too.
 - After "do you have a driver's licence?", "I got it in 2015 and 2020" is masked. For a few turns after an expiry, the
   same digits as a time ("see you at 12 27") are masked.
+- An email read with a space keeps its first word: "john doe at example.com" becomes "john [EMAIL]".
 - An expiry said over two turns ("April", then "2029") is not caught, and neither is a birth year of two digits alone.
 - Some provinces' licences start with letters from the holder's name. The letters can stay when the digits are masked.
 - An address with no street type ("123 Main") is caught only after a question about an address. City names stay. A
