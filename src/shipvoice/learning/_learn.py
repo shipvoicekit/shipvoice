@@ -96,28 +96,43 @@ def _tokens(text: str) -> list[tuple[str, int, int]]:
     ]
 
 
+def _runs(turns: Sequence[Turn]) -> list[str]:
+    """Each run of teammate turns with no caller or agent turn between them,
+    joined with a space: speech-to-text often ends a turn at every sentence."""
+    runs: list[str] = []
+    joined: list[str] = []
+    for t in turns:
+        if t.speaker == "teammate":
+            joined.append(t.text.strip())
+        elif joined:
+            runs.append(" ".join(joined))
+            joined = []
+    if joined:
+        runs.append(" ".join(joined))
+    return runs
+
+
 def quoted(quote: str, turns: Sequence[Turn]) -> str | None:
-    """The teammate's own words that the quote matches, cut from one teammate
-    turn exactly as they were transcribed, or None if no teammate said them.
+    """The teammate's own words that the quote matches, cut from what they said
+    exactly as it was transcribed, or None if no teammate said them. A quote can
+    run over several teammate turns in a row, never over a caller or agent turn.
     Case and punctuation are ignored when matching, since speech-to-text varies
     on both, and kept in what is returned."""
     want = [w for w, _, _ in _tokens(quote)]
     if not want:
         return None
     n = len(want)
-    for t in turns:
-        if t.speaker != "teammate":
-            continue
-        got = _tokens(t.text)
+    for text in _runs(turns):
+        got = _tokens(text)
         for i in range(len(got) - n + 1):
             if [w for w, _, _ in got[i : i + n]] == want:
                 start, end = got[i][1], got[i + n - 1][2]
                 # Keep a symbol that belongs to the first or last word: $15, 5%.
-                while start > 0 and t.text[start - 1] in _EDGE:
+                while start > 0 and text[start - 1] in _EDGE:
                     start -= 1
-                while end < len(t.text) and t.text[end] in _EDGE:
+                while end < len(text) and text[end] in _EDGE:
                     end += 1
-                return t.text[start:end]
+                return text[start:end]
     return None
 
 

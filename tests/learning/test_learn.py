@@ -220,3 +220,20 @@ def test_a_symbol_touching_the_quote_is_kept():
     assert quoted("15", turns) == "$15"
     assert quoted("or 5", turns) == "or 5%"
     assert quoted("call 1", turns) == "call +1"
+
+
+def test_a_quote_can_run_over_a_teammates_turns_in_a_row():
+    # Speech-to-text ended Kai's answer at every sentence.
+    turns = [
+        Turn("caller", "Is there parking near your office?"),
+        Turn("teammate", "Hi, John."),
+        Turn("teammate", "This is Kai."),
+        Turn("teammate", "Yes."),
+        Turn("teammate", "There's free parking behind the building."),
+        Turn("teammate", "Use the Bay Street entrance."),
+        Turn("caller", "Great, thanks Kai."),
+        Turn("teammate", "You're welcome."),
+    ]
+    quote = "There's free parking behind the building. Use the Bay Street entrance."
+    assert quoted(quote, turns) == quote.removesuffix(".")
+    assert quoted("Bay Street entrance. You're welcome", turns) is None
