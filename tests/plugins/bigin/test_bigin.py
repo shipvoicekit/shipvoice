@@ -20,6 +20,7 @@ import pytest
 from shipvoice.plugins.bigin import crm
 from shipvoice.sdk.plugins import (
     NEW_DEAL,
+    WRITES,
     CallLog,
     CrmRefused,
     NewDeal,
@@ -344,11 +345,16 @@ def test_connect_swaps_the_code_once_and_keeps_only_the_refresh_token():
     bigin = Bigin()
     values = {k: v for k, v in GOOD.items() if k != "refresh_token"}
     swapped = _run(
-        lambda: plugin.prepare(client(bigin), {**values, "code": "1000.code-a"})
+        # The host gives every field, the ones off the form empty.
+        lambda: plugin.prepare(
+            client(bigin), {**values, "code": "1000.code-a", WRITES: ""}
+        )
     )
     assert isinstance(swapped, dict)
     assert swapped["refresh_token"] == "1000.good-from-code"
     assert "code" not in swapped
+    # A new account is only read until someone turns writing on.
+    assert swapped[WRITES] == "off"
     again = _run(
         lambda: plugin.prepare(client(bigin), {**values, "code": "1000.code-a"})
     )
@@ -374,7 +380,7 @@ def _overview(fake, **query: str) -> dict[str, Any]:
     )
 
 
-def test_the_page_shows_the_three_settings_and_every_pipeline_live():
+def test_the_page_shows_the_four_settings_and_every_pipeline_live():
     fake = _connected(Bigin())
     every = ["Qualification", "Proposal", "Closed Won"]
     subs = [
@@ -389,6 +395,7 @@ def test_the_page_shows_the_three_settings_and_every_pipeline_live():
         ],
         "deal": None,
         "call_notes": True,
+        "writes": True,
         "refused": None,
     }
 
@@ -515,6 +522,59 @@ def test_turning_call_notes_off_saves_off():
     shown = _settings(fake, {"call_notes": False})
     assert fake.host.saved == [{"call_notes": "off"}]
     assert shown["call_notes"] is False
+
+
+def test_turning_writing_on_saves_it_and_reads_bigin_again():
+    fake = _connected(Bigin())
+    fake.context.values[WRITES] = "off"
+    assert _settings(fake)["writes"] is False
+    shown = _settings(fake, {"writes": True})
+    assert fake.host.saved == [{WRITES: "on"}]
+    assert shown["writes"] is True
+
+
+def test_a_connection_that_only_reads_sends_bigin_no_change():
+    """Every way a host or an agent writes is refused before it leaves."""
+    bigin = Bigin()
+    c = crm.BiginCrm()
+
+    async def go() -> None:
+        async with client(bigin) as h:
+            s = await c.open(h, {**GOOD, WRITES: "off"})
+            assert await c.find_or_create(h, s, CALLER)
+            writes = [
+                c.log_call(h, s, "c1", LOG),
+                c.move_deal(h, s, "d1", stage="Proposal", sub_pipeline=None),
+                c.create_deal(
+                    h,
+                    s,
+                    name="A",
+                    contact="c1",
+                    pipeline="pl1",
+                    sub_pipeline="Renewals",
+                    stage="Proposal",
+                ),
+                c.update_contact(h, s, "c1", {"Email": "a@example.com"}),
+                c.create_task(
+                    h, s, contact="c1", subject="A", due_date=None, description=None
+                ),
+                c.create_person(h, s, {"Last_Name": "A"}),
+                c.add_note(h, s, "c1", "A", "B"),
+                c.keep_note(h, s, "c1", "n1", "A", "B"),
+                c.tag(h, s, "c1", add=["a"], remove=[]),
+                c.tag(h, s, "c1", add=[], remove=["a"]),
+                c.delete_deal(h, s, "d1"),
+            ]
+            for write in writes:
+                with pytest.raises(CrmRefused, match="only read here"):
+                    await write
+            bigin.known = False
+            with pytest.raises(CrmRefused, match="only read here"):
+                await c.find_or_create(h, s, CALLER)
+
+    _run(go)
+    sent = [r for r in bigin.asked if r.url.host == "www.zohoapis.ca"]
+    assert {r.method for r in sent} == {"GET"}
 
 
 def test_a_bigin_contact_reads_and_writes_as_a_person():

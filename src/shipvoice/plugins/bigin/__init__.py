@@ -16,6 +16,7 @@ from shipvoice.plugins.bigin.crm import TIMEOUT_S, BiginCrm, zoho_swap_code
 from shipvoice.sdk.plugins import (
     CALL_NOTES,
     NEW_DEAL,
+    WRITES,
     CrmRefused,
     Field,
     Integration,
@@ -59,9 +60,11 @@ async def test(client: httpx.AsyncClient, values: Mapping[str, str]) -> Outcome:
 async def prepare(
     client: httpx.AsyncClient, values: Mapping[str, str]
 ) -> dict[str, str] | Outcome:
-    """Connect's step for a Zoho Self Client: the code becomes a refresh token."""
+    """Connect's step for a Zoho Self Client: the code becomes a refresh token.
+    A new account is only read until someone turns writing on."""
     try:
-        return await zoho_swap_code(client, values, CRM.name)
+        kept = await zoho_swap_code(client, values, CRM.name)
+        return {**kept, WRITES: kept.get(WRITES) or "off"}
     except CrmRefused as refused:
         return Outcome(False, str(refused))
     except httpx.HTTPError as error:
@@ -92,6 +95,7 @@ plugin = Integration(
         Field("pipeline", "Pipeline", required=False, shown=False),
         Field(NEW_DEAL, "New deals", required=False, shown=False),
         Field(CALL_NOTES, "Call notes", required=False, shown=False),
+        Field(WRITES, "Write to Bigin", required=False, shown=False),
     ),
     ways=(
         Way(

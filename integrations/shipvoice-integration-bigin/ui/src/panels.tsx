@@ -3,6 +3,14 @@ import { useCanChange, useHostApi, useToast } from "@shipvoice/sdk-ui";
 import {
   Alert,
   AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   AlertTitle,
   Field,
   FieldContent,
@@ -34,6 +42,8 @@ export interface Settings {
   /** Where a new contact's deal starts; null starts none. */
   deal: NewDeal | null;
   call_notes: boolean;
+  /** Off reads Bigin and writes nothing to it. */
+  writes: boolean;
   /** Why the last change was not made, when it was not. */
   refused: string | null;
 }
@@ -45,11 +55,12 @@ export interface NewDeal {
   stage: string;
 }
 
-/** What '/settings' takes: any of the three, null to clear one. */
+/** What '/settings' takes: any of the four, null to clear one. */
 export interface SettingsChange {
   pipeline?: string | null;
   deal?: NewDeal | null;
   call_notes?: boolean;
+  writes?: boolean;
 }
 
 const EVERY = "every";
@@ -71,6 +82,8 @@ export function SettingsPanel() {
   const [error, setError] = useState<string | null>(null);
   // On before a stage is picked: the picker shows, nothing is saved yet.
   const [deals, setDeals] = useState(false);
+  // Turning writing on sends what is waiting, so it is asked first.
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -131,6 +144,30 @@ export function SettingsPanel() {
     <div className="flex flex-col gap-4">
       <div className="rounded-[22px] bg-background p-5 ring-1 ring-black/[.06]">
         <FieldGroup>
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="bigin-writes">Write to Bigin</FieldLabel>
+              <FieldDescription>
+                {settings.writes
+                  ? "Changes go both ways."
+                  : "Off. ShipVoice reads Bigin and changes nothing there."}
+              </FieldDescription>
+            </FieldContent>
+            <Switch
+              id="bigin-writes"
+              checked={settings.writes}
+              disabled={!canChange}
+              onCheckedChange={(on) =>
+                on
+                  ? setAsking(true)
+                  : void change(
+                      { writes: false },
+                      "ShipVoice only reads Bigin now.",
+                    )
+              }
+            />
+          </Field>
+          <FieldSeparator />
           <Field>
             <FieldLabel htmlFor="bigin-pipeline">Pipeline</FieldLabel>
             <Select
@@ -161,8 +198,11 @@ export function SettingsPanel() {
             </Select>
             <FieldDescription>
               {settings.pipeline === null
-                ? "Each pipeline becomes a board. Deals move both ways."
-                : "It becomes a board. Deals move both ways."}
+                ? "Each pipeline becomes a board."
+                : "It becomes a board."}{" "}
+              {settings.writes
+                ? "Deals move both ways."
+                : "Deals come in from Bigin."}
             </FieldDescription>
           </Field>
           <FieldSeparator />
@@ -172,7 +212,9 @@ export function SettingsPanel() {
                 Start a deal for new contacts
               </FieldLabel>
               <FieldDescription>
-                Each new contact in ShipVoice gets a deal in Bigin.
+                {settings.writes
+                  ? "Each new contact in ShipVoice gets a deal in Bigin."
+                  : "Each new contact gets a card here, and a deal in Bigin once writing is on."}
               </FieldDescription>
             </FieldContent>
             <Switch
@@ -225,30 +267,55 @@ export function SettingsPanel() {
               </Select>
             </Field>
           )}
-          <FieldSeparator />
-          <Field orientation="horizontal">
-            <FieldContent>
-              <FieldLabel htmlFor="bigin-notes">Call notes</FieldLabel>
-              <FieldDescription>
-                Each finished call is noted on the caller in Bigin.
-              </FieldDescription>
-            </FieldContent>
-            <Switch
-              id="bigin-notes"
-              checked={settings.call_notes}
-              disabled={!canChange}
-              onCheckedChange={(on) =>
-                void change(
-                  { call_notes: on },
-                  on
-                    ? "Call notes go to Bigin."
-                    : "Call notes no longer go to Bigin.",
-                )
-              }
-            />
-          </Field>
+          {settings.writes && (
+            <>
+              <FieldSeparator />
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="bigin-notes">Call notes</FieldLabel>
+                  <FieldDescription>
+                    Each finished call is noted on the caller in Bigin.
+                  </FieldDescription>
+                </FieldContent>
+                <Switch
+                  id="bigin-notes"
+                  checked={settings.call_notes}
+                  disabled={!canChange}
+                  onCheckedChange={(on) =>
+                    void change(
+                      { call_notes: on },
+                      on
+                        ? "Call notes go to Bigin."
+                        : "Call notes no longer go to Bigin.",
+                    )
+                  }
+                />
+              </Field>
+            </>
+          )}
         </FieldGroup>
       </div>
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Write to Bigin?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Names, emails, tags and cards that changed here are sent to Bigin
+              now, and every change after that.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() =>
+                void change({ writes: true }, "ShipVoice writes to Bigin now.")
+              }
+            >
+              Write to Bigin
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

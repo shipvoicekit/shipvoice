@@ -1,4 +1,4 @@
-"""Bigin's console page: three settings, and a line when something is wrong.
+"""Bigin's console page: four settings, and a line when something is wrong.
 
 The settings live in the connection's own values, so the CRM
 reads them where it already reads the rest:
@@ -8,6 +8,8 @@ reads them where it already reads the rest:
 - 'new_deal': where the host starts a deal for each new contact, a stage of
   one sub-pipeline (NEW_DEAL in the SDK); empty starts none.
 - 'call_notes': 'off' writes no call to Bigin (CALL_NOTES in the SDK).
+- 'writes': 'off' reads Bigin and writes nothing to it (WRITES in the SDK).
+  A new account starts there.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from shipvoice.plugins.bigin.crm import BiginCrm
 from shipvoice.sdk.plugins import (
     CALL_NOTES,
     NEW_DEAL,
+    WRITES,
     Context,
     CrmRefused,
     Deal,
@@ -174,6 +177,7 @@ async def _shown(ctx: Context) -> dict[str, Any]:
         if deal
         else None,
         "call_notes": ctx.values.get(CALL_NOTES, "").strip() != "off",
+        "writes": ctx.values.get(WRITES, "").strip() != "off",
         "refused": None,
     }
 
@@ -225,13 +229,16 @@ async def _changes(ctx: Context, body: Mapping[str, Any]) -> dict[str, str]:
         changes[NEW_DEAL] = await _new_deal(ctx, body["deal"])
     if "call_notes" in body:
         changes[CALL_NOTES] = "" if body["call_notes"] else "off"
+    if "writes" in body:
+        changes[WRITES] = "on" if body["writes"] else "off"
     return changes
 
 
 async def save(ctx: Context, request: RouteRequest) -> dict[str, Any]:
     """Change one or more settings: 'pipeline' (an id, or null for every pipeline), 'deal' (the pipeline, sub
-    and stage each new contact's deal starts at, or null for none) and
-    'call_notes' (true or false). A changed pipeline is read again at once. A change that cannot be made is said in
+    and stage each new contact's deal starts at, or null for none),
+    'call_notes' and 'writes' (true or false). A changed pipeline is read again
+    at once, and so is Bigin when writing changes. A change that cannot be made is said in
     'refused', and nothing is saved."""
     body = request.body if isinstance(request.body, Mapping) else {}
     try:
@@ -240,10 +247,10 @@ async def save(ctx: Context, request: RouteRequest) -> dict[str, Any]:
         return {**await _shown(ctx), "refused": str(refused)}
     if changes:
         await ctx.host.save_values(changes)
-    if PIPELINE in changes:
+    if PIPELINE in changes or WRITES in changes:
         try:
             await ctx.host.changed()
         except Exception:
             # The next sweep reads it within five minutes.
-            ctx.log.info("bigin: the new pipeline was not read now")
+            ctx.log.info("bigin: the change was not read now")
     return await _shown(ctx)
