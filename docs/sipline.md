@@ -162,7 +162,7 @@ Hanging up from the agent, in either direction, sends the BYE through your app t
 - A redeploy that keeps the same UDP port while a call is up can leave the line signed out until
   that call ends.
 - A copy killed without SIGTERM keeps its binding until it expires. Where the shortest
-  registration is 600 seconds, so the line can point at the dead copy for about 11 minutes, unless
+  registration is 600 seconds, the line can point at the dead copy for about 11 minutes, unless
   a newer copy removes it first.
 - A call still ringing during a restart is lost; calls already answered keep their audio and
   their hang-up.

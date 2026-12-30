@@ -246,7 +246,7 @@ await lk.sip.create_sip_participant(
 - **A redeploy** hands the line to the new copy, and calls in progress keep their audio and their hang-up.
 - **A person's phone** on the same line is never signed out.
 
-Tested on Twilio. [Read the setup and the limits](https://github.com/shipvoicekit/shipvoice/blob/main/docs/sipline.md)
+Tested live on two providers. [Read the setup and the limits](https://github.com/shipvoicekit/shipvoice/blob/main/docs/sipline.md)
 and [try the example](https://github.com/shipvoicekit/shipvoice/tree/main/examples/sipline).
 
 ## Memory
