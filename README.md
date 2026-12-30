@@ -350,16 +350,19 @@ async def entrypoint(ctx): ...
 
 When a teammate joins a call and answers what the agent could not, the question and the answer become a suggestion,
 with the teammate's exact words, for a person to approve. Repeats are merged, and what the agent already knows or a
-one-time favour is left out. A call with no teammate costs nothing.
+one-time favour is left out. A call with no teammate costs nothing. Without a redactor, calls are learned from as they
+were said.
 
 ```sh
-pip install "shipvoice[learning]"
+pip install "shipvoice[learning,redact]"
 ```
 
 ```python
 from shipvoice.learning import Learner
+from shipvoice.redact.local import LocalRedactor
 
-learner = Learner()  # your session's model, your agent's instructions
+# Your session's model, your agent's instructions, and the call masked first.
+learner = Learner(redactor=LocalRedactor())
 
 
 @server.rtc_session(agent_name="front-desk", on_session_end=learner.at_end())

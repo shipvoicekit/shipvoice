@@ -65,7 +65,18 @@ class SQLiteStore:
 
     def __init__(self, path: str | None = None) -> None:
         url = path or os.environ.get(URL_ENV) or DEFAULT_PATH
+        # Never put the URL in the message: it can hold a password.
+        if "://" in url and not url.startswith("sqlite:///"):
+            raise ValueError(
+                "learning: SQLiteStore takes a sqlite:/// URL or a file path. "
+                "For another database, pass Learner(store=...) your own Store."
+            )
         self.path = url.removeprefix("sqlite:///")
+        if self.path in ("", ":memory:") or self.path.startswith("file::memory:"):
+            raise ValueError(
+                "learning: an in-memory SQLite database keeps nothing between "
+                "calls. Give a file path, or pass your own Store."
+            )
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:

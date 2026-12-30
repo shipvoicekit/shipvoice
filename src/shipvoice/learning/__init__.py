@@ -36,7 +36,7 @@ from shipvoice.learning._learn import (  # noqa: E402
     Quote,
     Suggestion,
     learn,
-    said,
+    quoted,
 )
 from shipvoice.learning._learner import Learner  # noqa: E402
 from shipvoice.learning._store import SQLiteStore, Store  # noqa: E402
@@ -51,5 +51,5 @@ __all__ = [
     "Store",
     "Suggestion",
     "learn",
-    "said",
+    "quoted",
 ]

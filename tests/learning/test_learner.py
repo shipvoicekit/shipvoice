@@ -60,10 +60,46 @@ def call(learner, model, *turns):
     return ctx
 
 
-def test_the_session_end_function_pickles_even_with_a_model_on_the_learner():
-    learner = Learner(llm=Replies(), store=SQLiteStore(":memory:"))
+def test_the_session_end_function_pickles_even_with_a_model_on_the_learner(tmp_path):
+    learner = Learner(llm=Replies(), store=SQLiteStore(str(tmp_path / "l.db")))
     end = pickle.loads(pickle.dumps(learner.at_end(save)))
     assert end.then is save
+
+
+async def saved_redacted(ctx, transcript):  # module level, as LiveKit pickles it
+    saved.append(transcript.text())
+
+
+def test_it_pickles_with_the_redact_hook_too(tmp_path):
+    from shipvoice.redact.livekit import redacted
+
+    learner = Learner(store=str(tmp_path / "l.db"))
+    pickle.loads(
+        pickle.dumps(learner.at_end(redacted(saved_redacted, names=["John Doe"])))
+    )
+
+
+def test_final_transcripts_are_kept_as_soon_as_they_are_heard():
+    # LiveKit skips on_user_turn_completed while a session closes, so a teammate
+    # who answers and hangs up at once is kept only from the transcript.
+    c = _learner._Call(None, session=None, model=None, known="")
+    keep = _learner._keeper(c, "teammate", lambda: "Kai")
+    keep(SimpleNamespace(transcript="free park", is_final=False))
+    keep(SimpleNamespace(transcript="Free parking out back.", is_final=True))
+    keep(SimpleNamespace(transcript="  ", is_final=True))
+    assert [(h.turn, h.name) for h in c.heard] == [
+        (Turn("teammate", "Free parking out back."), "Kai")
+    ]
+
+
+def test_only_people_are_listened_to():
+    from livekit import rtc
+
+    kinds = rtc.ParticipantKind
+    assert kinds.PARTICIPANT_KIND_SIP in _learner._PEOPLE
+    assert kinds.PARTICIPANT_KIND_STANDARD in _learner._PEOPLE
+    assert kinds.PARTICIPANT_KIND_AGENT not in _learner._PEOPLE
+    assert kinds.PARTICIPANT_KIND_EGRESS not in _learner._PEOPLE
 
 
 async def test_your_function_runs_then_the_suggestion_is_kept_and_told(tmp_path):
@@ -127,16 +163,16 @@ async def test_a_call_without_a_teammate_makes_no_model_call(tmp_path):
     assert model.seen == []
 
 
-async def test_learning_still_runs_when_your_function_fails_and_logs_only_the_kind(
-    tmp_path, caplog
+async def test_learning_still_runs_when_your_function_fails_and_your_error_reaches_livekit(
+    tmp_path,
 ):
     learner = Learner(store=str(tmp_path / "l.db"))
     model = Replies(PARKING)
-    await learner.at_end(broken)(
-        call(learner, model, ("teammate", "free parking behind the building"))
-    )
+    with pytest.raises(RuntimeError):
+        await learner.at_end(broken)(
+            call(learner, model, ("teammate", "free parking behind the building"))
+        )
     assert len(await learner.store.recent(10)) == 1
-    assert "RuntimeError" in caplog.text and "416" not in caplog.text
 
 
 async def test_a_failing_model_never_raises_out_of_session_end(tmp_path, caplog):
@@ -162,10 +198,10 @@ async def test_the_call_is_redacted_before_the_model_sees_it(tmp_path):
     redactor = Masks()
     learner = Learner(store=str(tmp_path / "l.db"), redactor=redactor)
     model = Replies("{}")
-    await learner.at_end()(
-        call(learner, model, ("caller", "I'm John Doe"), ("teammate", "Hi John Doe"))
-    )
-    assert redactor.names == ["John Doe"]
+    ctx = call(learner, model, ("caller", "I'm John Doe"), ("teammate", "Hi John Doe"))
+    _learner._CALLS[ctx.job.id].teammate_names.append("Kai")
+    await learner.at_end()(ctx)
+    assert redactor.names == ["John Doe", "Kai"]
     assert "John Doe" not in model.seen[0].split("Call:")[1]
 
 

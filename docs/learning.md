@@ -15,8 +15,9 @@ pip install "shipvoice[learning]"
 from livekit.agents import AgentServer, AgentSession, JobContext
 
 from shipvoice.learning import Learner
+from shipvoice.redact.local import LocalRedactor
 
-learner = Learner()
+learner = Learner(redactor=LocalRedactor())  # pip install "shipvoice[learning,redact]"
 server = AgentServer()
 
 
@@ -32,6 +33,8 @@ async def entrypoint(ctx: JobContext) -> None:
 ```
 
 `Learner()` learns with your session's own model and treats your agent's instructions as what it already knows.
+Without `redactor`, the model and the store get the call as it was said, so a quote can hold a phone number or a
+name. With it, the call is masked first, the caller's and teammates' names included.
 `attach` goes after `session.start`. `at_end` runs your own function first, then learns from the call.
 `save` must be a module-level function, because LiveKit sends it to the job's process by pickling.
 
@@ -58,11 +61,13 @@ Learner(
 )
 ```
 
-Every argument is optional. With `redactor`, the model and the store only see the masked call. If an answer holds a
+Every argument is optional. Redaction is off unless you pass `redactor`; with it, the model and the store only see
+the masked call. If an answer holds a
 mask such as `[ADDRESS]`, the suggestion comes back with `needs_person=True` so a person fills it in.
 
 `on_suggestion` is told each new suggestion, and each open one heard again. A suggestion carries `question`, `answer`,
-`quotes` (each with the teammate's words and the call's job id) and `status`.
+`quotes` (each with the teammate's words as they were transcribed, and the call's job id) and `status`. Show the quotes
+next to the answer wherever a person approves it.
 
 ## Where suggestions are kept
 
@@ -105,10 +110,16 @@ learned.left_out  # each with a reason: known, one_time, out_of_scope or no_quot
 
 ## Limits
 
-- The agent's job must stay in the room after the teammate joins. If it leaves, there is nothing to hear.
+- The agent's job must stay in the room after the teammate joins. If it leaves, there is nothing to hear. LiveKit's own
+  warm transfer has the agent leave once the teammate and caller are joined, so after that nothing is heard.
 - A plain SIP transfer (REFER) sends the caller out of LiveKit, so those calls cannot be learned from.
 - Each teammate adds a speech-to-text stream for the rest of the call.
 - The agent must join the room before the teammate, or LiveKit may take the teammate for the caller.
 - Callers and teammates are transcribed after the handoff: your call notice has to cover that.
 - Two calls ending at once can each add the same new question. A person can reject the copy.
+- A quote proves the teammate said those words, not that they support the answer: "yes" can back "Yes, nine to five".
+  That is why a person approves each suggestion.
+- `known` is the instructions of the agent active at `attach`. It does not follow later handoffs, and it does not know
+  what a knowledge tool could answer: pass `known=` for that.
+- A realtime model needs `llm=` set to a text model, and the session needs a speech-to-text to hear teammates.
 - LiveKit rooms only for now.

@@ -46,28 +46,46 @@ class _Call:
     known: str
     caller: str = ""
     caller_name: str = ""
+    teammate_names: list[str] = field(default_factory=list)
     heard: list[_Heard] = field(default_factory=list)
     listeners: dict[str, AgentSession[Any]] = field(default_factory=dict)
     tasks: set[asyncio.Task[Any]] = field(default_factory=set)
 
 
 class _Listener(Agent):
-    """Hears one teammate and never answers."""
+    """Never answers. The teammate's words are kept from the transcript, not
+    here: LiveKit skips this while a session closes, so a teammate who answers
+    and hangs up at once would be lost."""
 
-    def __init__(self, call: _Call, name: str) -> None:
+    def __init__(self) -> None:
         super().__init__(instructions="Only listen.")
-        self._call = call
-        self._name = name
 
     async def on_user_turn_completed(
         self, turn_ctx: lk.ChatContext, new_message: lk.ChatMessage
     ) -> None:
-        text = new_message.text_content or ""
-        if text.strip():
-            self._call.heard.append(
-                _Heard(Turn("teammate", text), time.time(), self._name)
-            )
         raise StopResponse()
+
+
+#: The kinds of participant that are people: in a browser or app, on the phone,
+#: or through a connector. Agents, recorders and bridges are not listened to.
+_PEOPLE = {
+    rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD,
+    rtc.ParticipantKind.PARTICIPANT_KIND_SIP,
+    rtc.ParticipantKind.PARTICIPANT_KIND_CONNECTOR,
+}
+
+
+def _keeper(
+    call: _Call, speaker: str, name: Callable[[], str]
+) -> Callable[[Any], None]:
+    """Keeps each final transcript of one session as a turn, stamped when heard."""
+
+    def on_heard(ev: Any) -> None:
+        text = ev.transcript or ""
+        if ev.is_final and text.strip():
+            call.heard.append(_Heard(Turn(speaker, text), time.time(), name()))
+
+    return on_heard
 
 
 # Calls by job id. LiveKit runs each job in its own process and sends it the
@@ -113,15 +131,13 @@ class Learner:
         self._known = known
         self._scope = scope
         self._redactor = redactor
-        self._store = store
+        self._store: Store = store if isinstance(store, Store) else SQLiteStore(store)
         self._on_suggestion = on_suggestion
         self._timeout = timeout
 
     @property
     def store(self) -> Store:
         """Where suggestions are kept."""
-        if not isinstance(self._store, Store):
-            self._store = SQLiteStore(self._store)
         return self._store
 
     def _model(self, session: AgentSession[Any]) -> lk.LLM[Any] | None:
@@ -138,16 +154,15 @@ class Learner:
         call = _Call(self, session, self._model(session), known)
         _CALLS[ctx.job.id] = call
 
-        def on_heard(ev: Any) -> None:
-            # From the transcript, not the chat history: an agent that stays
-            # quiet (StopResponse) never adds the caller's words to its history.
-            text = ev.transcript or ""
-            if ev.is_final and text.strip():
-                rio = session.room_io
-                lp = rio.linked_participant if rio else None
-                name = (lp.name or lp.identity) if lp else ""
-                call.caller_name = call.caller_name or name
-                call.heard.append(_Heard(Turn("caller", text), time.time(), name))
+        def caller() -> str:
+            rio = session.room_io
+            lp = rio.linked_participant if rio else None
+            call.caller_name = call.caller_name or (lp.name if lp else "")
+            return call.caller_name
+
+        # From the transcript, not the chat history: an agent that stays quiet
+        # (StopResponse) never adds the caller's words to its history.
+        on_heard = _keeper(call, "caller", caller)
 
         def on_item(ev: Any) -> None:
             item = ev.item
@@ -159,8 +174,14 @@ class Learner:
         session.on("user_input_transcribed", on_heard)
         session.on("conversation_item_added", on_item)
 
+        async def listen(p: rtc.RemoteParticipant) -> None:
+            try:
+                await self._maybe_listen(ctx, call, p)
+            except Exception as e:
+                log.error("learning: could not listen (%s)", type(e).__name__)
+
         def on_joined(p: rtc.RemoteParticipant) -> None:
-            task = asyncio.create_task(self._maybe_listen(ctx, call, p))
+            task = asyncio.create_task(listen(p))
             call.tasks.add(task)
             task.add_done_callback(call.tasks.discard)
 
@@ -171,7 +192,7 @@ class Learner:
     async def _maybe_listen(
         self, ctx: JobContext, call: _Call, p: rtc.RemoteParticipant
     ) -> None:
-        if p.kind == rtc.ParticipantKind.PARTICIPANT_KIND_AGENT:
+        if p.kind not in _PEOPLE:
             return
         rio = call.session.room_io
         linked = rio.linked_participant if rio else None
@@ -187,7 +208,7 @@ class Learner:
         call.caller = linked.identity
         if p.identity == linked.identity or p.identity in call.listeners:
             return
-        name = p.name or p.identity
+        name = p.name
         if call.session.stt is None:
             log.warning(
                 "learning: the session has no speech-to-text to hear a teammate with"
@@ -196,19 +217,27 @@ class Learner:
         listener: AgentSession[Any] = AgentSession(
             stt=call.session.stt, vad=call.session.vad
         )
+        listener.on("user_input_transcribed", _keeper(call, "teammate", lambda: name))
         call.listeners[p.identity] = listener
-        await listener.start(
-            agent=_Listener(call, name),
-            room=ctx.room,
-            room_options=room_io.RoomOptions(
-                participant_identity=p.identity,
-                audio_input=True,
-                audio_output=False,
-                text_input=False,
-                text_output=False,
-                close_on_disconnect=False,
-            ),
-        )
+        if name:
+            call.teammate_names.append(name)
+        try:
+            await listener.start(
+                agent=_Listener(),
+                room=ctx.room,
+                room_options=room_io.RoomOptions(
+                    participant_identity=p.identity,
+                    audio_input=True,
+                    audio_output=False,
+                    text_input=False,
+                    text_output=False,
+                    close_on_disconnect=False,
+                ),
+            )
+        except Exception as e:
+            call.listeners.pop(p.identity, None)
+            log.error("learning: could not listen to a teammate (%s)", type(e).__name__)
+            return
         log.info("learning: listening to a teammate")
 
     def at_end(self, then: SessionEnd | None = None) -> _SessionEnd:
@@ -216,7 +245,8 @@ class Learner:
 
         Pass it as ``on_session_end``. ``then`` runs first and must be a
         module-level function, as LiveKit sends it to the job's process by
-        pickling. If learning fails, the log names only the kind of error."""
+        pickling. If it fails, its error still reaches LiveKit's log, after
+        learning. If learning fails, the log names only the kind of error."""
         return _SessionEnd(then)
 
     async def _learn(self, ctx: JobContext, call: _Call) -> None:
@@ -228,7 +258,7 @@ class Learner:
             log.warning("learning: no LLM to learn with; pass Learner(llm=...)")
             return
         if self._redactor is not None:
-            names = [call.caller_name] if call.caller_name else []
+            names = [n for n in (call.caller_name, *call.teammate_names) if n]
             turns = (await self._redactor.redact(turns, names=names)).turns
         store = self.store
         learned = await learn(
@@ -268,15 +298,21 @@ class _SessionEnd:
     then: SessionEnd | None
 
     async def __call__(self, ctx: JobContext) -> None:
+        failed: Exception | None = None
         if self.then is not None:
             try:
                 result = self.then(ctx)
                 if asyncio.iscoroutine(result):
                     await result
-            except Exception as e:  # theirs failed: say so, then still learn
-                log.error(
-                    "learning: session end function failed (%s)", type(e).__name__
-                )
+            except Exception as e:  # theirs failed: learn, then let LiveKit log it
+                failed = e
+        try:
+            await self._learn(ctx)
+        finally:
+            if failed is not None:
+                raise failed
+
+    async def _learn(self, ctx: JobContext) -> None:
         call = _CALLS.pop(ctx.job.id, None)
         if call is None:
             return

@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("livekit.agents")
 
-from shipvoice.learning import LeftOut, Quote, Suggestion, learn, said
+from shipvoice.learning import LeftOut, Quote, Suggestion, learn, quoted
 from shipvoice.redact import Turn
 from tests.learning.fakes import Replies
 
@@ -99,9 +99,17 @@ async def test_a_quote_the_teammate_never_said_is_left_out():
 
 
 async def test_words_only_the_caller_said_do_not_count_as_a_quote():
-    assert not said("is there parking near your office", CALL)
-    assert said("Free parking, behind the BUILDING", CALL)
-    assert not said("", CALL)
+    assert quoted("is there parking near your office", CALL) is None
+    assert quoted("", CALL) is None
+
+
+async def test_the_quote_kept_is_the_teammates_own_words_not_the_models():
+    assert (
+        quoted("Free parking, behind the BUILDING", CALL)
+        == "free parking behind the building"
+    )
+    money = [Turn("teammate", "Our fee? It's $1,500.50, not $15.")]
+    assert quoted("it s 1 500 50 not 15", money) == "It's $1,500.50, not $15"
 
 
 async def test_a_question_heard_before_adds_a_quote_to_that_suggestion():
@@ -125,6 +133,22 @@ async def test_a_question_heard_before_adds_a_quote_to_that_suggestion():
     )
     learned = await learn(CALL, llm=model, past=[earlier], call="AJ_1")
     assert learned.new == []
+    bracketed = Replies(
+        model_reply := reply(
+            found=[
+                {
+                    "question": "Parking?",
+                    "answer": "Yes.",
+                    "quote": "free parking",
+                    "same_as": "[7]",
+                }
+            ]
+        )
+    )
+    assert [
+        s.id for s in (await learn(CALL, llm=bracketed, past=[earlier])).repeats
+    ] == ["7"]
+    assert model_reply
     assert learned.repeats == [
         Suggestion(
             "Is there parking?",

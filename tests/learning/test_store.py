@@ -45,3 +45,26 @@ async def test_a_quote_for_a_suggestion_that_is_gone_is_not_kept(tmp_path):
 def test_the_file_comes_from_the_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("SHIPVOICE_LEARNING_URL", f"sqlite:///{tmp_path / 'x.db'}")
     assert SQLiteStore().path == str(tmp_path / "x.db")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://kai:secret@db/learning",
+        "redis://:secret@cache:6379",
+        ":memory:",
+        "sqlite:///:memory:",
+    ],
+)
+def test_a_store_that_cannot_keep_anything_here_is_refused_without_the_url(url):
+    with pytest.raises(ValueError) as e:
+        SQLiteStore(url)
+    assert "secret" not in str(e.value) and "Store" in str(e.value)
+
+
+def test_the_learner_refuses_a_bad_url_when_it_is_made(monkeypatch):
+    from shipvoice.learning import Learner
+
+    monkeypatch.setenv("SHIPVOICE_LEARNING_URL", "postgresql://kai:secret@db/learning")
+    with pytest.raises(ValueError):
+        Learner()

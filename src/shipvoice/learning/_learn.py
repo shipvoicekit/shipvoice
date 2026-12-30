@@ -89,19 +89,29 @@ Reply with JSON only:
  "left_out": [{"question": "", "reason": ""}]}"""
 
 
-def _words(text: str) -> str:
-    return " ".join(re.findall(r"\w+", text.casefold()))
+def _tokens(text: str) -> list[tuple[str, int, int]]:
+    return [
+        (m.group().casefold(), m.start(), m.end()) for m in re.finditer(r"\w+", text)
+    ]
 
 
-def said(quote: str, turns: Sequence[Turn]) -> bool:
-    """True when quote is a teammate's words, in order, in one teammate turn.
-    Case and punctuation are ignored, since speech-to-text varies on both."""
-    q = _words(quote)
-    if not q:
-        return False
-    return any(
-        f" {q} " in f" {_words(t.text)} " for t in turns if t.speaker == "teammate"
-    )
+def quoted(quote: str, turns: Sequence[Turn]) -> str | None:
+    """The teammate's own words that the quote matches, cut from one teammate
+    turn exactly as they were transcribed, or None if no teammate said them.
+    Case and punctuation are ignored when matching, since speech-to-text varies
+    on both, and kept in what is returned."""
+    want = [w for w, _, _ in _tokens(quote)]
+    if not want:
+        return None
+    n = len(want)
+    for t in turns:
+        if t.speaker != "teammate":
+            continue
+        got = _tokens(t.text)
+        for i in range(len(got) - n + 1):
+            if [w for w, _, _ in got[i : i + n]] == want:
+                return t.text[got[i][1] : got[i + n - 1][2]]
+    return None
 
 
 def _payload(
@@ -179,11 +189,13 @@ async def learn(
         quote = str(item.get("quote") or "").strip()
         if not question or not answer:
             continue
-        if not said(quote, turns):
+        words = quoted(quote, turns)
+        if words is None:
             learned.left_out.append(LeftOut(question, "no_quote"))
             continue
-        heard = Quote(quote, call)
-        earlier = by_id.get(str(item.get("same_as") or ""))
+        heard = Quote(words, call)
+        same = str(item.get("same_as") or "").strip().strip("[]").strip()
+        earlier = by_id.get(same)
         if earlier is not None:
             learned.repeats.append(replace(earlier, quotes=(*earlier.quotes, heard)))
         else:
