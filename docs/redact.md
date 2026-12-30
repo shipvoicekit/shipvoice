@@ -57,7 +57,8 @@ LiveKit runs `on_session_end` after the session has closed, with five minutes to
 turns of the call's history go through the redactor and `save` gets only the masked text. If redaction fails, `save` is
 not called: `on_failure` gets the kind of error and no text, and the log line names only that kind. The transcript is
 then not kept, so use `on_failure` to know about it. `names` can be a function of `ctx`, read at the end of the call,
-for a caller the agent only learned during it.
+for a caller the agent only learned during it. `save`, `on_failure` and a `names` function must be module-level
+functions, not lambdas: LiveKit pickles them to start each job's process.
 
 This covers the transcript your own code keeps, read from `session.history`, wherever the agent and the media server
 run, self-hosted ones included. `session.history` itself is not changed.
