@@ -113,6 +113,20 @@ pub fn is_filler(t: Token) -> bool {
     }
 }
 
+/// The token after a short aside ("I think", "hold on") at token i, or i.
+pub fn after_aside(ts: Vec<Token>, i: u64) -> u64 {
+    if word_in(ts, i, ["wait"]) { return i + 1 }
+    for p in [["i", "think"], ["i", "believe"], ["hold", "on"], ["hang", "on"]] {
+        let a: u64 = after_phrase(ts, i, p)
+        if a > i { return a }
+    }
+    for p in [["let", "me", "see"], ["let", "me", "check"], ["just", "a", "second"], ["just", "a", "sec"], ["just", "a", "moment"]] {
+        let a: u64 = after_phrase(ts, i, p)
+        if a > i { return a }
+    }
+    i
+}
+
 /// Splits a line into tokens. Bytes 128 and up count as word bytes, so every cut sits on an
 /// ASCII byte and slicing never splits a UTF-8 scalar.
 pub fn tokenize(s: str) -> Vec<Token> {

@@ -1,7 +1,7 @@
 """Run one redactor on the comparison calls, or time it on a one-hour call.
 
-python run.py score TOOL    how many of the marked values it masks in calls.json, and what it masks by mistake
-python run.py time TOOL     load time, run time and peak memory on hour.jsonl
+python run.py score TOOL [FILE]    how many of the marked values it masks in calls.json or FILE, and what it masks by mistake
+python run.py time TOOL            load time, run time and peak memory on hour.jsonl
 
 TOOL is localredactor, presidio, scrubadub or gliner. README.md has the command for each.
 """
@@ -137,8 +137,8 @@ def unmark(turn: str) -> tuple[str, list[Span]]:
     return text + turn[last:], spans
 
 
-def score(tool: str) -> None:
-    data = json.loads((HERE / "calls.json").read_text(encoding="utf-8"))
+def score(tool: str, calls: str) -> None:
+    data = json.loads((HERE / calls).read_text(encoding="utf-8"))
     run = TOOLS[tool]()
     kinds: dict[str, list[int]] = {}
     misses, false = [], []
@@ -211,10 +211,12 @@ def timed(tool: str) -> None:
 
 
 if __name__ == "__main__":
-    if (
-        len(sys.argv) != 3
-        or sys.argv[1] not in ("score", "time")
-        or sys.argv[2] not in TOOLS
-    ):
+    args = sys.argv[1:]
+    if len(args) < 2 or args[1] not in TOOLS:
         sys.exit(__doc__)
-    {"score": score, "time": timed}[sys.argv[1]](sys.argv[2])
+    if args[0] == "score" and len(args) <= 3:
+        score(args[1], args[2] if len(args) == 3 else "calls.json")
+    elif args[0] == "time" and len(args) == 2:
+        timed(args[1])
+    else:
+        sys.exit(__doc__)

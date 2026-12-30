@@ -20,6 +20,8 @@ pub struct Patterns {
     pub postal: regex.Matcher
     pub licence: regex.Matcher
     pub names: Vec<NameForm>
+    /// The same names word by word, to find them misheard or spelled out.
+    pub people: Vec<Vec<Vec<u32>>>
 }
 
 /// Settings that change what gets masked.
@@ -53,7 +55,7 @@ pub fn Patterns.build(names: Vec<str>) -> Patterns fails { regex.Refused } {
     let postal: regex.Matcher = regex.Matcher.compile("\\b[ABCEGHJ-NPRSTVXYabceghj-nprstvxy][0-9][A-Za-z][ -]?[0-9][A-Za-z][0-9]\\b", o)?
     // Ontario and Quebec licences have a shape nothing else has
     let licence: regex.Matcher = regex.Matcher.compile("\\b[A-Za-z][0-9]{4}[ -]?([0-9]{5}[ -]?[0-9]{5}|[0-9]{6}[ -]?[0-9]{2})\\b", o)?
-    Patterns { email, spoken_email, half_email, plain_email, passport, postal, licence, names: name_forms(names) }
+    Patterns { email, spoken_email, half_email, plain_email, passport, postal, licence, names: name_forms(names), people: name_words(names) }
 }
 
 /// Luhn checksum, used by SIN and payment card numbers.
@@ -173,12 +175,40 @@ pub struct Run {
 
 /// The run that starts at token i. Without fillers, parts join only across up to two glue
 /// tokens (",", "-", "dash"); with fillers, across up to six glue or filler tokens.
-pub fn scan_run(ts: Vec<Token>, i: u64, fillers: bool) -> Run {
+pub fn scan_run(ts: Vec<Token>, i: u64, fillers: bool) -> Run { scan(ts, [], i, fillers) }
+
+/// The run that starts at token i, across fillers and also across an aside that ends a turn:
+/// "seven three two I think", "Okay", "eight one five".
+priv fn scan_parts(ts: Vec<Token>, turn_of: Vec<u64>, i: u64) -> Run { scan(ts, turn_of, i, true) }
+
+/// Are the parts of a run years, or sums of money, and not groups of one number? "It was 2019 I
+/// think", "2020 maybe"; "balance was 2000 I think", "3000 now". Only a bank account can look
+/// like this: the other kinds have a fixed length.
+priv fn are_amounts(ts: Vec<Token>, turn_of: Vec<u64>, first: u64, last: u64) -> bool {
+    let k: u64 = first
+    while k > 0 && first - k < 5 && turn_of[k - 1] == turn_of[first] {
+        k -= 1
+        if word_in(ts, k, ["paid", "pay", "balance", "owe", "owed", "owing", "opened", "since", "had", "spent", "cost", "costs", "worth", "deposited", "transferred", "around", "about"]) { return true }
+    }
+    let i: u64 = first
+    while i <= last {
+        if ts[i].kind == TokenKind.Number {
+            let r: Run = scan_run(ts, i, false)
+            if !is_year(r.d) { return false }
+            i = r.last
+        }
+        i += 1
+    }
+    true
+}
+
+/// With turn_of, asides count too.
+priv fn scan(ts: Vec<Token>, turn_of: Vec<u64>, i: u64, fillers: bool) -> Run {
     let n: u64 = ts.len()
     let last: u64 = i
     let d: str = ts[i].digits.clone()
     let j: u64 = i + 1
-    let room: u64 = if fillers { 6 } else { 2 }
+    let room: u64 = if !turn_of.is_empty() { 9 } else if fillers { 6 } else { 2 }
     while j < n {
         if ts[j].kind == TokenKind.Number {
             d.push(ts[j].digits)
@@ -188,7 +218,19 @@ pub fn scan_run(ts: Vec<Token>, i: u64, fillers: bool) -> Run {
             if fillers && d.len() > 19 { break }
         } else {
             let k: u64 = j
-            while k < n && k - j < room && (is_number_glue(ts[k]) || (fillers && is_filler(ts[k]))) { k += 1 }
+            while k < n && k - j < room {
+                if is_number_glue(ts[k]) || (fillers && is_filler(ts[k])) {
+                    k += 1
+                    continue
+                }
+                if turn_of.is_empty() { break }
+                let past: u64 = after_aside(ts, k)
+                if past == k { break }
+                let next: u64 = past
+                while next < n && ts[next].kind == TokenKind.Separator { next += 1 }
+                if next >= n || turn_of[next] == turn_of[k] { break }
+                k = next
+            }
             if k > j && k < n && ts[k].kind == TokenKind.Number { j = k } else { break }
         }
     }
@@ -208,12 +250,45 @@ pub fn classify_clued(d: str, c: Clues, opts: Options) -> str {
     ""
 }
 
+priv struct Known {
+    label: str
+    d: str
+    at: u64
+}
+
+/// "609, thanks", "ending in 9010?": is d the last group of the number masked just before? It
+/// is one only on its own in a sentence or after "ending in" and the like, and not after
+/// another question: "Room 100" and "How many?", "100" are not.
+priv fn reads_back(ts: Vec<Token>, turn_of: Vec<u64>, known: Known, d: str, first: u64, last: u64) -> bool {
+    if d.len() < 3 || d.len() >= known.d.len() || !known.d.ends_with(d) { return false }
+    let turn: u64 = turn_of[first]
+    if turn <= turn_of[known.at] || turn > turn_of[known.at] + 3 || asked_since(ts, turn_of, known.at, first, true) { return false }
+    let k: u64 = first
+    while k > 0 && first - k < 4 && turn_of[k - 1] == turn {
+        k -= 1
+        if word_in(ts, k, ["ending", "ends", "last"]) { return true }
+    }
+    if after_phrase(ts, last + 1, ["at", "the", "end"]) > last + 1 { return true }
+    let lo: u64 = first
+    while lo > 0 && turn_of[lo - 1] == turn && !ends_sentence(ts[lo - 1]) { lo -= 1 }
+    let hi: u64 = last + 1
+    while hi < ts.len() && turn_of[hi] == turn && !ends_sentence(ts[hi]) { hi += 1 }
+    for t in lo..hi {
+        if (t < first || t > last) && ts[t].kind != TokenKind.Separator && !is_filler(ts[t]) && !word_in(ts, t, ["so", "it's", "it’s", "that's", "that’s", "is", "correct"]) { return false }
+    }
+    true
+}
+
+priv fn ends_sentence(t: Token) -> bool { t.word == "." || t.word == "?" || t.word == "!" || t.word == ";" }
+
 /// Finds number runs: number tokens joined only by separators ("-", ",", "dash").
 /// Each run becomes one hit when `classify` names it.
 priv fn number_hits(ts: Vec<Token>, turn_of: Vec<u64>, opts: Options, mut hits: Vec<Hit>) {
     let n: u64 = ts.len()
     let at: Vec<Clues> = clues_at_each(ts)
     let found: u64 = 0
+    // the last number masked, to know a group of it that is read back
+    let known: Known = Known { label: "", d: "", at: 0 }
     let i: u64 = 0
     while i < n {
         if ts[i].kind != TokenKind.Number {
@@ -240,14 +315,32 @@ priv fn number_hits(ts: Vec<Token>, turn_of: Vec<u64>, opts: Options, mut hits: 
         let prev_word: str = if first > 0 { ts[first - 1].word.clone() } else { "" }
         let short_bank: bool = prev_word == "institution" || prev_word == "transit" || prev_word == "branch"
         if label.is_empty() { label = classify(d, c, short_bank, opts) }
+        // "seven three two I think", "Okay", "eight one five": only when what came before the
+        // aside is not already a whole number of its kind
+        if label.is_empty() || label == "NUMBER" || label == "BANK_ACCOUNT" || (label == "CARD" && !luhn_ok(d)) {
+            let parts: Run = scan_parts(ts, turn_of, i)
+            if parts.last > last && !is_amount(ts, first, parts.last) {
+                let whole: str = classify_clued(parts.d, wide_clues(at, turn_of, first, parts.last, found), opts)
+                if !whole.is_empty() && !(whole == "BANK_ACCOUNT" && are_amounts(ts, turn_of, first, parts.last)) {
+                    label = whole
+                    last = parts.last
+                    d = parts.d.clone()
+                }
+            }
+        }
         // "area code 416, then 555 0123"
         let after_area_code: bool = first >= 2 && prev_word == "code" && ts[first - 2].word == "area"
         if label.is_empty() && after_area_code && d.len() == 3 && opts.mask_phones { label = "PHONE" }
         if label.is_empty() && d.len() == 7 && opts.mask_phones && has_pair(ts, if first > 12 { first - 12 } else { 0 }, first, "area", "code") { label = "PHONE" }
         // "put 12000 dollars in the account"
-        if d.len() <= 8 && is_amount(ts, first, last) { label = "" }
+        if d.len() <= 8 && is_amount(ts, first, last) { label = "" } else if label.is_empty() && reads_back(ts, turn_of, known, d, first, last) {
+            hits.push(Hit { lo: ts[first].lo, hi: ts[last].hi, label: known.label.clone() })
+            i = last + 1
+            continue
+        }
         if !label.is_empty() {
             found = last + 1
+            known = Known { label: label.clone(), d: d.clone(), at: last }
             let lo: u64 = ts[first].lo
             // spoken passport: "A B one two three..." pulls the letters in
             if label == "PASSPORT" {
@@ -283,14 +376,46 @@ priv fn plain_email_hits(m: regex.Matcher, s: str, ts: Vec<Token>, turn_of: Vec<
         while k < ts.len() && ts[k].lo < h.lo { k += 1 }
         if k >= ts.len() { return }
         if word_in(ts, k, ["us", "me", "look", "looking", "online", "site", "website", "page", "here", "it", "is", "are"]) { continue }
+        if email_named(ts, turn_of, k) { hits.push(h.clone()) }
+    }
+}
+
+/// Did an email come up before token k, in its turn or the one before?
+priv fn email_named(ts: Vec<Token>, turn_of: Vec<u64>, k: u64) -> bool {
+    let j: u64 = k
+    while j > 0 && turn_of[j - 1] + 1 >= turn_of[k] {
+        j -= 1
+        if word_in(ts, j, ["email", "emails", "mail"]) { return true }
+    }
+    false
+}
+
+/// Words that come before an email address and are not part of it.
+priv fn leads_to_email(ts: Vec<Token>, i: u64) -> bool {
+    word_in(ts, i, ["it", "it's", "it’s", "its", "is", "are", "was", "that's", "that’s", "to", "at", "on", "in", "from", "for", "with", "and", "or", "so", "the", "a", "an", "my", "his", "her", "our", "their", "your", "me", "him", "them", "us", "i", "i'm", "i’m", "you", "we", "he", "she", "they", "email", "emails", "mail", "address", "send", "sent", "use", "try", "write", "reach", "contact", "yes", "yeah", "yep", "sure", "okay", "ok", "no", "sorry", "actually", "um", "uh", "well", "just", "please", "be", "would", "should", "can", "will", "account", "called", "name"])
+}
+
+/// Is the name before the "at" at token k one plain word? "john.doe at" and "john@" are whole.
+priv fn is_plain_local(ts: Vec<Token>, k: u64) -> bool {
+    k + 1 < ts.len() && (ts[k].kind == TokenKind.Word || ts[k].kind == TokenKind.Number) && ts[k + 1].word == "at"
+}
+
+/// "john doe at example.com": a space heard for the dot leaves the first words outside. When an
+/// email came up, up to three words right before the address belong to it, unless they are
+/// part of a sentence: "I bought shoes at example.com".
+priv fn widen_emails(ts: Vec<Token>, turn_of: Vec<u64>, mut hits: Vec<Hit>) {
+    let k: u64 = 0
+    hits.sort_by { a, b => a.lo.cmp(b.lo) }
+    for h in mut hits {
+        if h.label != "EMAIL" { continue }
+        while k < ts.len() && ts[k].lo < h.lo { k += 1 }
+        if k >= ts.len() { return }
+        if !is_plain_local(ts, k) || !email_named(ts, turn_of, k) { continue }
         let j: u64 = k
-        while j > 0 && turn_of[j - 1] + 1 >= turn_of[k] {
-            j -= 1
-            if word_in(ts, j, ["email", "emails", "mail"]) {
-                hits.push(h.clone())
-                break
-            }
-        }
+        while j > 0 && k - j < 3 && turn_of[j - 1] == turn_of[k] && (ts[j - 1].kind == TokenKind.Word || ts[j - 1].kind == TokenKind.Number) && !leads_to_email(ts, j - 1) { j -= 1 }
+        let starts: bool = j == 0 || turn_of[j - 1] != turn_of[k] || ts[j - 1].kind == TokenKind.Separator || ts[j - 1].kind == TokenKind.Other || leads_to_email(ts, j - 1)
+        let subject: bool = j > 0 && turn_of[j - 1] == turn_of[k] && word_in(ts, j - 1, ["i", "we", "you", "he", "she", "they"])
+        if starts && !subject { h.lo = ts[j].lo }
     }
 }
 
@@ -306,10 +431,12 @@ pub fn find_hits(s: str, p: Patterns, opts: Options) -> Vec<Hit> {
     regex_hits(p.passport, s, "PASSPORT", mut hits)
     if opts.mask_postal { regex_hits(p.postal, s, "POSTAL_CODE", mut hits) }
     for h in name_spans(s, p.names) { hits.push(h.clone()) }
+    misheard_hits(s, p.people, mut hits)
     regex_hits(p.licence, s, "DRIVERS_LICENCE", mut hits)
     let ts: Vec<Token> = tokenize(s)
     let turn_of: Vec<u64> = turn_numbers(s, ts)
     if opts.mask_emails { plain_email_hits(p.plain_email, s, ts, turn_of, mut hits) }
+    if opts.mask_emails { widen_emails(ts, turn_of, mut hits) }
     asked_hits(ts, turn_of, mut hits)
     if opts.mask_addresses { address_hits(s, ts, turn_of, mut hits) }
     if opts.mask_postal { spoken_postal_hits(ts, mut hits) }

@@ -1,0 +1,161 @@
+namespace redact
+
+// Names that speech to text heard wrong: "John Dough" for John Doe, "Pria Raman" for Priya
+// Raman. A name counts only whole, every part in its place, with capitals, because one part
+// that merely sounds like it is too weak a sign. Also names spelled out: "D O E".
+
+/// A word of the text, folded as names are, and the bytes it spans.
+priv struct Heard {
+    lo: u64
+    hi: u64
+    code: Vec<u32>
+    capital: bool
+    common: bool
+    /// Only spaces or hyphens sit between this word and the one before.
+    joined: bool
+    /// Only spaces, hyphens, dots or commas do, as in "D. O. E.".
+    near: bool
+}
+
+priv fn heard_words(s: str) -> Vec<Heard> {
+    let cs: Chars = chars_of(s)
+    let n: u64 = cs.code.len()
+    let out: Vec<Heard> = []
+    let joined: bool = false
+    let near: bool = false
+    let i: u64 = 0
+    while i < n {
+        let c: u32 = cs.code[i]
+        if !is_letter(c) {
+            if !is_name_sep(c) { joined = false }
+            // "." and ","
+            if !is_name_sep(c) && c != 46 && c != 44 { near = false }
+            i += 1
+            continue
+        }
+        let from: u64 = i
+        let code: Vec<u32> = []
+        while i < n && (is_letter(cs.code[i]) || fold_char(cs.code[i]) == 39) {
+            if !is_mark(cs.code[i]) && fold_char(cs.code[i]) != 39 { code.push(fold_char(cs.code[i])) }
+            i += 1
+        }
+        out.push(Heard { lo: cs.at[from], hi: cs.at[i], code, capital: fold_char(c) != c, common: is_common(std.text.ascii_lower_str(s[cs.at[from]..cs.at[i]].clone())), joined, near })
+        joined = true
+        near = true
+    }
+    out
+}
+
+/// Words too common to be a misheard name: "Hi John Does that work".
+priv fn is_common(w: str) -> bool {
+    match w {
+        "do" | "does" | "did" | "done" | "don't" | "don’t" | "dont" | "doesn't" | "doesn’t" | "didn't" | "didn’t" | "due" | "down" | "day" | "days" | "dear" | "my" | "me" | "many" | "more" | "most" | "must" | "make" | "made" | "might" | "mine" | "mail" | "let" | "let's" | "let’s" | "less" | "like" | "look" | "late" | "later" | "and" | "any" | "an" | "are" | "as" | "at" | "am" | "all" | "also" | "ask" | "be" | "been" | "but" | "by" | "can" | "could" | "come" | "call" | "for" | "from" | "get" | "go" | "going" | "got" | "good" | "had" | "has" | "have" | "he" | "her" | "here" | "hi" | "hey" | "him" | "his" | "how" | "if" | "in" | "is" | "it" | "it's" | "it’s" | "its" | "just" | "know" | "need" | "new" | "next" | "no" | "not" | "now" | "of" | "off" | "okay" | "on" | "one" | "or" | "our" | "out" | "over" | "please" | "right" | "said" | "say" | "see" | "she" | "should" | "so" | "some" | "sorry" | "sure" | "take" | "tell" | "thank" | "thanks" | "that" | "the" | "their" | "them" | "then" | "there" | "they" | "this" | "to" | "today" | "too" | "up" | "us" | "very" | "want" | "was" | "way" | "we" | "well" | "were" | "what" | "when" | "where" | "which" | "while" | "who" | "why" | "will" | "with" | "would" | "yes" | "yeah" | "you" | "your" => true
+        _ => false
+    }
+}
+
+/// A name as the words it is made of, folded.
+pub fn name_words(names: Vec<str>) -> Vec<Vec<Vec<u32>>> {
+    let out: Vec<Vec<Vec<u32>>> = []
+    for n in names {
+        let words: Vec<Vec<u32>> = []
+        for w in heard_words(n) { words.push(w.code.clone()) }
+        if !words.is_empty() { out.push(move words) }
+    }
+    out
+}
+
+/// A word written closer to how it sounds: "ph" is "f", "gh" is silent, "c" and "q" are "k",
+/// "y" is "i", "z" is "s", double letters are one, and a last "e" is dropped.
+priv fn sound(w: Vec<u32>) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let k: u64 = 0
+    while k < w.len() {
+        let c: u32 = w[k]
+        let before_h: bool = k + 1 < w.len() && w[k + 1] == 104
+        k += 1
+        // "gh"
+        if c == 103 && before_h {
+            k += 1
+            continue
+        }
+        if c == 112 && before_h {
+            c = 102
+            k += 1
+        } else if c == 99 || c == 113 {
+            c = 107
+        } else if c == 121 {
+            c = 105
+        } else if c == 122 {
+            c = 115
+        }
+        if out.is_empty() || out[out.len() - 1] != c { out.push(c) }
+    }
+    if out.len() > 2 && out[out.len() - 1] == 101 { let _e: u32 = out.pop() ?? 0 }
+    out
+}
+
+/// How many letters to add, drop or change to get from a to b.
+priv fn distance(a: Vec<u32>, b: Vec<u32>) -> u64 {
+    let row: Vec<u64> = []
+    for k in 0..=b.len() { row.push(k) }
+    for i in 0..a.len() {
+        let corner: u64 = row[0]
+        row[0] = i + 1
+        for j in 0..b.len() {
+            let above: u64 = row[j + 1]
+            let change: u64 = if a[i] == b[j] { corner } else { corner + 1 }
+            row[j + 1] = std.num.min(change, std.num.min(above, row[j]) + 1)
+            corner = above
+        }
+    }
+    row[b.len()]
+}
+
+/// 0 when the word is the part itself, 1 when it sounds like it, 2 when it is close to it, and
+/// 3 when it is another word.
+priv fn unlike(part: Vec<u32>, w: Heard) -> u64 {
+    if part == w.code { return 0 }
+    if !w.capital || w.common || part.len() < 3 || w.code.len() < 2 || w.code.len() > part.len() + 3 { return 3 }
+    let a: Vec<u32> = sound(part)
+    let b: Vec<u32> = sound(w.code)
+    if a.is_empty() || b.is_empty() || a[0] != b[0] { return 3 }
+    if distance(a, b) <= 1 { return 1 }
+    if distance(part, w.code) <= 2 { return 2 }
+    3
+}
+
+/// Every place where a whole name was misheard, or a part of it was spelled out.
+pub fn misheard_hits(s: str, people: Vec<Vec<Vec<u32>>>, mut hits: Vec<Hit>) {
+    if people.is_empty() { return }
+    let ws: Vec<Heard> = heard_words(s)
+    for name in people {
+        for i in 0..ws.len() {
+            if name.len() >= 2 && i + name.len() <= ws.len() {
+                let exact: u64 = 0
+                let worst: u64 = 0
+                for k in 0..name.len() {
+                    let u: u64 = if k > 0 && !ws[i + k].joined { 3 } else { unlike(name[k], ws[i + k]) }
+                    if u == 0 { exact += 1 }
+                    worst = std.num.max(worst, u)
+                    if u == 3 { break }
+                }
+                // one part has to be right before another may be further off
+                if worst == 1 || (worst == 2 && exact > 0) { hits.push(Hit { lo: ws[i].lo, hi: ws[i + name.len() - 1].hi, label: "NAME" }) }
+            }
+            for part in name {
+                if part.len() >= 3 && i + part.len() <= ws.len() && spells(part, ws, i) {
+                    hits.push(Hit { lo: ws[i].lo, hi: ws[i + part.len() - 1].hi, label: "NAME" })
+                }
+            }
+        }
+    }
+}
+
+/// Do the words from i on spell part, a letter each?
+priv fn spells(part: Vec<u32>, ws: Vec<Heard>, i: u64) -> bool {
+    for k in 0..part.len() {
+        if ws[i + k].code.len() != 1 || ws[i + k].code[0] != part[k] || (k > 0 && !ws[i + k].near) { return false }
+    }
+    true
+}

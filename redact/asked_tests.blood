@@ -70,3 +70,80 @@ test "a value read back another way, or corrected" {
     assert call(["Card number?", "4111 1111 1111 1111", "Expiry?", "12 27", "December 2027?", "sorry, 11 27"])? == "Card number? | [CARD] | Expiry? | [CARD_EXPIRY] | [CARD_EXPIRY]? | sorry, [CARD_EXPIRY]"
     assert call(["CVV?", "123", "Thanks.", "sorry, 124"])? == "CVV? | [CVV] | Thanks. | sorry, [CVV]"
 }
+
+test "an expiry and a birth year given in two answers" {
+    assert call(["Card expiry?", "November", "Of which year?", "2031", "See you in November."])? == "Card expiry? | [CARD_EXPIRY] | Of which year? | [CARD_EXPIRY] | See you in November."
+    assert call(["Card expiry?", "oh six", "And the year?", "thirty", "That is 30 dollars."])? == "Card expiry? | [CARD_EXPIRY] | And the year? | [CARD_EXPIRY] | That is 30 dollars."
+    assert call(["Date of birth?", "March 9", "And the year?", "it's seventy eight"])? == "Date of birth? | [DATE_OF_BIRTH] | And the year? | it's [DATE_OF_BIRTH]"
+    assert call(["Date of birth?", "March 9", "What year?", "'93"])? == "Date of birth? | [DATE_OF_BIRTH] | What year? | [DATE_OF_BIRTH]"
+    assert call(["Date of birth?", "March 9", "How many guests?", "eighty five"])? == "Date of birth? | [DATE_OF_BIRTH] | How many guests? | eighty five"
+}
+
+test "a number in parts with an aside after a part, and its last group read back" {
+    assert call(["Your SIN?", "zero four six I think", "Okay", "four five four hold on", "Sure", "two eight six", "286, thanks"])? == "Your SIN? | [SIN] | Okay | [SIN] | Sure | [SIN] | [SIN], thanks"
+    assert call(["Your phone number?", "416 555 let me see", "Sure", "0123", "Ending in 0123?", "yes, and I owe 123 dollars"])? == "Your phone number? | [PHONE] | Sure | [PHONE] | Ending in [PHONE]? | yes, and I owe 123 dollars"
+    assert call(["Hi", "order 555 hold on 1234"])? == "Hi | order 555 hold on 1234"
+}
+
+test "an aside after a whole number does not join the next turn" {
+    let t: Transcript = Transcript { turns: [
+        Turn { speaker: "agent", text: "Your card is on file. What is your SIN?" },
+        Turn { speaker: "caller", text: "it's 046 454 286 I think" },
+        Turn { speaker: "caller", text: "2024 was hard" },
+    ] }
+    let r: Report = redact_transcript(t, Patterns.build([])?, Options {})
+    assert r.turns[1].text == "it's [SIN] I think"
+    assert r.turns[2].text == "2024 was hard"
+}
+
+test "an email with a space in its name" {
+    assert call(["Your email?", "it's john doe at example.com"])? == "Your email? | it's [EMAIL]"
+    assert call(["Your email?", "send it to billing desk 2 at example dot com"])? == "Your email? | send it to [EMAIL]"
+    assert call(["Hi", "john doe at example.com"])? == "Hi | john doe at example.com"
+}
+
+test "another question closes an open expiry or birth year" {
+    for c in [["Card expiry?", "not sure", "How many guests?", "five"], ["When does your card expire?", "I don't have it", "When do you want to come?", "May"]] {
+        let want: str = "${c[0]} | ${c[1]} | ${c[2]} | ${c[3]}"
+        assert call(c)? == want
+    }
+    assert call(["Card expiry?", "April", "How old are you?", "forty five"])? == "Card expiry? | [CARD_EXPIRY] | How old are you? | forty five"
+    assert call(["Date of birth?", "March 9", "Thanks. What's your unit?", "22"])? == "Date of birth? | [DATE_OF_BIRTH] | Thanks. What's your unit? | 22"
+    assert call(["Card expiry?", "11", "Of what?", "30"])? == "Card expiry? | [CARD_EXPIRY] | Of what? | [CARD_EXPIRY]"
+    assert call(["When does the card expire?", "May I ask why?"])? == "When does the card expire? | May I ask why?"
+}
+
+test "the same last digits in another number stay" {
+    assert call(["Your phone?", "416 555 0911", "Call 911 if it is urgent"])? == "Your phone? | [PHONE] | Call 911 if it is urgent"
+    assert call(["Your phone?", "416 555 0100", "Room 100 is on the left"])? == "Your phone? | [PHONE] | Room 100 is on the left"
+    assert call(["Your phone?", "416 555 0123", "Order 123 is ready"])? == "Your phone? | [PHONE] | Order 123 is ready"
+    assert call(["Your phone?", "416 555 2024", "What year?", "2024"])? == "Your phone? | [PHONE] | What year? | 2024"
+}
+
+test "years and amounts with an aside are not one number" {
+    assert call(["Did you check the bank account?", "it was 2019 I think", "Okay", "2020 maybe"])? == "Did you check the bank account? | it was 2019 I think | Okay | 2020 maybe"
+    assert call(["Your account?", "balance was 2000 I think", "Okay", "3000 now"])? == "Your account? | balance was 2000 I think | Okay | 3000 now"
+    assert call(["Account number?", "I paid 1500 let me see", "Okay", "2300 this month"])? == "Account number? | I paid 1500 let me see | Okay | 2300 this month"
+}
+
+test "words of a sentence are not part of an email" {
+    assert call(["Your email?", "I bought two shoes at example.com"])? == "Your email? | I bought two [EMAIL]"
+    assert call(["Email the meeting notes to john@example.com", "ok"])? == "Email the meeting notes to [EMAIL] | ok"
+}
+
+test "a question about the number itself does not split it" {
+    for q in ["Got it. When you are ready.", "How many digits is that?", "Okay, how does it continue?", "Sorry, how much of that did I get?", "The unit number too?", "And how many left?", "Sorry, how much was that?", "Is that your unit?"] {
+        assert call(["What's your SIN?", "046 454", q.clone(), "286"])? == "What's your SIN? | [SIN] | ${q} | [SIN]"
+        assert call(["What's your card number?", "4111 1111", q.clone(), "1111 1111"])? == "What's your card number? | [CARD] | ${q} | [CARD]"
+    }
+    assert call(["Your card?", "I had it here, 4111 1111 I think", "okay", "1111 1111"])? == "Your card? | I had it here, [CARD] | okay | [CARD]"
+}
+
+test "a birth year read back in halves" {
+    assert call(["Date of birth?", "March 9", "Okay, 19?", "1980"])? == "Date of birth? | [DATE_OF_BIRTH] | Okay, [DATE_OF_BIRTH]? | [DATE_OF_BIRTH]"
+}
+
+test "a question about something else ends the number" {
+    assert call(["Your phone?", "416 555 0100", "How many people?", "100"])? == "Your phone? | [PHONE] | How many people? | 100"
+    assert call(["Your SIN?", "046 454 286", "Your unit?", "286"])? == "Your SIN? | [SIN] | Your unit? | 286"
+}

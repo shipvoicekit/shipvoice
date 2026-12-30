@@ -172,6 +172,8 @@ pub fn asked_hits(ts: Vec<Token>, turn_of: Vec<u64>, mut hits: Vec<Hit>) {
     let licence: Open = Open {}
     // "January 5th", "And the year?", "1984"
     let year: Open = Open {}
+    // "November", "Of which year?", "2031"
+    let expiry_year: Open = Open {}
     let paying: Open = Open {}
     let said: Vec<Said> = []
     // the last number and date passed, for "123 is the CVV"
@@ -231,6 +233,27 @@ pub fn asked_hits(ts: Vec<Token>, turn_of: Vec<u64>, mut hits: Vec<Hit>) {
 
         // "January 5th", "When did you arrive?", "2019"
         if year.on && turn > year.turn && word_in(ts, i, ["when", "where", "how", "did", "since"]) { year.on = false }
+
+        // an expiry or a date of birth given in two answers
+        if is_open(expiry, turn) && !asked_since(ts, turn_of, expiry.at, i, false) && month_alone(ts, turn_of, i) is .Some(m) {
+            hits.push(Hit { lo: ts[i].lo, hi: ts[m].hi, label: "CARD_EXPIRY" })
+            expiry.on = false
+            expiry_year = Open { on: true, at: i, turn, turns: 4 }
+            i = m + 1
+            continue
+        }
+        if (is_open(year, turn) && turn > year.turn) || (is_open(expiry_year, turn) && turn > expiry_year.turn) {
+            let birth_year: bool = is_open(year, turn) && turn > year.turn
+            let asked: bool = asked_since(ts, turn_of, if birth_year { year.at } else { expiry_year.at }, i, false)
+            if !asked && year_alone(ts, turn_of, i) is .Some(last) {
+                hits.push(Hit { lo: ts[i].lo, hi: ts[last].hi, label: if birth_year { "DATE_OF_BIRTH" } else { "CARD_EXPIRY" } })
+                // "Okay, 19?" is the start of 1980, so the question stays open
+                let half: bool = ts[i].digits == "19" || ts[i].digits == "20"
+                if !birth_year { expiry_year.on = false } else if !half { year.on = false }
+                i = last + 1
+                continue
+            }
+        }
 
         // a date
         let date: Option<DateRun> = named_date(ts, i)
@@ -323,6 +346,61 @@ pub fn asked_hits(ts: Vec<Token>, turn_of: Vec<u64>, mut hits: Vec<Hit>) {
         }
         i = r.last + 1
     }
+}
+
+/// Was another question asked in the turns between token from and token i? "Of which year?" and
+/// "Sorry?" stay on a month, a year or a date, so they count only with any.
+pub fn asked_since(ts: Vec<Token>, turn_of: Vec<u64>, from: u64, i: u64, any: bool) -> bool {
+    let k: u64 = from
+    while k < i && turn_of[k] == turn_of[from] { k += 1 }
+    while k < i && turn_of[k] < turn_of[i] {
+        let turn: u64 = turn_of[k]
+        let question: bool = false
+        let same: bool = false
+        let short: bool = true
+        while k < i && turn_of[k] == turn {
+            if ts[k].word == "?" || word_in(ts, k, ["when", "what", "which", "how", "where", "who", "what's", "what’s"]) { question = true }
+            if word_in(ts, k, ["month", "year", "date", "birth", "birthday", "born", "dob"]) || is_expiry_word(ts, k) { same = true }
+            if ts[k].kind == TokenKind.Word && !is_filler(ts[k]) && !word_in(ts, k, ["of", "what", "which", "one", "when", "sorry", "pardon", "the", "that", "again", "ready", "excuse", "me"]) { short = false }
+            k += 1
+        }
+        if question && (any || !(same || short)) { return true }
+    }
+    false
+}
+
+/// The last token of a month that is all its turn says: "November", "oh six".
+priv fn month_alone(ts: Vec<Token>, turn_of: Vec<u64>, i: u64) -> Option<u64> {
+    if month_number(ts[i].word) > 0 { return if is_answer(ts, turn_of, i, i) { .Some(i) } else { .None } }
+    if ts[i].kind != TokenKind.Number { return .None }
+    let r: Run = scan_run(ts, i, false)
+    if r.d.len() > 2 { return .None }
+    let m: u64 = number_at(r.d, 0, r.d.len())
+    if m >= 1 && m <= 12 && is_answer(ts, turn_of, i, r.last) { return .Some(r.last) }
+    .None
+}
+
+/// The last token of a year that is all its turn says: "seventy eight", "'93", "2031".
+priv fn year_alone(ts: Vec<Token>, turn_of: Vec<u64>, i: u64) -> Option<u64> {
+    let last: u64 = i
+    if ts[i].kind == TokenKind.Number {
+        let r: Run = scan_run(ts, i, false)
+        if r.d.len() != 2 && !is_year(r.d) { return .None }
+        last = r.last
+    } else if short_year(ts[i].word).is_empty() { return .None }
+    if is_answer(ts, turn_of, i, last) { .Some(last) } else { .None }
+}
+
+/// Do tokens i to last answer a question, with nothing else in the turn but "it's", "in" and
+/// the like?
+pub fn is_answer(ts: Vec<Token>, turn_of: Vec<u64>, i: u64, last: u64) -> bool {
+    let k: u64 = i
+    while k > 0 && turn_of[k - 1] == turn_of[i] { k -= 1 }
+    while k < ts.len() && turn_of[k] == turn_of[i] {
+        if (k < i || k > last) && ts[k].kind != TokenKind.Separator && ts[k].kind != TokenKind.Other && !is_filler(ts[k]) && !word_in(ts, k, ["it's", "it’s", "is", "was", "that's", "that’s", "in", "of", "the", "year", "month", "so", "think", "sorry", "yes", "born", "says"]) && !(word_in(ts, k, ["i"]) && word_in(ts, k + 1, ["think"])) { return false }
+        k += 1
+    }
+    true
 }
 
 /// Is a payment card named after token i in the same turn ("the expiry date on the card")?

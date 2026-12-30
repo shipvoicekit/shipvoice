@@ -22,6 +22,27 @@ priv fn is_unit_word(ts: Vec<Token>, i: u64) -> bool {
     word_in(ts, i, ["unit", "apartment", "apt", "suite", "#", "penthouse", "floor", "buzzer"])
 }
 
+/// "290 Our Street", "1175 By Street": speech to text hears a street name as a plain word.
+/// Returns the token of the street type when the name at token i counts in spite of that: it is
+/// written as a name, or an address was asked for, and the address ends there. "5 The Street",
+/// "one Way Street" and "a 3 Day Road trip" are not addresses.
+priv fn misheard_end(s: str, ts: Vec<Token>, turn_of: Vec<u64>, i: u64, named: bool, number_len: u64) -> Option<u64> {
+    if word_in(ts, i, ["the", "a", "an", "way", "this", "that", "these", "those"]) { return .None }
+    let capital: bool = is_capital(s, ts[i])
+    let k: u64 = i + 1
+    // "Mile Creek Road"
+    while capital && k < ts.len() && k < i + 3 && ts[k].kind == TokenKind.Word && is_capital(s, ts[k]) && !is_plain_word(ts, k) && !is_misheard_type(ts, k) { k += 1 }
+    if k >= ts.len() || turn_of[k] != turn_of[i] || !is_misheard_type(ts, k) { return .None }
+    if !(capital && is_capital(s, ts[k])) && !(named && number_len >= 2) { return .None }
+    let after: u64 = k + 1
+    let ends: bool = after >= ts.len() || turn_of[after] != turn_of[k] || ts[after].kind != TokenKind.Word || is_direction(ts, after) || is_unit_word(ts, after)
+    if ends || (named && capital) { .Some(k) } else { .None }
+}
+
+priv fn is_misheard_type(ts: Vec<Token>, i: u64) -> bool {
+    is_street_type(ts, i) || word_in(ts, i, ["streets", "roads", "avenues", "lanes"])
+}
+
 /// Words that are not part of a street name, so "3 blocks down the street", "one way street"
 /// and "20 minutes from Main Street" are not addresses.
 priv fn is_plain_word(ts: Vec<Token>, i: u64) -> bool {
@@ -194,7 +215,12 @@ priv fn street_end(s: str, ts: Vec<Token>, turn_of: Vec<u64>, first: u64, next: 
         }
         // "350 5th Avenue", "88 Highway 7"
         if ts[k].kind == TokenKind.Number && words == 0 { break }
-        if is_plain_word(ts, k) { break }
+        if is_plain_word(ts, k) {
+            if words == 0 {
+                if misheard_end(s, ts, turn_of, k, named, number_len) is .Some(last) { end = last }
+            }
+            break
+        }
         if is_capital(s, ts[k]) { capital = true }
         words += 1
         k += 1

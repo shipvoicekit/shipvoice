@@ -20,6 +20,19 @@ test "streets that are not addresses" {
     }
 }
 
+test "street names heard as plain words" {
+    for a in ["416 Min Street, Unit 5", "290 Our Street, apartment 7", "1175 By Street", "64 Mile Avenue West", "1408 Four Mile Creek Road", "509 Day Streets"] {
+        let s: str = "my address is "
+        s.push(a)
+        assert line(s)? == "my address is [ADDRESS]"
+    }
+    assert line("I am at 32 Hours Lane, the blue door")? == "I am at [ADDRESS], the blue door"
+    assert line("my address is 290 our street")? == "my address is [ADDRESS]"
+    for s in ["I live 10 minutes away, we have 2 hour street parking", "a 3 Day Road trip", "the 2 Day Street Festival", "3 blocks from the road", "my address changed, it was 12 days street side"] {
+        assert line(s)? == s
+    }
+}
+
 test "postal codes read out" {
     assert line("M five V two T six")? == "[POSTAL_CODE]"
     assert line("it's M 5 V 2 T 6")? == "it's [POSTAL_CODE]"
