@@ -1,0 +1,22 @@
+namespace redact
+
+priv fn heard(s: str) -> str fails { regex.Refused } { redact_line(s, Patterns.build(["John Doe", "Priya Raman", "Katherine Lindqvist"])?, Options {}) }
+
+test "names speech to text got wrong" {
+    for n in ["John Dough", "John Doar", "Jon Doe", "Pria Raman", "Catherine Lindqvist", "Katherine Lindquist", "D O E", "D-O-E", "J. O. H. N."] {
+        let s: str = "this is "
+        s.push(n)
+        let want: str = if n.ends_with(".") { "this is [NAME]." } else { "this is [NAME]" }
+        assert heard(s)? == want
+    }
+}
+
+test "other names and words stay" {
+    assert heard("John does it, John Deere does not")? == "[NAME] does it, [NAME] Deere does not"
+    assert heard("Kathy and Paul met Joe Dunn")? == "Kathy and Paul met Joe Dunn"
+    assert heard("John. Done.")? == "[NAME]. Done."
+    assert heard("Hi John Does that work")? == "Hi [NAME] Does that work"
+    assert heard("Hi John Don't worry, is John Due at five?")? == "Hi [NAME] Don't worry, is [NAME] Due at five?"
+    assert redact_line("And Let me check", Patterns.build(["Ann Lee"])?, Options {}) == "And Let me check"
+    assert redact_line("Will My order come", Patterns.build(["Will May"])?, Options {}) == "[NAME] My order come"
+}

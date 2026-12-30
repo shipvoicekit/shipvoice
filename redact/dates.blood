@@ -72,7 +72,7 @@ priv fn is_hesitation(t: Token) -> bool {
 }
 
 /// The two digits of a year written "'84" or "’84", or "".
-priv fn short_year(w: str) -> str {
+pub fn short_year(w: str) -> str {
     let y: str = if w.starts_with("'") { w[1..w.len()].clone() } else if w.starts_with("’") { w["’".len()..w.len()].clone() } else { "" }
     if y.len() == 2 && y.byte(0) >= '0' && y.byte(0) <= '9' && y.byte(1) >= '0' && y.byte(1) <= '9' { return y }
     ""
@@ -206,7 +206,7 @@ priv struct Reading {
     day: u64
 }
 
-priv fn number_at(d: str, from: u64, len: u64) -> u64 {
+pub fn number_at(d: str, from: u64, len: u64) -> u64 {
     let v: u64 = 0
     for k in from..from + len { v = v * 10 + (d.byte(k) - '0').to_u64() }
     v

@@ -69,7 +69,7 @@ run, self-hosted ones included. `session.history` itself is not changed.
 | --- | --- |
 | `SIN` | 9 digits near "SIN" or "social insurance", or 9 digits that pass the Luhn check and do not start with 0 or 8 |
 | `CARD` | 13 to 19 digits that pass the Luhn check, or 12 to 19 digits near "card", "Visa" or "Mastercard" |
-| `CARD_EXPIRY` | A month and year ("09/27", "oh nine twenty seven", "April 2029") after a question about a card's expiry |
+| `CARD_EXPIRY` | A month and year ("09/27", "oh nine twenty seven", "April 2029") after a question about a card's expiry, also as two answers ("April", then "2029") |
 | `CVV` | 3 or 4 digits after "CVV" or "security code", or after "three digits on the back" once a card has come up |
 | `DATE_OF_BIRTH` | A date after "date of birth", "birthday" or "born", written or spoken. Later dates stay, unless they repeat or correct it |
 | `DRIVERS_LICENCE` | The letters and digits after "driver's licence", or a number in the Ontario or Quebec shape |
@@ -78,10 +78,10 @@ run, self-hosted ones included. `session.history` itself is not changed.
 | `HEALTH_CARD` | 10 digits near "OHIP" or "health card" |
 | `BANK_ACCOUNT` | 5 to 17 digits near "account", "transit" or "institution", and 3 or 4 right after "institution" or "transit" |
 | `PHONE` | A valid North American number, 7 digits near "phone", and "area code 416 ... 555 0123" |
-| `EMAIL` | Written, spoken as "john dot doe at example dot com", or half of each: "john.doe at example.com". A plain "john at example.com" only after an email came up |
+| `EMAIL` | Written, spoken as "john dot doe at example dot com", or half of each: "john.doe at example.com". A plain "john at example.com", or "john doe at example.com" with a space, only after an email came up |
 | `POSTAL_CODE` | A Canadian postal code |
-| `ADDRESS` | A number, a name and a street type ("416 Main Street, unit 5", "22B Baker Street", "77 rue Saint-Denis"), a PO box, or a number and a name after a question about an address |
-| `NAME` | Each name you pass and each part of it 3 letters or longer, whole words only, ignoring case and accents |
+| `ADDRESS` | A number, a name and a street type ("416 Main Street, unit 5", "22B Baker Street", "77 rue Saint-Denis"), a PO box, or a number and a name after a question about an address. Also a street name heard as a plain word ("416 Min Street") |
+| `NAME` | Each name you pass and each part of it 3 letters or longer, whole words only, ignoring case and accents. Also a full name heard slightly wrong ("John Dough", "Pria Raman") or spelled out ("D O E") |
 | `NUMBER` | Any other run of 9 or more digits |
 
 Speech to text writes numbers as words, so the redactor turns "zero", "oh", "double five", "four hundred sixteen" and
@@ -102,11 +102,17 @@ number?") and the caller reads it in parts, a reply of up to 10 words from the o
 break it: "Okay", "Next?", "Okay, zero four six." The reply is kept, except digits in it that read the number back,
 which are masked too. Otherwise digits never join across speakers.
 
+A part may end with an aside: "zero four six I think", "hold on", "let me see". When the last group of a number is read
+back within three turns, on its own ("286, thanks") or after "ending in", it is masked too.
+
 Names match whole words, ignoring case, accents (also when stored as separate marks) and apostrophes: "José
 García-López" also masks "JOSE GARCIA", "García" and "Lopez", and "O'Brien" masks "OBrien". Names in Chinese, Japanese,
 Korean and Thai match inside longer text, since those scripts have no spaces. A part shorter than 3 letters is masked
 only within the full name, so "Li Wu" masks "Li Wu" but not "Li" alone. A name that is also a common word ("Will May")
 masks that word everywhere.
+
+Speech to text also writes names wrong. With "John Doe" and "Priya Raman" passed in, "John Dough", "John Doar" and "Pria
+Raman" are masked: every part must be there, start with a capital, and sound or look like the one you passed.
 
 `LocalRedactor(keep_phones=True)` leaves phone numbers readable; `keep_emails`, `keep_postal`, `keep_addresses` and
 `keep_unknown_numbers` do the same for theirs.
@@ -177,9 +183,15 @@ model reads at once. They leave out loading: 0.4 s for this redactor, 1.7 s for 
 Memory is the peak of the whole Python process.
 
 The set is small, it is ours, and it is Canadian, so expect other scores on your calls. We fixed the false mask and one
-miss afterwards, so the redactor now scores 32 of 37 with none, but the first run is the fair number.
+miss afterwards, so the redactor now scores 32 of 37 with none, but the first run is the fair number. Since 0.28 it also
+masks a spelled out name, which makes 33.
 The calls, the
 script and what each tool printed are in [`redact/eval`](https://github.com/shipvoicekit/shipvoice/tree/main/redact/eval).
+
+A second set, `misheard.json`, has 44 calls with 66 values written the way speech to text gets them wrong: misheard
+streets and names, emails with spaces, numbers and dates given in parts. Version 0.27.1 caught 14 of the 66. The first
+run of the new rules caught 64, with 7 false masks. After fixes it catches 65, with 5, as many as 0.27.1. We wrote these calls for exactly
+the misses the new rules close, so read them as a check of those rules and not as a score to expect.
 
 **Where this redactor does better**
 
@@ -219,17 +231,21 @@ Used as hosted services, each of these receives the call, which may be fine if t
   Vietnamese letters such as "Đặng" do not mask "Dang".
 - Numbers with only a comma between them are read as one, because speech to text puts commas between the groups of a
   spoken number. "046 454 286, 416 555 0123" is masked whole as `NUMBER`, even with `keep_phones`.
-- A number read in parts is missed when the reply between the parts is longer than 10 words, or when other words follow
-  the digits ("zero four six I think").
-- When the agent reads back only the last group of a number ("286, thanks"), that group can stay readable.
+- A number read in parts is missed when the reply between the parts is longer than 10 words, or when words other than a
+  short aside follow the digits ("zero four six is the first part").
+- A misheard name is missed when it is far from the one you passed ("Shivon" for "Siobhan"), when only one part of it was
+  said, or when it is written without capitals.
 - Near a clue, years and amounts joined by "and" or split by a short reply can be masked too: after "your passport?",
   "it expired in 2019 and 2021" becomes "it expired [PASSPORT]".
 - A question that got no answer stays open for a while. If the caller will not give a date of birth, the next date they
   say can be masked, and a three-digit count after an unanswered "security code?" can be too.
 - After "do you have a driver's licence?", "I got it in 2015 and 2020" is masked. For a few turns after an expiry, the
   same digits as a time ("see you at 12 27") are masked.
-- An email read with a space keeps its first word: "john doe at example.com" becomes "john [EMAIL]".
-- An expiry said over two turns ("April", then "2029") is not caught, and neither is a birth year of two digits alone.
+- Someone else with nearly the same full name is masked too: "Joan Doe" when you passed "John Doe". So are the letters
+  of a short name in a list: "vitamins D, O, E".
+- An email with a space in it is masked whole only after an email came up. The words right before it can be masked too:
+  "email me, Friday morning works at example.com" loses "Friday morning works".
+- A month on its own can be masked after a question about an expiry that got no answer, until another question is asked.
 - Some provinces' licences start with letters from the holder's name. The letters can stay when the digits are masked.
 - An address with no street type ("123 Main") is caught only after a question about an address. City names stay. A
   phrase such as "1200 Bay Street parking" is masked as an address.

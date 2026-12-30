@@ -16,8 +16,15 @@ priv fn asks_for_number(ts: Vec<Token>) -> bool {
 
 priv fn ends_with_number(ts: Vec<Token>) -> bool {
     let k: u64 = ts.len()
-    while k > 0 && (ts[k - 1].kind == TokenKind.Separator || is_filler(ts[k - 1])) { k -= 1 }
-    k > 0 && (ts[k - 1].kind == TokenKind.Number || is_code_word(ts[k - 1]))
+    while k > 0 && ts[k - 1].kind != TokenKind.Number && !is_code_word(ts[k - 1]) { k -= 1 }
+    if k == 0 { return false }
+    // "zero four six, I think"
+    while k < ts.len() {
+        let next: u64 = if ts[k].kind == TokenKind.Separator || is_filler(ts[k]) { k + 1 } else { after_aside(ts, k) }
+        if next == k { return false }
+        k = next
+    }
+    true
 }
 
 priv fn starts_with_number(ts: Vec<Token>) -> bool {
@@ -29,15 +36,36 @@ priv fn starts_with_number(ts: Vec<Token>) -> bool {
 }
 
 /// Does the text ask for something else ("And the expiry?")? Then it is not a reply between
-/// two parts of one number.
-priv fn asks_for_more(ts: Vec<Token>) -> bool {
+/// two parts of one number. "How many people?" does so only after a whole number: after a part
+/// of one, "And how many left?" is about the number itself.
+priv fn asks_for_more(ts: Vec<Token>, whole: bool) -> bool {
     for k in 0..ts.len() {
         if word_in(ts, k, ["next", "last", "rest"]) { return false }
     }
     for k in 0..ts.len() {
         if word_in(ts, k, ["expiry", "expiration", "expire", "expires", "code", "cvv", "cvc", "birth", "birthday", "dob", "born", "address", "back", "phone", "email"]) { return true }
+        if !whole { continue }
+        if word_in(ts, k, ["budget"]) { return true }
+        for p in [["how", "many"], ["how", "much"], ["how", "old"], ["what", "year"], ["your", "unit"], ["your", "age"]] {
+            if after_phrase(ts, k, p) > k { return true }
+        }
     }
     false
+}
+
+/// Is the last number in the text as long as a whole SIN, phone, health card or card number?
+priv fn ends_whole(ts: Vec<Token>) -> bool {
+    let digits: u64 = 0
+    let k: u64 = 0
+    while k < ts.len() {
+        if ts[k].kind == TokenKind.Number {
+            let r: Run = scan_run(ts, k, true)
+            digits = r.d.len()
+            k = r.last
+        }
+        k += 1
+    }
+    (digits >= 9 && digits <= 11) || digits == 15 || digits == 16
 }
 
 /// Is turn i a short reply of the other speaker while the caller reads out a number that was
@@ -46,7 +74,7 @@ priv fn is_reply(t: Transcript, toks: Vec<Vec<Token>>, i: u64) -> bool {
     let n: u64 = t.turns.len()
     if i == 0 || i + 1 >= n { return false }
     if t.turns[i - 1].speaker != t.turns[i + 1].speaker || t.turns[i].speaker == t.turns[i - 1].speaker { return false }
-    if toks[i].len() > 10 || asks_for_more(toks[i]) { return false }
+    if toks[i].len() > 10 || asks_for_more(toks[i], ends_whole(toks[i - 1])) { return false }
     if !ends_with_number(toks[i - 1]) || !starts_with_number(toks[i + 1]) { return false }
     let from: u64 = if i > clue_turns() { i - clue_turns() } else { 0 }
     for k in from..i + 1 {
