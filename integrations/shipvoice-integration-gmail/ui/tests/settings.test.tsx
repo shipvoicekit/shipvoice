@@ -72,6 +72,22 @@ test("each person's mailbox is a row, with what they chose and no switch", async
   expect(screen.queryByRole("switch")).toBeNull();
 });
 
+test("agents can read a read only mailbox, which is less than allowed", async () => {
+  shown(
+    Promise.resolve([
+      { ...mine, agents: true },
+      { ...theirs, agents: true, read_only: true },
+      { ...mine, id: "mb_3", read_only: true },
+    ]),
+    { setReadOnly: () => Promise.resolve() },
+  );
+  await screen.findByRole("table", { name: "Mailboxes" });
+  const rows = screen.getAllByRole("row").slice(1);
+  expect(rows[0]!.textContent).toContain("SharedAllowed");
+  expect(rows[1]!.textContent).toContain("PrivateCan read");
+  expect(rows[2]!.textContent).toContain("SharedNot allowed");
+});
+
 test("an owner makes a teammate's mailbox read only, and a refusal changes nothing", async () => {
   const setReadOnly = vi
     .fn<(id: string, on: boolean) => Promise<void>>()

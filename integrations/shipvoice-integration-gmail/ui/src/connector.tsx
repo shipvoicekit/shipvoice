@@ -172,7 +172,8 @@ export function Connector({ logo }: ConnectorProps) {
                               )
                             }
                           >
-                            Agents may use this mailbox
+                            Agents may {box.read_only ? "read" : "use"} this
+                            mailbox
                           </DropdownMenuCheckboxItem>
                           {boxes.setReadOnly && (
                             <DropdownMenuCheckboxItem

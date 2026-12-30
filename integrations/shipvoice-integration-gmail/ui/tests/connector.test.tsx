@@ -86,6 +86,12 @@ test("a mailbox made read only stays connected and says so", async () => {
   ).toBeTruthy();
   expect(setReadOnly).toHaveBeenCalledWith("a", true);
   expect(screen.queryByRole("button", { name: "Sign in again" })).toBeNull();
+  menu("dana@agency.test");
+  expect(
+    await screen.findByRole("menuitemcheckbox", {
+      name: "Agents may read this mailbox",
+    }),
+  ).toBeTruthy();
 });
 
 test("a person keeps their own mailbox private, or takes it away", async () => {

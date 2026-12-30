@@ -208,7 +208,11 @@ export function SettingsPanel() {
                       {box.private ? "Private" : "Shared"}
                     </TableCell>
                     <TableCell className="max-md:hidden">
-                      {box.agents ? "Allowed" : "Not allowed"}
+                      {!box.agents
+                        ? "Not allowed"
+                        : box.read_only
+                          ? "Can read"
+                          : "Allowed"}
                     </TableCell>
                     {boxes.setReadOnly && (
                       <TableCell>
