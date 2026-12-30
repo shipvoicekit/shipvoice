@@ -127,6 +127,8 @@ anysfu = ["shipvoice[cloudflare,daily,dispatch]"]
 # Registers: a LiveKit agent that speaks in the register the caller, the topic and
 # the moment call for. LiveKit Agents 1.9.1 brings the decision models it can use.
 registers = ["livekit-agents>=1.9.1,<2"]
+# Learning from your team: hears teammates who join a call (shipvoice.learning).
+learning = ["livekit-agents>=1.9.1,<2"]
 # The call queue: hold music and a place in line, one Redis for several servers, and
 # its JSON server.
 queue = ["livekit-agents>=1.9.1,<2", "redis>=5.3.1,<9", "fastapi>=0.135.0,<1", "uvicorn>=0.40.0,<1"]

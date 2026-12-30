@@ -92,6 +92,7 @@ def test_the_source_tree_leaves_the_namespace_open_and_clear_of_pros_names():
         "cache",
         "sipline",
         "redact",
+        "learning",
     }
     assert children & PRO_NAMES == set()
 
@@ -152,6 +153,7 @@ def test_the_wheel_holds_the_sdk_every_plugin_model_and_transport(wheel):
         "cache",
         "sipline",
         "redact",
+        "learning",
     }
     assert "shipvoice/redact/redact.wasm" in code
     assert top & PRO_NAMES == set()
