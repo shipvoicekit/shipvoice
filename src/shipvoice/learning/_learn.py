@@ -78,11 +78,18 @@ class Learned:
 
 PROMPT = """\
 You read one finished phone call between a caller and an AI agent. A teammate may \
-have joined to help. Find each question the caller asked that the agent could not answer.
+have joined to help. Find what the business should teach the agent: each question the \
+caller asked that the agent could not answer, and that another caller could ask too.
 
-If a teammate answered it, put it in "found":
+First check each question. Put it in "left_out", never in the other lists, when:
+- known: the agent's instructions already answer it
+- one_time: a true answer depends on who is calling. Their own file, order, bill, booking \
+or results, and any favour or exception made for them this time.
+- out_of_scope: it is not about this business or what it offers, or it is outside the scope
+
+Of the rest, if a teammate answered it, put it in "found":
 - question: the question in general words, with no names or details of this caller
-- answer: the answer the agent should give next time
+- answer: the answer the agent should give every caller next time
 - quote: the teammate's words that give the answer, copied exactly from one teammate line
 - same_as: the id of an earlier question that asks the same thing, or null
 
@@ -95,16 +102,11 @@ A question is unanswered when the agent said it did not know, could not say, or 
 have someone get back to the caller, or when it gave no answer. A question the agent \
 did answer is not unanswered, and neither is small talk or a request the agent carried out.
 
-Leave a question out, with a reason, when:
-- known: the agent's instructions already answer it
-- one_time: the answer only fits this caller, such as a favour, an exception or their own booking
-- out_of_scope: it is outside the scope
-
 Never guess a fact nobody said. Keep masks such as [ADDRESS] as they are.
-Reply with JSON only:
-{"found": [{"question": "", "answer": "", "quote": "", "same_as": null}],
- "unanswered": [{"question": "", "quote": "", "same_as": null}],
- "left_out": [{"question": "", "reason": ""}]}"""
+Reply with JSON only, "left_out" first:
+{"left_out": [{"question": "", "reason": ""}],
+ "found": [{"question": "", "answer": "", "quote": "", "same_as": null}],
+ "unanswered": [{"question": "", "quote": "", "same_as": null}]}"""
 
 
 def _tokens(text: str) -> list[tuple[str, int, int]]:
@@ -160,7 +162,7 @@ def _payload(
     call = "\n".join(f"{t.speaker}: {t.text}" for t in turns)
     return (
         f"Agent instructions:\n<known>\n{known or '(none)'}\n</known>\n\n"
-        f"Scope: {scope or 'anything the agent should know to answer callers'}\n\n"
+        f"Scope: {scope or 'this business and what it offers'}\n\n"
         f"Earlier questions:\n{earlier}\n\n"
         f"Call:\n{call}"
     )
