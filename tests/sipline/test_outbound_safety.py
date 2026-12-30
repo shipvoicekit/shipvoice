@@ -810,3 +810,84 @@ async def test_a_connection_opened_for_a_hang_up_keeps_nothing():
     for w in o.tcp.values():
         w.close()
     srv.close()
+
+
+# -- our requests toward the provider: resent until a final answer; a draining copy waits ------
+def _lk_bye_over_tcp(o):
+    route = _route(o, li=LK[0], tr="tcp", ts=int(time.time()), pa="{}:{}".format(*PROV))
+    o.handle(req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route), LK, "tcp")
+
+
+def _answer(data, status, *extra):
+    fwd = Raw.parse(data)
+    h = [[k, fwd.get(k)] for k in ("via", "from", "to", "call-id", "cseq")]
+    return Raw(
+        f"SIP/2.0 {status}",
+        [*h, *[list(x) for x in extra], ["Content-Length", "0"]],
+        b"",
+    ).bytes()
+
+
+@pytest.fixture
+def fast(monkeypatch):
+    monkeypatch.setattr(out, "T1", 0.02)
+    monkeypatch.setattr(out, "T2", 0.08)
+
+
+async def test_a_lost_hang_up_is_resent_until_its_final_answer(fast):
+    o, sent, _ = outbound()
+    _lk_bye_over_tcp(o)
+    byes = lambda: [d for d, a in sent if d.startswith(b"BYE ") and a == PROV]  # noqa: E731
+    await until(lambda: len(byes()) >= 3)  # the first one, then resends on the timers
+    assert (
+        len(set(byes())) == 1 and o.active()
+    )  # the same request; a draining copy waits
+    o.handle(_answer(byes()[0], "200 OK"), PROV)
+    n = len(byes())
+    await asyncio.sleep(0.3)
+    assert len(byes()) == n and o.active() == []
+
+
+async def test_a_hang_up_challenged_while_draining_is_signed_and_waited_for(fast):
+    o, sent, ev = outbound()
+    _lk_bye_over_tcp(o)
+    first = sent[-1][0]
+    o.handle(
+        _answer(
+            first,
+            "407 Proxy Authentication Required",
+            ("Proxy-Authenticate", 'Digest realm="r", nonce="n", algorithm=MD5'),
+        ),
+        PROV,
+    )
+    signed = sent[-1][0]
+    assert signed.startswith(b"BYE ") and b"Proxy-Authorization" in signed
+    assert (
+        ev[-1]["kind"] == "answered_in_dialog_challenge" and o.active()
+    )  # still waiting
+    await until(
+        lambda: [d for d, _ in sent].count(signed) >= 2
+    )  # the signed one is resent
+    assert [d for d, _ in sent].count(first) == 1  # the challenged one is not
+    o.handle(_answer(signed, "200 OK"), PROV)
+    assert o.active() == []
+
+
+async def test_a_provider_that_never_answers_gets_resends_up_to_the_limit(fast):
+    o, sent, ev = outbound()
+    o.tx_max = 0.4
+    _lk_bye_over_tcp(o)
+    await until(lambda: any(e["kind"] == "no_final_answer" for e in ev), timeout=3)
+    tries = next(e for e in ev if e["kind"] == "no_final_answer")["tries"]
+    n = len(sent)
+    assert tries == n and 4 <= n <= 9  # 20, 40, 80, 80... ms within 0.4 s
+    await asyncio.sleep(0.2)
+    assert len(sent) == n and o.active() == []
+
+
+def test_a_request_livekit_resends_itself_over_udp_is_not_resent_by_us():
+    o, _, _ = outbound()
+    route = _route(o, li=LK[0], ts=int(time.time()), pa="{}:{}".format(*PROV))
+    o.handle(req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route), LK)
+    (tx,) = o.pending.values()
+    assert "timer" not in tx and o.active()  # still waited for on a drain

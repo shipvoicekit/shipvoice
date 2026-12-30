@@ -386,6 +386,8 @@ class Registration:
                 public=self._public,
                 on_event=lambda e: self._event("out_" + e.pop("kind"), **e),
             )
+            if config.drain > 0:  # a request's resends end within the drain time
+                self.outbound.tx_max = min(self.outbound.tx_max, config.drain)
         self.state: dict[str, Any] = {
             "outgoing": self.outgoing_off or None,
             "name": config.name or config.user,

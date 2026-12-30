@@ -162,6 +162,10 @@ Hanging up from the agent, in either direction, sends the BYE through your app t
   connection that has not sent LiveKit's login within 20 seconds is closed, and so is one with no
   call on it and nothing sent for 3 minutes. A call's connection stays open while the call lasts,
   however quiet: LiveKit sends no keep-alives over TCP.
+- A request in an outgoing call that LiveKit sends over TCP (a hang-up, a re-INVITE) goes to
+  the provider over UDP, so the app resends it on the usual SIP timers until the provider gives a
+  final answer, for at most 32 seconds (or the drain time, if shorter). A copy that is draining
+  stays up until those answers arrive, so a hang-up passed on just before it stops is not lost.
 - An outgoing call counts as live for at most 4 hours. After that its connection may close, its
   route carries only its hang-up, and a provider's challenge is answered only for that hang-up. A
   call that never gets a hang-up cannot hold a connection longer.

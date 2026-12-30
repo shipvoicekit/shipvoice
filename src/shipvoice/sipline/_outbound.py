@@ -59,6 +59,12 @@ BRANCH = "z9hG4bKso"
 TOKEN = "slo"  # Record-Route parameter carrying the dialog
 VTOKEN = "slv"  # Via parameter carrying what a transaction's responses need
 NONCE_TTL = 300.0
+# Our requests in a call toward the provider go over UDP. When LiveKit sent one over TCP it does
+# not resend it (RFC 3261 17.1.2.1: only an unreliable transport retransmits), so this app does,
+# on the normal timers, until a final answer or TX_MAX.
+T1 = 0.5
+T2 = 4.0
+TX_MAX = 32.0  # 64 * T1, the RFC's limit for a request with no answer (Timer F)
 SETUP_TTL = 64.0  # 64*T1: how long a call is remembered after its final answer
 RING_MAX = 600.0  # a call that never gets a final answer is forgotten after this
 TCP_MAX = 256  # TCP connections at once; more are closed at once
@@ -191,6 +197,10 @@ class Outbound:
         self.recent: dict[
             str, dict[str, Any]
         ] = {}  # in-dialog requests we sent, for a challenge
+        # in-dialog requests to the provider still waiting for a final answer (Call-ID + CSeq);
+        # a copy that drains waits for these too
+        self.pending: dict[str, dict[str, Any]] = {}
+        self.tx_max = TX_MAX
         self.tcp: dict[tuple[str, int], asyncio.StreamWriter] = {}
         # Call-ID -> (LiveKit's connection, since): where to send its requests, and what keeps
         # that connection from idle-closing
@@ -205,10 +215,74 @@ class Outbound:
         self.counts: dict[str, int] = {}
 
     def active(self, max_age: float = 4 * 3600) -> list[str]:
-        """Answered outgoing calls this copy has not seen a hang-up for."""
+        """Answered outgoing calls this copy has not seen a hang-up for, and requests in a call
+        still waiting for the provider's final answer (a hang-up just passed on, for one)."""
         now = time.time()
         self.answered = {c: t for c, t in self.answered.items() if now - t < max_age}
-        return list(self.answered)
+        mono = time.monotonic()
+        self.pending = {
+            k: v for k, v in self.pending.items() if mono - v["t0"] < self.tx_max
+        }
+        return list(dict.fromkeys([*self.answered, *self.pending]))
+
+    # -- our in-dialog requests toward the provider -------------------------------------------
+    def _track(
+        self, key: str, data: bytes, addr: tuple[str, int], resend: bool
+    ) -> None:
+        """Wait for this request's final answer; resend it on the RFC 3261 timers if LiveKit
+        will not (it sent it over TCP)."""
+        tx = self.pending.get(key)
+        if tx is not None:  # LiveKit's own retransmission over UDP
+            return
+        if len(self.pending) > 500:
+            self.pending.clear()
+        tx = {
+            "data": data,
+            "addr": addr,
+            "method": data.split(b" ", 1)[0].decode("latin-1"),
+            "t0": time.monotonic(),
+            "every": T1,
+            "tries": 1,
+        }
+        self.pending[key] = tx
+        if resend:
+            self._arm(key)
+
+    def _arm(self, key: str) -> None:
+        tx = self.pending.get(key)
+        if tx is None:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        tx["timer"] = loop.call_later(tx["every"], self._resend, key)
+
+    def _resend(self, key: str) -> None:
+        tx = self.pending.get(key)
+        if tx is None:
+            return
+        if time.monotonic() - tx["t0"] + tx["every"] > self.tx_max + 1e-6:
+            self.pending.pop(key, None)
+            self._event("no_final_answer", method=tx["method"], tries=tx["tries"])
+            return
+        if not (tx.get("provisional") and tx["method"] == "INVITE"):
+            self.send_udp(tx["data"], tx["addr"])
+            tx["tries"] += 1
+        tx["every"] = T2 if tx.get("provisional") else min(tx["every"] * 2, T2)
+        self._arm(key)
+
+    def _answered(self, m: Raw) -> None:
+        key = m.get("call-id") + m.get("cseq")
+        tx = self.pending.get(key)
+        if tx is None:
+            return
+        if m.status < 200:
+            tx["provisional"] = True
+            return
+        self.pending.pop(key, None)
+        if tx.get("timer"):
+            tx["timer"].cancel()
 
     def _tidy(self) -> None:
         now = time.time()
@@ -745,6 +819,8 @@ class Outbound:
                 "refused", reason="provider reply from another address", source=addr[0]
             )
             return
+        if vt.get("d") == "p":
+            self._answered(m)  # a final answer stops our resends
         key = self.by_branch.get(branch) or ""
         call = self.setup.get(key) if key else None
         cseq_method = m.cseq_method()
@@ -883,7 +959,11 @@ class Outbound:
         except ValueError:
             return False
         req.headers.insert(req.first("call-id") + 1, [name, value])
-        self._send(req.bytes(), sent["addr"], "udp")
+        data = req.bytes()
+        self._track(
+            cid + req.get("cseq"), data, sent["addr"], sent.get("resend", False)
+        )
+        self._send(data, sent["addr"], "udp")
         self._event("answered_in_dialog_challenge", call_id=cid, method=meth)
         return True
 
@@ -1031,12 +1111,16 @@ class Outbound:
             data = m.bytes()
             if len(self.recent) > 500:
                 self.recent.clear()
+            resend = transport == "tcp"  # LiveKit does not resend over TCP: we do
             self.recent[cid + m.get("cseq")] = {
                 "data": data,
                 "addr": dest,
                 "vt": vt,
                 "ts": float(d.get("ts", now)),
+                "resend": resend,
             }
+            if m.method != "ACK":
+                self._track(cid + m.get("cseq"), data, dest, resend)
             self._send(data, dest, "udp")
             direction = "to provider"
         else:
