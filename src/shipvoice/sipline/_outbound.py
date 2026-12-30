@@ -310,6 +310,9 @@ class Outbound:
                     return
                 if not data:
                     return
+                if peer not in self.tcp_ok and time.monotonic() - opened > TCP_LOGIN:
+                    self._event("tcp_no_login", peer=f"{peer[0]}:{peer[1]}")
+                    return  # keep-alives alone do not keep a connection that never logged in
                 buf += data
                 if b"\r\n\r\n" not in buf and len(buf) > MAX_HEADER_BYTES:
                     self._tcp_drop(peer, "headers", len(buf))
@@ -579,6 +582,8 @@ class Outbound:
         ]:
             c = self.setup.pop(k)
             self.by_branch.pop(c.get("branch", ""), None)
+            if c.get("final", 999) >= 300:  # never answered: nothing of it may stay
+                self.tcp_by_call.pop(c["call_id"], None)
 
     def _send_provider(self, data: bytes) -> None:
         p = self.provider()
@@ -798,6 +803,7 @@ class Outbound:
         )
 
     def _to_lk_failure(self, call: dict[str, Any], code: str) -> None:
+        self.tcp_by_call.pop(call["call_id"], None)
         lk: Raw = call["lk"]
         self._reply(lk, call["lk_addr"], call["transport"], code)
 
@@ -808,10 +814,10 @@ class Outbound:
             return False
         now = time.time()
         ended = self.ended.get(m.get("call-id"))
-        if now - sent["ts"] > CALL_MAX or (
-            ended is not None and now - ended > ENDED_KEEP
-        ):
+        if ended is not None and now - ended > ENDED_KEEP:
             return False  # the line's login signs only for calls still live (or just hung up)
+        if now - sent["ts"] > CALL_MAX and not sent["data"].startswith(b"BYE "):
+            return False  # nor, past the longest call, anything but its hang-up
         sent["tried"] = True
         req = Raw.parse(sent["data"])
         assert req
@@ -879,12 +885,25 @@ class Outbound:
         now = time.time()
         cid = m.get("call-id")
         ended = self.ended.get(cid)
+        # A hang-up whose sealed Route, Call-ID and tags all match is taken from any address and
+        # at any age: LiveKit may send it on a new connection (a reconnect, or to a copy started
+        # since), and it treats any refusal as final, which would leave the provider's leg up.
+        tags = {tag_of(m.get("from")), tag_of(m.get("to"))}
+        bye = (
+            m.method == "BYE"
+            and d is not None
+            and d.get("c") == cid
+            and d["lk"] in tags
+            and "" not in tags
+        )
         if d is None:
             why = "in-dialog request with a Route we did not seal"
         elif d.get("c") and d["c"] != cid:
             why = "a Route sealed for another call"
         elif m.method not in IN_DIALOG or not tag_of(m.get("to")):
             why = "not an in-dialog request"
+        elif bye:
+            pass
         elif now - float(d.get("ts", now)) > CALL_MAX:
             why = "a Route older than the longest call"
         elif ended is not None and (
@@ -909,7 +928,7 @@ class Outbound:
             while (j := m.first("route")) >= 0 and f";{TOKEN}=" in m.headers[j][1]:
                 del m.headers[j]
         from_lk = tag_of(m.get("from")) == d["lk"]
-        if from_lk and transport == "tcp" and ended is None:
+        if from_lk and transport == "tcp" and ended is None and not bye:
             self.tcp_ok.add(addr)
             since = self.tcp_by_call.get(cid, (addr, float(d.get("ts", now))))[1]
             self.tcp_by_call[cid] = (addr, since)

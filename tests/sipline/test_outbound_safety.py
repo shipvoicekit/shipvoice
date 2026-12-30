@@ -166,7 +166,7 @@ def test_tokens_of_one_kind_are_refused_as_another():
 
 def test_a_provider_side_request_from_another_address_is_refused():
     o, sent, _ = outbound()
-    h = req("BYE", "sip:x@192.0.2.1", to_tag="lkf", route=_route(o))
+    h = req("INVITE", "sip:x@192.0.2.1", to_tag="lkf", route=_route(o))  # a re-INVITE
     h = h.replace(b";tag=lkf\r\nTo", b";tag=pv1\r\nTo")  # From is the provider side now
     o.handle(h, ("203.0.113.9", 5060))
     assert statuses(sent) == [403]
@@ -509,7 +509,7 @@ def test_the_calls_own_provider_address_still_counts_after_dns_changes():
 def test_an_old_route_no_longer_opens_its_call():
     o, sent, ev = outbound()
     route = _route(o, ts=int(time.time() - out.CALL_MAX - 10), li=LK[0])
-    o.handle(req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route), LK)
+    o.handle(req("INVITE", "sip:x@192.0.2.1", to_tag="t", route=route), LK)
     assert (
         statuses(sent) == [403]
         and ev[-1]["reason"] == "a Route older than the longest call"
@@ -535,14 +535,14 @@ def test_a_copy_that_restarted_accepts_livekit_only_from_the_calls_address():
     route = _route(o1, li=LK[0], ts=int(time.time()))
     o2, sent, ev = outbound()
     o2.handle(
-        req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route), ("203.0.113.9", 5080)
+        req("INVITE", "sip:x@192.0.2.1", to_tag="t", route=route), ("203.0.113.9", 5080)
     )
     assert (
         statuses(sent) == [403]
         and ev[-1]["reason"] == "a LiveKit-side request from another address"
     )
     sent.clear()
-    o2.handle(req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route), LK)
+    o2.handle(req("INVITE", "sip:x@192.0.2.1", to_tag="t", route=route), LK)
     assert sent and 403 not in statuses(sent)
 
 
@@ -566,3 +566,103 @@ def test_the_lines_login_signs_no_challenge_for_a_call_long_over():
         b"",
     )
     assert o._answer_in_dialog_challenge(ch) is False and sent == []
+
+
+# -- third review: a hang-up from anywhere, failed ends, keep-alives without a login --------------
+NEW_ADDR = (
+    "203.0.113.9",
+    5080,
+)  # LiveKit after a reconnect, or a proxy's other address
+
+
+def test_a_matching_hang_up_is_taken_from_a_new_address_and_at_any_age():
+    o1, _, _ = outbound()
+    fresh = _route(o1, li=LK[0], ts=int(time.time()))
+    old = _route(o1, li=LK[0], ts=int(time.time() - out.CALL_MAX - 10))
+    o2, sent, _ = outbound()  # a copy started since
+    for route in (fresh, old):
+        sent.clear()
+        o2.handle(
+            req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route), NEW_ADDR, "tcp"
+        )
+        assert sent and 403 not in statuses(sent)
+    assert NEW_ADDR not in o2.tcp_ok  # a hang-up is no login
+    sent.clear()
+    o2.handle(
+        req("REFER", "sip:x@192.0.2.1", to_tag="t", route=fresh, cid="c1"), NEW_ADDR
+    )
+    assert statuses(sent) == [403]
+
+
+def test_a_hang_up_needs_the_calls_own_tags():
+    o, sent, _ = outbound()
+    route = _route(o, li=LK[0], ts=int(time.time()))
+    h = req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route).replace(
+        b"tag=lkf", b"tag=zz"
+    )
+    o.handle(h, NEW_ADDR)
+    assert statuses(sent) == [403]
+
+
+def test_the_provider_side_hang_up_from_a_new_address_is_taken():
+    o, sent, _ = outbound()
+    h = req("BYE", "sip:x@192.0.2.1", to_tag="lkf", route=_route(o, li=LK[0]))
+    h = h.replace(b";tag=lkf\r\nTo", b";tag=pv1\r\nTo")
+    o.handle(h, NEW_ADDR)
+    assert sent and 403 not in statuses(sent)
+
+
+def test_a_new_copy_answers_the_providers_challenge_to_that_hang_up():
+    o1, _, _ = outbound()
+    route = _route(o1, li=LK[0], ts=int(time.time() - out.CALL_MAX - 10))
+    o2, sent, ev = outbound()
+    o2.handle(req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route), NEW_ADDR)
+    fwd = Raw.parse(sent[-1][0])
+    assert fwd.method == "BYE" and sent[-1][1] == PROV
+    ch = Raw(
+        "SIP/2.0 407 Proxy Authentication Required",
+        [
+            ["Via", fwd.get("via")],
+            ["From", fwd.get("from")],
+            ["To", fwd.get("to")],
+            ["Call-ID", fwd.get("call-id")],
+            ["CSeq", fwd.get("cseq")],
+            ["Proxy-Authenticate", 'Digest realm="r", nonce="n", algorithm=MD5'],
+            ["Content-Length", "0"],
+        ],
+        b"",
+    )
+    o2.handle(ch.bytes(), PROV)
+    again = Raw.parse(sent[-1][0])
+    assert again.method == "BYE" and again.get("proxy-authorization")
+    assert ev[-1]["kind"] == "answered_in_dialog_challenge"
+
+
+async def test_a_call_the_provider_refuses_keeps_nothing():
+    from tests.sipline.test_outbound import _free_port
+
+    prov, r = await setup(
+        {"invite_users": {"1001": "changed"}},
+        {"out_tcp_port": await _free_port()},
+    )
+    lk = await call(r, tcp=True)
+    assert (await asyncio.wait_for(lk.final, 3)).status == 403
+    assert r.outbound.tcp_by_call == {}
+    await done(prov, r, lk)
+
+
+async def test_keep_alives_do_not_stand_in_for_a_login(monkeypatch):
+    from tests.sipline.test_outbound import _closed, _free_port
+
+    monkeypatch.setattr(out, "TCP_LOGIN", 0.3)
+    prov, r = await setup(line_kw={"out_tcp_port": await _free_port()})
+    rd, w = await asyncio.open_connection("127.0.0.1", r.outbound.c.tcp_port)
+    for _ in range(8):
+        if rd.at_eof():
+            break
+        w.write(b"\r\n\r\n")
+        await asyncio.sleep(0.1)
+    assert await _closed(rd)
+    assert r.outbound.counts.get("tcp_no_login") == 1
+    w.close()
+    await done(prov, r)

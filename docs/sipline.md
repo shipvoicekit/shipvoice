@@ -163,11 +163,13 @@ Hanging up from the agent, in either direction, sends the BYE through your app t
   call on it and nothing sent for 3 minutes. A call's connection stays open while the call lasts,
   however quiet: LiveKit sends no keep-alives over TCP.
 - An outgoing call counts as live for at most 4 hours. After that its connection may close, its
-  route no longer carries requests, and a provider's challenge in the call is not answered. A call
-  that never gets a hang-up cannot hold a connection longer.
+  route carries only its hang-up, and a provider's challenge is answered only for that hang-up. A
+  call that never gets a hang-up cannot hold a connection longer.
 - A copy that starts during a call (a redeploy) carries the call on from what the call's own
-  messages carry, signed with a key that is the same on every copy. It accepts LiveKit's side of
-  that call only from the address the call came from.
+  messages carry, signed with a key that is the same on every copy. A hang-up is taken from
+  any address. Other requests from LiveKit's side (a re-INVITE, a transfer) are taken only from
+  the address the call came from, so a transfer after LiveKit reconnects from another address,
+  or after a redeploy behind a proxy that shows other addresses, fails.
 - LiveKit's To override (`sip_to_header` or a trunk's To settings) is refused with 403: LiveKit
   signs its login for the number it dials, and sipline checks that the login names the number in
   the request. Set the number with `sip_call_to` only.
