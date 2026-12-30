@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from shipvoice.redact import Redacted, Redactor, Turn, name_list
@@ -66,26 +67,42 @@ def redacted(
     history and passes it to save(ctx, transcript). redactor defaults to
     LocalRedactor. names may be a function of ctx, read at the end of the call,
     for a caller the agent only learned during it. on_failure(ctx, kind) runs
-    instead of save when redaction fails; kind is the error's class name."""
-    # Read a list, string or generator once, here, so every call gets all of it.
-    fixed = [] if callable(names) else name_list(names)
+    instead of save when redaction fails; kind is the error's class name.
 
-    async def at_end(ctx: Any) -> None:
+    LiveKit pickles this to send it to each job's process, so save, on_failure
+    and a names function must be module-level functions, not lambdas."""
+    # Read a list, string or generator once, here, so every call gets all of it.
+    fixed = names if callable(names) else name_list(names)
+    return _SessionEnd(save, redactor, fixed, on_failure, dict(speakers))
+
+
+@dataclass(frozen=True)
+class _SessionEnd:
+    """What redacted returns: an object, since LiveKit cannot pickle a closure."""
+
+    save: Callable[[Any, Redacted], Awaitable[None]]
+    redactor: Redactor | None
+    names: Names
+    on_failure: Callable[[Any, str], Awaitable[None]] | None
+    speakers: Mapping[str, str]
+
+    async def __call__(self, ctx: Any) -> None:
         try:
-            people = name_list(names(ctx)) if callable(names) else fixed
+            people = name_list(self.names(ctx) if callable(self.names) else self.names)
             history = ctx.make_session_report().chat_history
             done = await redact_history(
-                history, redactor or _default(), names=people, speakers=speakers
+                history,
+                self.redactor or _default(),
+                names=people,
+                speakers=self.speakers,
             )
         except Exception as error:
             kind = type(error).__name__
             log.warning("transcript not saved: redaction failed (%s)", kind)
-            if on_failure is not None:
-                await on_failure(ctx, kind)
+            if self.on_failure is not None:
+                await self.on_failure(ctx, kind)
             return
-        await save(ctx, done)
-
-    return at_end
+        await self.save(ctx, done)
 
 
 _local: Redactor | None = None

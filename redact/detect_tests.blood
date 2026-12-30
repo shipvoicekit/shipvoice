@@ -54,6 +54,21 @@ test "email written and spoken" {
     assert r("it's john dot doe at gmail dot com")? == "it's [EMAIL]"
 }
 
+test "email with a written dot and a spoken at" {
+    assert r("it's priya.raman at example.com, thanks")? == "it's [EMAIL], thanks"
+    assert r("priya.raman at example dot com")? == "[EMAIL]"
+    assert r("priya underscore raman at mail.example.com")? == "[EMAIL]"
+    assert r("And your email?\n;\npriya at example.com")? == "And your email?\n;\n[EMAIL]"
+    assert r("my email is priya7 at example.co.uk.")? == "my email is [EMAIL]."
+}
+
+test "a website is not an email" {
+    assert r("look at example.com for the hours")? == "look at example.com for the hours"
+    assert r("the form is at example.com. We open at 9.")? == "the form is at example.com. We open at 9."
+    assert r("send an email, or find us at example.com")? == "send an email, or find us at example.com"
+    assert r("What is your email?\n;\none second\n;\nsure\n;\nthere is a form at example.com")? == "What is your email?\n;\none second\n;\nsure\n;\nthere is a form at example.com"
+}
+
 test "names from the CRM" {
     assert r("Hi, this is John Doe calling")? == "Hi, this is [NAME] calling"
     assert r("doe here, john asked")? == "[NAME] here, [NAME] asked"

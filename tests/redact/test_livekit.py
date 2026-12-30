@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import pickle
 from types import SimpleNamespace
 
 import pytest
@@ -127,3 +128,36 @@ def test_names_as_a_string_or_a_generator_work_for_every_call():
     asyncio.run(once(job()))
     asyncio.run(redacted(save, redactor=Records(), names="John Doe")(job()))
     assert seen == [["John Doe"]] * 3
+
+
+kept: list[str] = []
+
+
+async def keep(ctx, done):  # module level, as LiveKit pickles it
+    kept.append(done.text())
+
+
+async def failed(ctx, kind):
+    kept.append(kind)
+
+
+def caller_names(ctx):
+    return ctx.caller
+
+
+def test_the_hook_reaches_the_jobs_process():
+    """LiveKit pickles on_session_end to start each job process. If it cannot,
+    no job process starts and the worker takes no calls."""
+    for names in (["John Doe"], caller_names):
+        end = redacted(keep, redactor=Masks(), names=names, on_failure=failed)
+        asyncio.run(pickle.loads(pickle.dumps(end))(job()))
+        assert "[MASKED]" in kept.pop()
+
+
+def test_the_hook_with_the_local_redactor_pickles():
+    pytest.importorskip("wasmtime")
+    from shipvoice.redact.local import LocalRedactor
+
+    end = redacted(keep, redactor=LocalRedactor(tags=True), names="John Doe")
+    asyncio.run(pickle.loads(pickle.dumps(end))(job()))
+    assert '<redaction type="' in kept.pop()
