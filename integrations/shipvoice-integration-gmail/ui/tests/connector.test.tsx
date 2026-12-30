@@ -26,6 +26,11 @@ const theirs = box("b", "sam@agency.test", false);
 function shown(list: Mailbox[], connect = vi.fn(() => Promise.resolve("#go"))) {
   const setPrivate = vi.fn(() => Promise.resolve());
   const remove = vi.fn(() => Promise.resolve());
+  // The host answers what the mailbox may do now, as its sign-in allows.
+  const setReadOnly = vi.fn((id: string, on: boolean) => {
+    list = list.map((b) => (b.id === id ? { ...b, read_only: on } : b));
+    return Promise.resolve();
+  });
   const host = fakeHost({
     connection: null,
     actions: {
@@ -37,6 +42,7 @@ function shown(list: Mailbox[], connect = vi.fn(() => Promise.resolve("#go"))) {
         setPrivate,
         setAgentUse: () => Promise.resolve(),
         connect,
+        ...{ setReadOnly },
       },
     },
   });
@@ -45,7 +51,7 @@ function shown(list: Mailbox[], connect = vi.fn(() => Promise.resolve("#go"))) {
       <Connector />
     </WithHost>,
   );
-  return { connect, setPrivate, remove };
+  return { connect, setPrivate, setReadOnly, remove };
 }
 
 const menu = (address: string) =>
@@ -68,6 +74,44 @@ test("a sign-in that cannot start says why", async () => {
   );
   fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
   expect(await screen.findByText("Ask an owner to set it up.")).toBeTruthy();
+});
+
+test("a mailbox made read only stays connected and says so", async () => {
+  const { setReadOnly } = shown([box("a", "dana@agency.test", true)]);
+  await screen.findByText("Connected, shared with the team");
+  menu("dana@agency.test");
+  fireEvent.click(
+    await screen.findByRole("menuitemcheckbox", {
+      name: "Read only, never send",
+    }),
+  );
+  expect(
+    await screen.findByText("Connected, read only, shared with the team"),
+  ).toBeTruthy();
+  expect(setReadOnly).toHaveBeenCalledWith("a", true);
+  expect(screen.queryByRole("button", { name: "Sign in again" })).toBeNull();
+  menu("dana@agency.test");
+  expect(
+    await screen.findByRole("menuitemcheckbox", {
+      name: "Agents may read this mailbox",
+    }),
+  ).toBeTruthy();
+});
+
+test("a sign-in that never allowed sending asks again once read only is off", async () => {
+  shown([
+    { ...box("a", "dana@agency.test", true), can_send: false, read_only: true },
+  ]);
+  await screen.findByText("Connected, read only, shared with the team");
+  menu("dana@agency.test");
+  fireEvent.click(
+    await screen.findByRole("menuitemcheckbox", {
+      name: "Read only, never send",
+    }),
+  );
+  expect(
+    await screen.findByRole("button", { name: "Sign in again" }),
+  ).toBeTruthy();
 });
 
 test("a person keeps their own mailbox private, or takes it away", async () => {
