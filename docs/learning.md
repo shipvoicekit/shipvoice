@@ -80,7 +80,7 @@ the caller, which only turns their speech into text and never speaks, using your
 words come from the main session's transcript, so they are kept even while your agent stays quiet after a handoff.
 
 When the call ends, one model call reads it, with what the agent knows and the 50 newest questions so far. It adds
-nothing to the time your agent takes to reply. Each question must quote the caller, and each answer the teammate, word
+nothing to the time your agent takes to reply, but it is one model call for every call both sides spoke on. Each question must quote the caller, and each answer the teammate, word
 for word. The quote is checked in code against what they said, and anything without one is left out. A call the caller
 never spoke on makes no model call.
 
@@ -118,10 +118,11 @@ Set `SHIPVOICE_LEARNING_URL` for your agent and wherever you run the command:
 
 A deploy starts new containers, and a file in the old ones goes with them. On Postgres, two tables,
 `shipvoice_learning_suggestions` and `shipvoice_learning_quotes`, are made on first use, so the user in the URL needs to
-be able to create tables once. Suggestions and quotes are kept, never transcripts. For another database, pass your own
+be able to create tables that first time. Suggestions and quotes are kept, never transcripts. For another database, pass your own
 `Store` with four methods: `recent`, `add`, `add_quote` and `decide`.
 
-A rejected suggestion stays in the store, so it is not suggested again.
+A rejected suggestion stays in the store, so the same question is not suggested again. After 50 newer questions, only
+the same wording is recognised.
 
 ## Past calls
 
@@ -150,6 +151,8 @@ learned.left_out  # each with a reason: known, one_time, out_of_scope or no_quot
   the agent leaves then, and a plain SIP transfer (REFER) takes the caller out of LiveKit. On those calls the question
   is still kept, and you answer it yourself.
 - Whether a question went unanswered is the model's judgement. Reject what it should not have kept, and it stays away.
+- When a teammate gives a new answer to a question you already approved, the old answer stays and nobody is told. Change
+  it with `shipvoice-sdk learning --approved`.
 - Approved answers are read in the moment after `attach`. If the database is slow or down, the call starts, or goes on,
   without them.
 - If your code replaces the agent's instructions during a call (`update_instructions`), the approved answers go with

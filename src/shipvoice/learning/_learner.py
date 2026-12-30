@@ -31,6 +31,8 @@ log = logging.getLogger("shipvoice.learning")
 #: ones, so the prompt stays small. Past that, use a knowledge base.
 APPROVED_LIMIT = 100
 
+_WAITING = ("open", "unanswered")
+
 _APPROVED = """\
 
 Answers your team has approved. When a caller asks one of these, answer with it, \
@@ -128,11 +130,25 @@ def approved_answers(suggestions: Sequence[Suggestion]) -> str:
     return _APPROVED + "\n".join(lines) if lines else ""
 
 
-async def _teach(agent: Agent, answers: str) -> None:
+def _holds(agent: Agent, answers: str) -> bool:
     now = agent.instructions
-    if isinstance(now, Instructions):
-        if answers in now.common:
-            return
+    return answers in (now.common if isinstance(now, Instructions) else now)
+
+
+async def _teach(session: AgentSession[Any], answers: str) -> None:
+    agent = session.current_agent
+    if _holds(agent, answers):
+        return
+    now = agent.instructions
+    if not isinstance(now, Instructions):
+        await agent.update_instructions(now + answers)
+        return
+    model = agent.llm if isinstance(agent.llm, lk.RealtimeModel) else session.llm
+    if isinstance(model, lk.RealtimeModel) and not isinstance(agent.llm, lk.LLM):
+        # A running realtime session takes them as plain text only.
+        await agent.update_instructions(now.render(modality="audio") + answers)
+        return
+    try:
         await agent.update_instructions(
             Instructions(  # type: ignore[arg-type]
                 now.common + answers,
@@ -141,8 +157,11 @@ async def _teach(agent: Agent, answers: str) -> None:
                 dynamic=now.dynamic,
             )
         )
-    elif answers not in now:
-        await agent.update_instructions(now + answers)
+    except ValueError:
+        # LiveKit 1.9 sets them on a running agent, then fails to log the change,
+        # as its log entry takes plain text only. The next reply has them.
+        if not _holds(agent, answers):
+            raise
 
 
 class Learner:
@@ -253,13 +272,19 @@ class Learner:
         except Exception as e:  # the call goes on without them
             log.error("learning: no approved answers (%s)", type(e).__name__)
             return
+        if len(kept) == APPROVED_LIMIT:
+            log.warning(
+                "learning: the agent gets at most %d approved answers; move some to "
+                "its instructions or a knowledge base",
+                APPROVED_LIMIT,
+            )
         call.answers = approved_answers(kept)
         if call.answers:
             await self._give(call)
 
     async def _give(self, call: _Call) -> None:
         try:
-            await _teach(call.session.current_agent, call.answers)
+            await _teach(call.session, call.answers)
         except Exception as e:
             log.error("learning: could not add the answers (%s)", type(e).__name__)
 
@@ -345,12 +370,14 @@ class Learner:
             call=ctx.job.id,
         )
         told: list[Suggestion] = []
-        for s in learned.new:
-            told.append(await store.add(s))
-        for s in learned.repeats:
-            kept = await store.add_quote(s.id, s.quotes[-1], s.answer)
-            if kept is not None and kept.status in ("open", "unanswered"):
+        for s in learned.new:  # it can be an old one the model was not shown
+            kept = await store.add(s)
+            if kept.status in _WAITING:
                 told.append(kept)
+        for s in learned.repeats:
+            again = await store.add_quote(s.id, s.quotes[-1], s.answer)
+            if again is not None and again.status in _WAITING:
+                told.append(again)
         log.info(
             "learning: %d new, %d heard again, %d left out",
             len(learned.new),

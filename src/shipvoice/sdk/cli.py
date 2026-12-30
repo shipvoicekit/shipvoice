@@ -16,7 +16,7 @@ from shipvoice.sdk.version import CONTRACT_VERSION, __version__
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="shipvoice-sdk", description="Build ShipVoice plugins."
+        prog="shipvoice-sdk", description="Tools for ShipVoice plugins and agents."
     )
     parser.add_argument(
         "--version",

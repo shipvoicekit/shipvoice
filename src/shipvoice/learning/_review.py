@@ -43,13 +43,16 @@ async def review(
         return 0
     what = "approved" if approved else "waiting"
     say(f"{len(waiting)} {what}. Enter skips, q stops.")
-    decided = 0
+    decided = taught = 0
     for s in waiting:
         _show(s, say)
         answer: str | None = None
         while True:
             if s.needs_person:
                 typed = ask("  Type the answer, or [r]eject: ").strip()
+                if len(typed) == 1 and typed.isalpha() and typed.lower() not in "qr":
+                    say("  Nobody has answered this one yet: type the whole answer.")
+                    continue
                 if typed.lower() not in ("", "q", "r"):
                     answer, choice = typed, "a"
                 else:
@@ -67,12 +70,17 @@ async def review(
         if choice == "q":
             break
         if choice:
-            await store.decide(
-                s.id, "approved" if choice == "a" else "rejected", answer
-            )
+            try:
+                await store.decide(
+                    s.id, "approved" if choice == "a" else "rejected", answer
+                )
+            except ValueError:
+                say("  Not approved: replace the [MASK] with the real words.")
+                continue
             decided += 1
+            taught += choice == "a" or approved
             say("  Approved." if choice == "a" else "  Rejected.")
-    if decided:
+    if taught:
         say("\nYour agent uses this from its next call.")
     return decided
 

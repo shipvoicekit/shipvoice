@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from dataclasses import replace
 
 import pytest
 
@@ -15,6 +16,7 @@ from shipvoice.learning import (
     SQLiteStore,
     Store,
     Suggestion,
+    _store,
     open_store,
 )
 
@@ -124,3 +126,57 @@ async def test_two_agents_can_make_the_postgres_tables_at_once(store):
         pytest.skip("Postgres only")
     others = [PostgresStore(store._url) for _ in range(8)]
     assert await asyncio.gather(*(o.recent(1) for o in others)) == [[]] * 8
+
+
+async def test_the_same_question_is_kept_once_even_when_added_at_once(store):
+    import asyncio
+
+    asked = Suggestion("Parking?", "", (Quote("parking", "AJ", "caller"),))
+    asked = replace(asked, status="unanswered")
+    lower = replace(asked, question="parking?")
+    kept = await asyncio.gather(*(store.add(s) for s in [asked, lower] * 4))
+    assert len({s.id for s in kept}) == 1
+    [only] = await store.recent(10)
+    assert len(only.quotes) == 8
+    await store.decide(only.id, "rejected")
+    assert (await store.add(asked)).status == "rejected"
+
+
+@pytest.mark.parametrize("answer", ["", "  ", "At [ADDRESS]."])
+async def test_an_answer_that_is_not_whole_cannot_be_approved(store, answer):
+    kept = await store.add(Suggestion("Where?", "", status="unanswered"))
+    with pytest.raises(ValueError):
+        await store.decide(kept.id, "approved", answer)
+    assert await store.recent(10) == [kept]
+
+
+async def test_a_neon_url_works(store):
+    if not isinstance(store, PostgresStore):
+        pytest.skip("Postgres only")
+    url = store._url + "&channel_binding=require"
+    assert await open_store(url).recent(1) == []
+
+
+async def test_once_the_tables_exist_a_call_needs_no_lock_and_no_right_to_create(store):
+    import asyncio
+
+    import asyncpg
+
+    if not isinstance(store, PostgresStore):
+        pytest.skip("Postgres only")
+    await store.add(Suggestion("Parking?", "Out back."))
+    admin = await asyncpg.connect(store._url)
+    role = f"reader_{uuid.uuid4().hex}"
+    schema = await admin.fetchval("select current_schema()")
+    await admin.execute(f"create role {role}")
+    try:
+        await admin.execute(f"grant usage on schema {schema} to {role}")
+        await admin.execute(f"grant all on all tables in schema {schema} to {role}")
+        async with admin.transaction():
+            await admin.execute("select pg_advisory_xact_lock($1)", _store._PG_LOCK)
+            reader = PostgresStore(f"{store._url}&role={role}")
+            assert len(await asyncio.wait_for(reader.recent(1), 5)) == 1
+    finally:
+        await admin.execute(f"drop owned by {role}")
+        await admin.execute(f"drop role {role}")
+        await admin.close()

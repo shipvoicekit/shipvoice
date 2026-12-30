@@ -72,3 +72,14 @@ def test_a_database_that_is_down_does_not_print_its_url(monkeypatch, capsys):
     assert main(["learning"]) == 1
     said = capsys.readouterr()
     assert "secret" not in said.err + said.out
+
+
+async def test_a_letter_out_of_habit_is_not_an_answer(store):
+    await run(store, "a", "a", "")  # hours approved, then parking is skipped
+    assert [s.question for s in await store.recent(10, "unanswered")] == ["Parking?"]
+
+
+async def test_a_mask_typed_back_is_not_approved_and_rejecting_teaches_nothing(store):
+    said = await run(store, "r", "At [ADDRESS].")
+    assert "Not approved" in said and "next call" not in said
+    assert await store.recent(10, "approved") == []

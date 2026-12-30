@@ -8,13 +8,14 @@ import json
 import pickle
 import time
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 pytest.importorskip("livekit.agents")
 
 from livekit.agents import Agent
-from livekit.agents.llm import AgentHandoff
+from livekit.agents.llm import AgentHandoff, RealtimeModel
 from livekit.agents.llm.chat_context import Instructions
 
 from shipvoice.learning import (
@@ -323,3 +324,37 @@ def test_by_default_it_uses_the_sessions_own_model_and_the_agents_instructions()
     assert _learner._instructions(session) == "Open nine to five."
     realtime = SimpleNamespace(llm=object())  # a realtime model is not an LLM
     assert Learner()._model(realtime) is None
+
+
+@pytest.mark.parametrize("instructions", ["Front desk.", Instructions("Front desk.")])
+async def test_a_running_agents_next_reply_has_the_approved_answers(
+    tmp_path, caplog, instructions
+):
+    from livekit.agents import AgentSession
+
+    learner = Learner(store=str(tmp_path / "l.db"))
+    await learner.store.add(Suggestion("Parking?", "Out back.", status="approved"))
+    model = Replies("Hello", "Out back.")
+    async with AgentSession(llm=model) as session:
+        await session.start(agent=Agent(instructions=instructions))
+        c = _learner._Call(learner, session, None, known="")
+        await learner._load(c)
+        await session.run(user_input="Is there parking?")
+    assert "Front desk." in model.seen[-1] and "Out back." in model.seen[-1]
+    assert "could not add" not in caplog.text
+
+
+async def test_a_realtime_model_is_given_plain_text():
+    given = []
+
+    async def update(text):
+        given.append(text)
+
+    realtime = Mock(spec=RealtimeModel)
+    agent = SimpleNamespace(
+        instructions=Instructions("Front desk.", dynamic="Noon."),
+        llm=None,
+        update_instructions=update,
+    )
+    await _learner._teach(SimpleNamespace(current_agent=agent, llm=realtime), "\nMore")
+    assert given == ["Front desk.\nNoon.\nMore"]

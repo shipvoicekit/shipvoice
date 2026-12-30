@@ -112,6 +112,17 @@ jobs:
   learning:
     name: learning (pytest)
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-retries 30
+    env:
+      SHIPVOICE_TEST_POSTGRES: "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0

@@ -9,6 +9,7 @@ import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from typing import Any, Protocol, runtime_checkable
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from shipvoice.learning._learn import Quote, Status, Suggestion
 
@@ -29,7 +30,9 @@ class Store(Protocol):
         ...
 
     async def add(self, suggestion: Suggestion) -> Suggestion:
-        """Keep a new suggestion and return it with its id."""
+        """Keep a new suggestion and return it with its id. If the same question
+        is already kept, whatever its status, add to that one as ``add_quote``
+        does and return it instead."""
         ...
 
     async def add_quote(
@@ -44,8 +47,18 @@ class Store(Protocol):
         self, id: str, status: Status, answer: str | None = None
     ) -> Suggestion | None:
         """Approve or reject a suggestion, with a person's own answer if given,
-        and return it, or None if it is gone."""
+        and return it, or None if it is gone. Raises ValueError, changing
+        nothing, when the answer to approve is missing or still holds a mask."""
         ...
+
+
+def _approvable(kept: Suggestion | None) -> None:
+    """Called before the change is committed, so raising undoes it."""
+    if kept is not None and kept.status == "approved" and kept.needs_person:
+        raise ValueError(
+            "learning: an answer that is empty or still holds a mask cannot be "
+            "approved. Give the whole answer: decide(id, 'approved', '...')."
+        )
 
 
 _SCHEMA = """
@@ -62,6 +75,7 @@ create table if not exists quotes (
     call text not null default '',
     speaker text not null default 'teammate'
 );
+create index if not exists quotes_suggestion on quotes (suggestion);
 """
 
 
@@ -128,6 +142,17 @@ class SQLiteStore:
 
     def _add(self, s: Suggestion) -> Suggestion:
         with self._connect() as db:
+            db.execute("begin immediate")  # nobody else adds it in between
+            same = db.execute(
+                "select id from suggestions where lower(question) = lower(?)",
+                (s.question,),
+            ).fetchone()
+            if same is not None:
+                for q in s.quotes:
+                    self._hear(db, same[0], q, s.answer)
+                kept = self._read(db, same[0])
+                assert kept is not None
+                return kept
             cur = db.execute(
                 "insert into suggestions (question, answer, status, updated)"
                 " values (?, ?, ?, ?)",
@@ -142,24 +167,27 @@ class SQLiteStore:
         assert kept is not None
         return kept
 
+    def _hear(self, db: sqlite3.Connection, id: int, q: Quote, answer: str) -> bool:
+        cur = db.execute(
+            "update suggestions set updated = ? where id = ?", (time.time(), id)
+        )
+        if cur.rowcount == 0:
+            return False
+        db.execute(
+            "insert into quotes (suggestion, text, call, speaker) values (?, ?, ?, ?)",
+            (id, q.text, q.call, q.speaker),
+        )
+        if answer:
+            db.execute(
+                "update suggestions set answer = ?, status = 'open'"
+                " where id = ? and status = 'unanswered'",
+                (answer, id),
+            )
+        return True
+
     def _add_quote(self, id: str, quote: Quote, answer: str) -> Suggestion | None:
         with self._connect() as db:
-            cur = db.execute(
-                "update suggestions set updated = ? where id = ?",
-                (time.time(), int(id)),
-            )
-            if cur.rowcount == 0:
-                return None
-            db.execute(
-                "insert into quotes (suggestion, text, call, speaker) values (?, ?, ?, ?)",
-                (int(id), quote.text, quote.call, quote.speaker),
-            )
-            if answer:
-                db.execute(
-                    "update suggestions set answer = ?, status = 'open'"
-                    " where id = ? and status = 'unanswered'",
-                    (answer, int(id)),
-                )
+            self._hear(db, int(id), quote, answer)
             return self._read(db, int(id))
 
     def _decide(self, id: str, status: Status, answer: str | None) -> Suggestion | None:
@@ -169,7 +197,9 @@ class SQLiteStore:
                 " where id = ?",
                 (status, answer, int(id)),
             )
-            return self._read(db, int(id))
+            kept = self._read(db, int(id))
+            _approvable(kept)
+            return kept
 
     async def recent(
         self, limit: int, status: Status | None = None
@@ -206,6 +236,8 @@ create table if not exists shipvoice_learning_quotes (
     call text not null default '',
     speaker text not null default 'teammate'
 );
+create index if not exists shipvoice_learning_quotes_suggestion
+    on shipvoice_learning_quotes (suggestion);
 """
 #: Held while the tables are made, so two agents starting at once don't collide.
 _PG_LOCK = 7450_1130
@@ -216,7 +248,15 @@ class PostgresStore:
     shares them, and they outlive a deploy."""
 
     def __init__(self, url: str) -> None:
-        self._url = url
+        # channel_binding is libpq's: asyncpg would send it to the server, which
+        # refuses it. Neon puts it in the URL it gives you.
+        parts = urlsplit(url)
+        query = [
+            (k, v)
+            for k, v in parse_qsl(parts.query, keep_blank_values=True)
+            if k != "channel_binding"
+        ]
+        self._url = urlunsplit(parts._replace(query=urlencode(query)))
         self._ready = False
 
     @asynccontextmanager
@@ -228,12 +268,17 @@ class PostgresStore:
         # needed once or twice a call, from a process that ends with it.
         db = await asyncpg.connect(self._url, timeout=10, statement_cache_size=0)
         try:
-            async with db.transaction():
-                if not self._ready:
+            # Look before making the tables: each call is a new process, and
+            # must not wait for the others' lock or need the right to create.
+            if not self._ready and not await db.fetchval(
+                "select to_regclass('shipvoice_learning_quotes') is not null"
+            ):
+                async with db.transaction():
                     await db.execute("select pg_advisory_xact_lock($1)", _PG_LOCK)
                     await db.execute(_PG_SCHEMA)
-                yield db
             self._ready = True
+            async with db.transaction():
+                yield db
         finally:
             await db.close()
 
@@ -262,6 +307,24 @@ class PostgresStore:
         }
         return [kept[i] for i in ids if i in kept]
 
+    async def _hear(self, db: Any, id: int, q: Quote, answer: str) -> bool:
+        found = await db.fetchval(
+            "update shipvoice_learning_suggestions set updated = clock_timestamp()"
+            " where id = $1 returning id",
+            id,
+        )
+        if found is None:
+            return False
+        await self._quote(db, id, q)
+        if answer:
+            await db.execute(
+                "update shipvoice_learning_suggestions set answer = $2, status = 'open'"
+                " where id = $1 and status = 'unanswered'",
+                id,
+                answer,
+            )
+        return True
+
     async def _quote(self, db: Any, id: int, q: Quote) -> None:
         await db.execute(
             "insert into shipvoice_learning_quotes (suggestion, text, call, speaker)"
@@ -288,6 +351,21 @@ class PostgresStore:
     async def add(self, suggestion: Suggestion) -> Suggestion:
         s = suggestion
         async with self._connect() as db:
+            # Nobody else adds the same question in between.
+            await db.execute(
+                "select pg_advisory_xact_lock(hashtextextended(lower($1), $2))",
+                s.question,
+                _PG_LOCK,
+            )
+            same = await db.fetchval(
+                "select id from shipvoice_learning_suggestions"
+                " where lower(question) = lower($1) order by id limit 1",
+                s.question,
+            )
+            if same is not None:
+                for q in s.quotes:
+                    await self._hear(db, same, q, s.answer)
+                return (await self._read(db, [same]))[0]
             id = await db.fetchval(
                 "insert into shipvoice_learning_suggestions (question, answer, status)"
                 " values ($1, $2, $3) returning id",
@@ -304,22 +382,9 @@ class PostgresStore:
         self, id: str, quote: Quote, answer: str = ""
     ) -> Suggestion | None:
         async with self._connect() as db:
-            found = await db.fetchval(
-                "update shipvoice_learning_suggestions set updated = clock_timestamp()"
-                " where id = $1 returning id",
-                int(id),
-            )
-            if found is None:
+            if not await self._hear(db, int(id), quote, answer):
                 return None
-            await self._quote(db, found, quote)
-            if answer:
-                await db.execute(
-                    "update shipvoice_learning_suggestions set answer = $2, status = 'open'"
-                    " where id = $1 and status = 'unanswered'",
-                    found,
-                    answer,
-                )
-            return (await self._read(db, [found]))[0]
+            return (await self._read(db, [int(id)]))[0]
 
     async def decide(
         self, id: str, status: Status, answer: str | None = None
@@ -332,8 +397,10 @@ class PostgresStore:
                 status,
                 answer,
             )
-            kept = await self._read(db, [int(id)])
-            return kept[0] if kept else None
+            rows = await self._read(db, [int(id)])
+            kept = rows[0] if rows else None
+            _approvable(kept)
+            return kept
 
 
 def open_store(url: str | None = None) -> Store:

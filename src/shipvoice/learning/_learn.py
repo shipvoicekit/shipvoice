@@ -215,6 +215,7 @@ async def learn(
     reply = _parse(await _ask(llm, _payload(turns, known, scope, past)))
 
     learned = Learned()
+    kept: set[str] = set()  # the same question twice in one reply is one question
 
     def items(key: str) -> list[dict[str, Any]]:
         rows = reply.get(key)
@@ -241,6 +242,10 @@ async def learn(
         heard = Quote(words, call, speaker)
         same = said(item, "same_as").strip("[]").strip()
         earlier = by_id.get(same) or by_question.get(question.casefold())
+        one = earlier.id if earlier else question.casefold()
+        if one in kept:
+            return
+        kept.add(one)
         if earlier is None:
             learned.new.append(
                 Suggestion(

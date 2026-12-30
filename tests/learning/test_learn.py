@@ -295,3 +295,11 @@ async def test_lists_the_model_got_wrong_are_ignored():
         ALONE, llm=Replies('{"found": "none", "unanswered": [1], "left_out": null}')
     )
     assert learned.new == [] and learned.left_out == []
+
+
+async def test_a_question_both_found_and_unanswered_in_one_reply_is_kept_once_with_its_answer():
+    found = {**PARKING, "answer": "Free.", "quote": "free parking"}
+    asked = {**PARKING, "question": "is there parking?"}
+    model = Replies(reply(found=[found], unanswered=[asked]))
+    learned = await learn(CALL, llm=model)
+    assert [(s.answer, s.status) for s in learned.new] == [("Free.", "open")]
