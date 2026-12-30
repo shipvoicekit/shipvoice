@@ -134,7 +134,9 @@ queue = ["livekit-agents>=1.9.1,<2", "redis>=5.3.1,<9", "fastapi>=0.135.0,<1", "
 # is the first release that runs a router's own lifespan. livekit-api makes and keeps current
 # what LiveKit needs: the inbound trunk, its dispatch rule and the outbound trunk.
 sipline = ["fastapi>=0.112.2,<1", "livekit-api>=2.0.1,<3", "aiosipua==0.7.1"]
-all = ["shipvoice[livekit,serve,plugins,models,anysfu,registers,queue,livekit-cloud,sipline]"]
+# Transcript redaction in this process: the WebAssembly redactor in wasmtime.
+redact = ["wasmtime==51.0.0"]
+all = ["shipvoice[livekit,serve,plugins,models,anysfu,registers,queue,livekit-cloud,sipline,redact]"]
 
 [project.urls]
 Repository = "https://github.com/shipvoicekit/shipvoice"
@@ -275,6 +277,7 @@ packages = [
     "shipvoice.queue",
     "shipvoice.isolation",
     "shipvoice.sipline",
+    "shipvoice.redact",
 ]
 mypy_path = "src"
 namespace_packages = true

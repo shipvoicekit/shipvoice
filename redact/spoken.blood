@@ -1,0 +1,299 @@
+namespace redact
+
+/// One word, number or punctuation mark in a transcript line, with its byte span.
+/// `digits` holds what a number token says ("five" -> "5", "416" -> "416"); empty otherwise.
+pub struct Token {
+    pub lo: u64
+    pub hi: u64
+    pub word: str
+    pub digits: str
+    pub kind: TokenKind
+}
+
+@derive(Copy, Eq)
+pub enum TokenKind {
+    Word
+    Number
+    Separator
+    Other
+}
+
+priv fn is_word_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '\'' || b >= 128
+}
+
+priv fn is_space(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+priv fn all_digits(s: str) -> bool {
+    if s.is_empty() { return false }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b < '0' || b > '9' { return false }
+    }
+    true
+}
+
+/// The digit a single spoken word stands for, or "" when it is not a digit word.
+pub fn unit_digit(w: str) -> str {
+    match w {
+        "zero" | "oh" | "o" => "0"
+        "one" => "1"
+        "two" => "2"
+        "three" => "3"
+        "four" => "4"
+        "five" => "5"
+        "six" => "6"
+        "seven" => "7"
+        "eight" => "8"
+        "nine" => "9"
+        _ => ""
+    }
+}
+
+/// Words speech-to-text writes in place of a digit ("for six zero" for "four six zero").
+priv fn homophone_digit(w: str) -> str {
+    match w {
+        "for" => "4"
+        "to" | "too" => "2"
+        "won" => "1"
+        "ate" => "8"
+        _ => ""
+    }
+}
+
+priv fn is_digit_word(w: str) -> bool {
+    !unit_digit(w).is_empty() || all_digits(w)
+}
+
+priv fn teen(w: str) -> str {
+    match w {
+        "ten" => "10"
+        "eleven" => "11"
+        "twelve" => "12"
+        "thirteen" => "13"
+        "fourteen" => "14"
+        "fifteen" => "15"
+        "sixteen" => "16"
+        "seventeen" => "17"
+        "eighteen" => "18"
+        "nineteen" => "19"
+        _ => ""
+    }
+}
+
+priv fn tens(w: str) -> str {
+    match w {
+        "twenty" => "2"
+        "thirty" => "3"
+        "forty" => "4"
+        "fifty" => "5"
+        "sixty" => "6"
+        "seventy" => "7"
+        "eighty" => "8"
+        "ninety" => "9"
+        _ => ""
+    }
+}
+
+/// Words that may sit between two parts of one spoken or written number.
+pub fn is_number_glue(t: Token) -> bool {
+    if t.kind == TokenKind.Separator { return true }
+    t.kind == TokenKind.Word && (t.word == "dash" || t.word == "hyphen" || t.word == "slash")
+}
+
+/// Words people say inside a number without meaning a digit, and short replies the other
+/// speaker gives between its groups ("okay", "got it", "go ahead").
+pub fn is_filler(t: Token) -> bool {
+    if t.kind != TokenKind.Word { return false }
+    match t.word {
+        "uh" | "um" | "umm" | "er" | "erm" | "ah" | "hmm" | "mm" | "mhm" | "and" | "then" | "okay" | "ok" | "yes" | "yeah" | "yep" | "sure" | "right" | "alright" | "got" | "it" | "go" | "ahead" | "next" | "continue" | "thanks" | "thank" | "you" | "great" | "perfect" | "please" => true
+        _ => false
+    }
+}
+
+/// Splits a line into tokens. Bytes 128 and up count as word bytes, so every cut sits on an
+/// ASCII byte and slicing never splits a UTF-8 scalar.
+pub fn tokenize(s: str) -> Vec<Token> {
+    let raw: Vec<Token> = []
+    let n: u64 = s.len()
+    let i: u64 = 0
+    while i < n {
+        let b: u8 = s.byte(i)
+        if is_space(b) {
+            i += 1
+        } else if is_word_byte(b) {
+            let j: u64 = i
+            while j < n && is_word_byte(s.byte(j)) { j += 1 }
+            let w: str = std.text.ascii_lower_str(s[i..j].clone())
+            raw.push(Token { lo: i, hi: j, word: w, digits: "", kind: TokenKind.Word })
+            i = j
+        } else {
+            let k: TokenKind = if b == '-' || b == '.' || b == ',' || b == '/' || b == '(' || b == ')' { TokenKind.Separator } else { TokenKind.Other }
+            raw.push(Token { lo: i, hi: i + 1, word: s[i..i + 1].clone(), digits: "", kind: k })
+            i += 1
+        }
+    }
+    spoken_to_digits(move raw)
+}
+
+/// Turns digit words into number tokens: "five" -> 5, "twenty three" -> 23,
+/// "double five" -> 55, "four hundred sixteen" -> 416, and written "416" -> 416.
+/// "oh" counts only after another number or right before a digit word, so "oh, five..." keeps
+/// its "oh".
+priv fn spoken_to_digits(move raw: Vec<Token>) -> Vec<Token> {
+    let out: Vec<Token> = []
+    let n: u64 = raw.len()
+    let i: u64 = 0
+    while i < n {
+        let t: Token = raw[i].clone()
+        if t.kind != TokenKind.Word {
+            out.push(move t)
+            i += 1
+            continue
+        }
+        let prev_is_number: bool = loop (k: u64 = out.len()) {
+            if k == 0 { break false }
+            if out[k - 1].kind == TokenKind.Separator { continue(k - 1) }
+            break out[k - 1].kind == TokenKind.Number
+        }
+        // written digits
+        if all_digits(t.word) {
+            out.push(Token { kind: TokenKind.Number, digits: t.word.clone(), ..t })
+            i += 1
+            continue
+        }
+        // double five, triple seven
+        if (t.word == "double" || t.word == "triple") && i + 1 < n {
+            let d: str = unit_digit(raw[i + 1].word)
+            if !d.is_empty() {
+                let times: u64 = if t.word == "double" { 2 } else { 3 }
+                let ds: str = ""
+                for _ in 0..times { ds.push(d) }
+                out.push(Token { lo: t.lo, hi: raw[i + 1].hi, word: t.word.clone(), digits: ds, kind: TokenKind.Number })
+                i += 2
+                continue
+            }
+        }
+        // twenty three, thirty
+        let tn: str = tens(t.word)
+        if !tn.is_empty() {
+            if i + 1 < n {
+                let u: str = unit_digit(raw[i + 1].word)
+                if !u.is_empty() && raw[i + 1].word != "oh" && raw[i + 1].word != "o" && raw[i + 1].word != "zero" {
+                    let ds: str = tn.clone()
+                    ds.push(u)
+                    out.push(Token { lo: t.lo, hi: raw[i + 1].hi, word: t.word.clone(), digits: ds, kind: TokenKind.Number })
+                    i += 2
+                    continue
+                }
+            }
+            let ds: str = tn.clone()
+            ds.push("0")
+            out.push(Token { kind: TokenKind.Number, digits: ds, ..t })
+            i += 1
+            continue
+        }
+        let te: str = teen(t.word)
+        if !te.is_empty() {
+            out.push(Token { kind: TokenKind.Number, digits: te, ..t })
+            i += 1
+            continue
+        }
+        // five hundred, four hundred sixteen
+        let u: str = unit_digit(t.word)
+        if !u.is_empty() && i + 1 < n && raw[i + 1].word == "hundred" {
+            let ds: str = u.clone()
+            let used: u64 = 2
+            if i + 2 < n {
+                let w2: str = raw[i + 2].word.clone()
+                let te2: str = teen(w2)
+                let tn2: str = tens(w2)
+                let u2: str = unit_digit(w2)
+                if !te2.is_empty() {
+                    ds.push(te2)
+                    used = 3
+                } else if !tn2.is_empty() {
+                    ds.push(tn2)
+                    used = 3
+                    if i + 3 < n && !unit_digit(raw[i + 3].word).is_empty() {
+                        ds.push(unit_digit(raw[i + 3].word))
+                        used = 4
+                    } else {
+                        ds.push("0")
+                    }
+                } else if !u2.is_empty() && w2 != "oh" && w2 != "o" {
+                    ds.push("0")
+                    ds.push(u2)
+                    used = 3
+                } else {
+                    ds.push("00")
+                }
+            } else {
+                ds.push("00")
+            }
+            let last: u64 = i + used - 1
+            out.push(Token { lo: t.lo, hi: raw[last].hi, word: t.word.clone(), digits: ds, kind: TokenKind.Number })
+            i += used
+            continue
+        }
+        let before_digit: bool = i + 1 < n && !unit_digit(raw[i + 1].word).is_empty()
+        if !u.is_empty() && ((t.word != "oh" && t.word != "o") || prev_is_number || before_digit) {
+            out.push(Token { kind: TokenKind.Number, digits: u, ..t })
+            i += 1
+            continue
+        }
+        // "for six zero three...": a homophone counts when two digit words follow it, or it
+        // sits after a number and before another digit word
+        let h: str = homophone_digit(t.word)
+        if !h.is_empty() {
+            // "from 1950 to 3100" is a range, not a digit between two others
+            let range: bool = i > 0 && i + 1 < n && all_digits(raw[i - 1].word) && all_digits(raw[i + 1].word) && raw[i - 1].word.len() + raw[i + 1].word.len() > 2
+            let next1: bool = !range && i + 1 < n && is_digit_word(raw[i + 1].word)
+            let next2: bool = i + 2 < n && is_digit_word(raw[i + 2].word)
+            if (next1 && next2) || (prev_is_number && next1) {
+                out.push(Token { kind: TokenKind.Number, digits: h, ..t })
+                i += 1
+                continue
+            }
+        }
+        out.push(move t)
+        i += 1
+    }
+    out
+}
+
+test "speech-to-text homophones" {
+    let ts: Vec<Token> = tokenize("for six zero, to eight nine")
+    let ds: str = ""
+    for t in ts {
+        if t.kind == TokenKind.Number { ds.push(t.digits) }
+    }
+    assert ds == "460289"
+    let ws: Vec<Token> = tokenize("I called for two hours to ask")
+    let nums: u64 = 0
+    for t in ws {
+        if t.kind == TokenKind.Number { nums += 1 }
+    }
+    assert nums == 1
+}
+
+test "spoken digits" {
+    let ts: Vec<Token> = tokenize("Call four one six, double five, twenty three oh nine")
+    let ds: str = ""
+    for t in ts {
+        if t.kind == TokenKind.Number { ds.push(t.digits) }
+    }
+    assert ds == "416552309"
+}
+
+test "hundred and leading oh" {
+    let ts: Vec<Token> = tokenize("Oh, it is four hundred sixteen")
+    assert ts[0].kind == TokenKind.Word
+    let ds: str = ""
+    for t in ts {
+        if t.kind == TokenKind.Number { ds.push(t.digits) }
+    }
+    assert ds == "416"
+}

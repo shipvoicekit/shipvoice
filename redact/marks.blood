@@ -1,0 +1,45 @@
+namespace redact
+
+/// The turn each token sits in. In a joined transcript turns end in a line break, and a line
+/// with only ";" keeps two speakers apart without being a turn itself.
+pub fn turn_numbers(s: str, ts: Vec<Token>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let turn: u64 = 0
+    let at: u64 = 0
+    for k in 0..ts.len() {
+        let breaks: u64 = 0
+        while at < ts[k].lo {
+            if s.byte(at) == '\n' { breaks += 1 }
+            at += 1
+        }
+        let after_divider: bool = k > 0 && breaks > 0 && ts[k - 1].word == ";"
+        turn += if after_divider { breaks - 1 } else { breaks }
+        out.push(turn)
+    }
+    out
+}
+
+/// Is token i one of the words in list?
+pub fn word_in(ts: Vec<Token>, i: u64, list: [str]) -> bool {
+    if i >= ts.len() { return false }
+    for w in list {
+        if ts[i].word == w { return true }
+    }
+    false
+}
+
+/// If the words of phrase start at token i, the token after them; otherwise i. Separators
+/// between the words are skipped, so "d o b" also reads "D.O.B.".
+pub fn after_phrase(ts: Vec<Token>, i: u64, phrase: [str]) -> u64 {
+    let k: u64 = i
+    let seen: u64 = 0
+    while seen < phrase.len() {
+        if seen > 0 {
+            while k < ts.len() && ts[k].kind == TokenKind.Separator { k += 1 }
+        }
+        if k >= ts.len() || ts[k].word != phrase[seen] { return i }
+        k += 1
+        seen += 1
+    }
+    k
+}

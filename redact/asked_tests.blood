@@ -1,0 +1,72 @@
+namespace redact
+
+/// The turns' masked text, joined by " | ". The agent speaks first, then they alternate.
+priv fn call(turns: [str]) -> str fails { regex.Refused } {
+    let t: Transcript = Transcript { turns: [] }
+    for k in 0..turns.len() {
+        t.turns.push(Turn { speaker: if k % 2 == 0 { "agent" } else { "caller" }, text: turns[k].clone() })
+    }
+    let r: Report = redact_transcript(t, Patterns.build([])?, Options {})
+    let out: str = ""
+    for k in 0..r.turns.len() {
+        if k > 0 { out.push(" | ") }
+        out.push(r.turns[k].text)
+    }
+    out
+}
+
+test "a security code is masked when asked for, and when read back" {
+    assert call(["What is the CVV?", "one two three", "one two three, correct?", "yes, and I paid 250 dollars"])? == "What is the CVV? | [CVV] | [CVV], correct? | yes, and I paid 250 dollars"
+    assert call(["The three digits on the back of the card?", "where?", "On the back, last three digits.", "oh okay 7 8 9"])? == "The three digits on the back of the card? | where? | On the back, last three digits. | oh okay [CVV]"
+    assert call(["Hi", "991 is the CVV"])? == "Hi | [CVV] is the CVV"
+    assert call(["What's the code for the door?", "1234"])? == "What's the code for the door? | 1234"
+}
+
+test "an expiry needs a payment card" {
+    assert call(["Card number?", "4111 1111 1111 1111", "Expiry?", "12 27", "And the code?", "123"])? == "Card number? | [CARD] | Expiry? | [CARD_EXPIRY] | And the code? | [CVV]"
+    assert call(["When does your credit card expire?", "December 2027"])? == "When does your credit card expire? | [CARD_EXPIRY]"
+    assert call(["Card expiry and CVV?", "one twenty seven, and four five six"])? == "Card expiry and CVV? | [CARD_EXPIRY], and [CVV]"
+    assert call(["When does your PR card expire?", "June 2028"])? == "When does your PR card expire? | June 2028"
+    assert call(["When does your visa expire?", "in May 2027"])? == "When does your visa expire? | in May 2027"
+}
+
+test "a date of birth in the ways people say it" {
+    for d in ["January 5th, 1984", "the fifth of March nineteen eighty four", "1984 05 12", "05/12/1984", "five twelve eighty four", "October twenty first two thousand one", "12 June 2019", "5/1/84", "5-1-84", "5 1 84", "Jan 5th, '84", "January uh fifth nineteen eighty four", "nineteen eighty four January fifth"] {
+        assert call(["Date of birth?", d.clone()])? == "Date of birth? | [DATE_OF_BIRTH]"
+    }
+    assert call(["Date of birth?", "January 5th", "And the year?", "1984"])? == "Date of birth? | [DATE_OF_BIRTH] | And the year? | [DATE_OF_BIRTH]"
+    assert call(["Date of birth?", "1984 05 12", "May 12th 1984?", "yes"])? == "Date of birth? | [DATE_OF_BIRTH] | [DATE_OF_BIRTH]? | yes"
+    assert call(["Your dates of birth?", "May 3 1990 and June 4 1988"])? == "Your dates of birth? | [DATE_OF_BIRTH] and [DATE_OF_BIRTH]"
+    assert call(["Hi", "July 4 1976 is my date of birth"])? == "Hi | [DATE_OF_BIRTH] is my date of birth"
+}
+
+test "other dates stay" {
+    assert call(["Date of birth?", "May 5 1984", "And when can you come in?", "January 12 at 3"])? == "Date of birth? | [DATE_OF_BIRTH] | And when can you come in? | January 12 at 3"
+    assert call(["Is it a birthday party?", "yes, on January 10 at 5"])? == "Is it a birthday party? | yes, on January 10 at 5"
+    assert call(["When is the hearing?", "May 6 2027"])? == "When is the hearing? | May 6 2027"
+}
+
+test "a driver's licence, typed, spelled and in parts" {
+    assert call(["Your driver’s licence?", "D as in David, one two three four, five six seven eight nine, oh one two three four"])? == "Your driver’s licence? | [DRIVERS_LICENCE]"
+    assert call(["Driver's licence?", "A1234", "okay", "56789", "okay", "01234"])? == "Driver's licence? | [DRIVERS_LICENCE] | okay | [DRIVERS_LICENCE] | okay | [DRIVERS_LICENCE]"
+    assert call(["Driver's licence?", "I don't have one", "Phone number?", "416 555 0123"])? == "Driver's licence? | I don't have one | Phone number? | [PHONE]"
+    assert call(["Hi", "it says K4207-60706-30505"])? == "Hi | it says [DRIVERS_LICENCE]"
+}
+
+test "after a birth date, an appointment is not one" {
+    for said in ["Your appointment is January 14 2027 at 2.", "Your hearing is on March 12 2027.", "Your file is 58213.", "You paid 12000 last year.", "You arrived on May 3 2019."] {
+        assert call(["Date of birth?", "May 3 1990", said.clone()])? == "Date of birth? | [DATE_OF_BIRTH] | ${said}"
+    }
+    assert call(["Date of birth?", "May 3 1990", "When can you come in?", "sorry, January 14 2027"])? == "Date of birth? | [DATE_OF_BIRTH] | When can you come in? | sorry, January 14 2027"
+    assert call(["Date of birth?", "January 5th", "When did you arrive?", "2019"])? == "Date of birth? | [DATE_OF_BIRTH] | When did you arrive? | 2019"
+    assert call(["Hi", "I was born in Chennai and came to Canada on May 3 2019"])? == "Hi | I was born in Chennai and came to Canada on May 3 2019"
+    assert call(["Hi", "My daughter was born January 5 2020. The hearing is March 12 2027"])? == "Hi | My daughter was born [DATE_OF_BIRTH]. The hearing is March 12 2027"
+    assert call(["Card number?", "4111 1111 1111 1111", "Expiry?", "12 27", "Your next payment is January 14 2027"])? == "Card number? | [CARD] | Expiry? | [CARD_EXPIRY] | Your next payment is January 14 2027"
+}
+
+test "a value read back another way, or corrected" {
+    assert call(["Date of birth?", "5/1/84", "May 1st 1984?", "no, January 5 1984"])? == "Date of birth? | [DATE_OF_BIRTH] | [DATE_OF_BIRTH]? | no, [DATE_OF_BIRTH]"
+    assert call(["Date of birth?", "May 3 1990", "May 3 1980?", "sorry, May 3 1991"])? == "Date of birth? | [DATE_OF_BIRTH] | [DATE_OF_BIRTH]? | sorry, [DATE_OF_BIRTH]"
+    assert call(["Card number?", "4111 1111 1111 1111", "Expiry?", "12 27", "December 2027?", "sorry, 11 27"])? == "Card number? | [CARD] | Expiry? | [CARD_EXPIRY] | [CARD_EXPIRY]? | sorry, [CARD_EXPIRY]"
+    assert call(["CVV?", "123", "Thanks.", "sorry, 124"])? == "CVV? | [CVV] | Thanks. | sorry, [CVV]"
+}

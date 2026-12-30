@@ -1,0 +1,188 @@
+namespace redact
+
+/// Masks personal numbers, emails and names in call transcripts. Reads standard input,
+/// writes standard output. The package declares only the Stdio and Env capabilities, so the
+/// compiler refuses any build of it that opens a file or a network socket.
+@derive(cli.Command)
+priv struct Cli {
+    @cli.Command(value_name: "NAME", help: "a person to mask by name, such as the caller from the CRM (repeat for more)")
+    priv name: Vec<str>,
+    @cli.Command(help: "input is a JSON transcript {\"turns\":[{\"speaker\":..,\"text\":..}]}; output adds redactions and counts")
+    priv json: bool,
+    @cli.Command(help: "leave phone numbers readable")
+    priv keep_phones: bool,
+    @cli.Command(help: "leave email addresses readable")
+    priv keep_emails: bool,
+    @cli.Command(help: "leave postal codes readable")
+    priv keep_postal: bool,
+    @cli.Command(help: "leave street addresses readable")
+    priv keep_addresses: bool,
+    @cli.Command(help: "leave long numbers with no clue to what they are")
+    priv keep_unknown_numbers: bool,
+    @cli.Command(help: "write <redaction type=\"credit_card\"/> instead of [CARD]")
+    priv tags: bool,
+}
+
+@derive(std.Json)
+pub struct Turn {
+    pub speaker: str,
+    pub text: str,
+}
+
+@derive(std.Json)
+pub struct Transcript {
+    pub turns: Vec<Turn>,
+    /// People to mask by name for this call, such as the caller and contact from the CRM.
+    /// Sent in the input so the WebAssembly build (which gets no arguments) can use it too.
+    pub names: Vec<str> = [],
+    /// What to leave readable: any of "phones", "emails", "postal", "addresses",
+    /// "unknown_numbers". Sent in the input for the same reason as names.
+    pub keep: Vec<str> = [],
+    /// Write `<redaction type="credit_card"/>` instead of `[CARD]`.
+    pub tags: bool = false,
+}
+
+/// Where a mask went, never what it hid. Offsets are bytes in the original turn text.
+@derive(std.Json)
+pub struct Redaction {
+    pub turn: u64,
+    pub label: str,
+    pub start: u64,
+    pub end: u64,
+}
+
+@derive(std.Json)
+pub struct Count {
+    pub label: str,
+    pub count: u64,
+}
+
+@derive(std.Json)
+pub struct Report {
+    pub turns: Vec<Turn>,
+    pub redactions: Vec<Redaction>,
+    pub counts: Vec<Count>,
+}
+
+priv fn bump(mut counts: Vec<Count>, label: str) {
+    for c in mut counts {
+        if c.label == label {
+            c.count += 1
+            return
+        }
+    }
+    counts.push(Count { label: label.clone(), count: 1 })
+}
+
+/// Redacts a whole JSON transcript. All turns are scanned as one text so that a clue in one
+/// turn ("what is your UCI?") counts for the number in the next, and a number the caller
+/// spreads over several turns is still caught. A `;` sits between turns of different speakers
+/// so numbers never join across speakers. The exception is a short reply of the other speaker
+/// while the caller reads out a number that was asked for: it is scanned as a filler, its own
+/// text is kept, and any digits in it that read the number back are masked too.
+pub fn redact_transcript(t: Transcript, p: Patterns, opts: Options) -> Report {
+    let n: u64 = t.turns.len()
+    let toks: Vec<Vec<Token>> = []
+    for i in 0..n { toks.push(tokenize(t.turns[i].text)) }
+    let reply: Vec<bool> = []
+    // the turn after a reply is the caller's next group, never a reply itself
+    for i in 0..n { reply.push(!(i > 0 && reply[i - 1]) && is_reply(t, toks, i)) }
+    let joined: str = ""
+    let starts: Vec<u64> = []
+    for i in 0..n {
+        if i > 0 {
+            let same: bool = t.turns[i].speaker == t.turns[i - 1].speaker
+            if same || reply[i] || reply[i - 1] { joined.push("\n") } else { joined.push("\n;\n") }
+        }
+        starts.push(joined.len())
+        if reply[i] { joined.push(as_filler(t.turns[i].text)) } else { joined.push(t.turns[i].text) }
+    }
+    let all: Vec<Hit> = find_hits(joined, p, opts)
+    let turns: Vec<Turn> = []
+    let reds: Vec<Redaction> = []
+    let counts: Vec<Count> = []
+    for i in 0..n {
+        let lo: u64 = starts[i]
+        let hi: u64 = lo + t.turns[i].text.len()
+        if hi == lo {
+            turns.push(Turn { speaker: t.turns[i].speaker.clone(), text: "" })
+            continue
+        }
+        let hits: Vec<Hit> = []
+        for h in all {
+            if h.hi > lo && h.lo < hi {
+                if h.lo >= lo { bump(mut counts, h.label) }
+                if reply[i] {
+                    if h.lo < lo && h.hi > hi {
+                        for r in read_back(t.turns[i].text, h.label) { hits.push(r.clone()) }
+                    }
+                    continue
+                }
+                let a: u64 = std.num.max(h.lo, lo) - lo
+                let b: u64 = std.num.min(h.hi, hi) - lo
+                hits.push(Hit { lo: a, hi: b, label: h.label.clone() })
+            }
+        }
+        for h in hits { reds.push(Redaction { turn: i, label: h.label.clone(), start: h.lo, end: h.hi }) }
+        turns.push(Turn { speaker: t.turns[i].speaker.clone(), text: apply(t.turns[i].text, hits, opts.tags) })
+    }
+    Report { turns, redactions: reds, counts }
+}
+
+/// Redacts plain text. The whole input is one scan, so a number broken over two lines is caught.
+pub fn redact_text(s: str, p: Patterns, opts: Options) -> str {
+    redact_line(s, p, opts)
+}
+
+priv fn run() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, cli.Usage, regex.Refused, std.json.Bad } {
+    let c: Cli = cli.parse<Cli>(std.os.args())?
+    let opts: Options = Options {
+        mask_phones: !c.keep_phones
+        mask_emails: !c.keep_emails
+        mask_postal: !c.keep_postal
+        mask_addresses: !c.keep_addresses
+        tags: c.tags
+        mask_long_numbers: !c.keep_unknown_numbers
+    }
+    let input: str = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+    // JSON is picked by flag or by the input itself, because WebAssembly hosts pass no flags
+    if c.json || input.trim().starts_with("{") {
+        let t: Transcript = std.json.decode<Transcript>(input)?
+        let names: Vec<str> = c.name.clone()
+        for n in t.names { names.push(n.clone()) }
+        let p: Patterns = Patterns.build(names)?
+        let o: Options = Options {
+            mask_phones: opts.mask_phones && !t.keep.contains("phones")
+            mask_emails: opts.mask_emails && !t.keep.contains("emails")
+            mask_postal: opts.mask_postal && !t.keep.contains("postal")
+            mask_addresses: opts.mask_addresses && !t.keep.contains("addresses")
+            tags: opts.tags || t.tags
+            mask_long_numbers: opts.mask_long_numbers && !t.keep.contains("unknown_numbers")
+        }
+        let r: Report = redact_transcript(t, p, o)
+        let out: str = std.json.encode<Report>(r)
+        out.push("\n")
+        std.sys.Stdio.write_out(std.bytes.of_str(out))?
+    } else {
+        let p: Patterns = Patterns.build(c.name)?
+        std.sys.Stdio.write_out(std.bytes.of_str(redact_text(input, p, opts)))?
+    }
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
+    try { run()? } catch {
+        cli.Usage { .. } => {
+            std.sys.Stdio.eprintln("usage: redact [--name NAME]... [--json] [--keep-phones] [--keep-emails] [--keep-postal] [--keep-addresses] [--tags] [--keep-unknown-numbers] < transcript")
+            2
+        }
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("redact: input is not a JSON transcript")
+            1
+        }
+        e => {
+            std.sys.Stdio.eprintln("redact: could not read input or write output")
+            1
+        }
+    }
+}

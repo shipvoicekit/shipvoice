@@ -1,0 +1,255 @@
+namespace redact
+
+// Street addresses: a number, a street name and a street type, as in "123 Main Street",
+// "forty five King Street West" or "1200 Bay St, unit 305".
+
+/// Words that end a street name and mean little else after a number.
+priv fn is_street_type(ts: Vec<Token>, i: u64) -> bool {
+    word_in(ts, i, ["street", "st", "avenue", "ave", "road", "rd", "boulevard", "blvd", "crescent", "cres", "lane", "ln", "parkway", "pkwy", "highway", "hwy", "terrace"])
+}
+
+/// Words that end a street name but are also common in plain talk ("a 10 minute drive"), so
+/// they count only after a capitalised name or when an address was asked for.
+priv fn is_weak_street_type(ts: Vec<Token>, i: u64) -> bool {
+    word_in(ts, i, ["drive", "dr", "way", "court", "ct", "place", "pl", "circle", "cir", "trail", "square", "sq", "close", "gate", "gardens", "grove", "heights", "hill", "line", "path", "row", "park"])
+}
+
+priv fn is_direction(ts: Vec<Token>, i: u64) -> bool {
+    word_in(ts, i, ["north", "south", "east", "west", "n", "s", "e", "w", "northeast", "northwest", "southeast", "southwest", "ne", "nw", "se", "sw"])
+}
+
+priv fn is_unit_word(ts: Vec<Token>, i: u64) -> bool {
+    word_in(ts, i, ["unit", "apartment", "apt", "suite", "#", "penthouse", "floor", "buzzer"])
+}
+
+/// Words that are not part of a street name, so "3 blocks down the street", "one way street"
+/// and "20 minutes from Main Street" are not addresses.
+priv fn is_plain_word(ts: Vec<Token>, i: u64) -> bool {
+    word_in(ts, i, ["the", "a", "an", "on", "in", "at", "of", "to", "from", "for", "by", "with", "and", "or", "down", "up", "off", "near", "along", "across", "is", "was", "are", "were", "that", "this", "these", "those", "my", "our", "your", "his", "her", "their", "i", "you", "we", "they", "it", "am", "pm", "way", "minute", "minutes", "min", "mins", "hour", "hours", "day", "days", "week", "weeks", "month", "months", "year", "years", "block", "blocks", "km", "kilometres", "kilometers", "metres", "meters", "miles", "mile", "people", "person", "percent", "dollars", "spaces", "cars", "houses", "homes", "per", "if", "then", "but", "so", "not", "no", "yes", "ok", "okay", "dr", "mr", "mrs", "ms"])
+}
+
+/// Where a unit ("unit 305", "apartment 9 B", "# 12") that starts at token i ends, if one does.
+priv fn unit_end(ts: Vec<Token>, i: u64) -> Option<u64> {
+    if !is_unit_word(ts, i) { return .None }
+    let k: u64 = i + 1
+    // "Apt. 4", "unit number 4"
+    while word_in(ts, k, [".", "number", "#"]) { k += 1 }
+    if k >= ts.len() { return .None }
+    let code: bool = ts[k].kind == TokenKind.Word && ts[k].hi - ts[k].lo <= 5 && (ts[k].hi - ts[k].lo == 1 || has_digit(ts[k].word))
+    if ts[k].kind == TokenKind.Number {
+        let r: Run = scan_run(ts, k, false)
+        if r.d.len() > 6 { return .Some(k) }
+        // "apartment 4 B"
+        let b: u64 = r.last + 1
+        if b < ts.len() && ts[b].kind == TokenKind.Word && ts[b].word.len() == 1 && !word_in(ts, b, ["a", "i"]) { return .Some(b) }
+        return .Some(r.last)
+    }
+    if code { return .Some(k) }
+    .None
+}
+
+priv fn has_digit(w: str) -> bool {
+    for k in 0..w.len() {
+        if w.byte(k) >= '0' && w.byte(k) <= '9' { return true }
+    }
+    false
+}
+
+/// Was an address asked for or announced in the last three turns, or this one?
+priv fn address_named(ts: Vec<Token>, turn_of: Vec<u64>, i: u64) -> bool {
+    let k: u64 = i
+    while k > 0 && i - k < 60 && turn_of[k - 1] + 3 >= turn_of[i] {
+        k -= 1
+        if word_in(ts, k, ["address", "live", "lives", "living", "located", "adresse"]) { return true }
+    }
+    false
+}
+
+/// Street addresses in the text. s is the text the tokens came from: a capital letter tells
+/// "12 Oak Place" from "12 people in one place".
+pub fn address_hits(s: str, ts: Vec<Token>, turn_of: Vec<u64>, mut hits: Vec<Hit>) {
+    let n: u64 = ts.len()
+    let i: u64 = 0
+    while i < n {
+        // "PO Box 123"
+        if after_box_words(ts, i) > i {
+            let k: u64 = after_box_words(ts, i)
+            while word_in(ts, k, ["number", "#", "."]) { k += 1 }
+            if k < n && turn_of[k] == turn_of[i] && ts[k].kind == TokenKind.Number {
+                let box: Run = scan_run(ts, k, false)
+                hits.push(Hit { lo: ts[i].lo, hi: ts[box.last].hi, label: "ADDRESS" })
+                i = box.last + 1
+                continue
+            }
+        }
+        // "22B Baker Street"
+        if is_house_code(ts[i]) {
+            if street_end(s, ts, turn_of, i, i + 1, ts[i].word.len() - 1) is .Some(end) {
+                hits.push(Hit { lo: ts[i].lo, hi: ts[end].hi, label: "ADDRESS" })
+                i = end + 1
+                continue
+            }
+        }
+        if ts[i].kind != TokenKind.Number {
+            i += 1
+            continue
+        }
+        let r: Run = scan_run(ts, i, false)
+        let next: u64 = r.last + 1
+        // "22-B Baker Street"
+        if next + 1 < n && ts[next].word == "-" && ts[next + 1].word.len() == 1 && ts[next + 1].kind == TokenKind.Word { next += 2 }
+        // "in 2019 King Street was closed"
+        let year: bool = r.d.len() == 4 && (r.d.starts_with("19") || r.d.starts_with("20")) && i > 0 && word_in(ts, i - 1, ["in", "since", "until", "by", "during"])
+        if r.d.len() <= 7 && !year {
+            if street_end(s, ts, turn_of, i, next, r.d.len()) is .Some(end) {
+                let first: u64 = i
+                // "unit 12, 80 Queen Street"
+                let back: u64 = i
+                while back > 0 && ts[back - 1].kind == TokenKind.Separator { back -= 1 }
+                if back > 0 && is_unit_word(ts, back - 1) { first = back - 1 }
+                if back > 1 && is_code_token(ts[back - 1]) && is_unit_word(ts, back - 2) { first = back - 2 }
+                hits.push(Hit { lo: ts[first].lo, hi: ts[end].hi, label: "ADDRESS" })
+                i = end + 1
+                continue
+            }
+        }
+        // "SIN 046 454 286, 5 Main Street" is one run; look again after its last comma
+        let j: u64 = r.last
+        while j > i && ts[j - 1].word != "," { j -= 1 }
+        i = if j > i { j } else { next }
+    }
+    // a unit given on its own when the address was asked for: "apartment 9"
+    for k in 0..n {
+        if is_unit_word(ts, k) && address_named(ts, turn_of, k) {
+            if unit_end(ts, k) is .Some(end) { hits.push(Hit { lo: ts[k].lo, hi: ts[end].hi, label: "ADDRESS" }) }
+        }
+    }
+}
+
+/// The token after "PO box" or "post office box" at token i, or i.
+priv fn after_box_words(ts: Vec<Token>, i: u64) -> u64 {
+    let a: u64 = after_phrase(ts, i, ["po", "box"])
+    if a > i { return a }
+    let b: u64 = after_phrase(ts, i, ["p", "o", "box"])
+    if b > i { return b }
+    after_phrase(ts, i, ["post", "office", "box"])
+}
+
+/// A house number with its letter, as in "22B". "5K" and "3M" are a distance and a length.
+priv fn is_house_code(t: Token) -> bool {
+    let n: u64 = t.word.len()
+    if t.kind != TokenKind.Word || n < 2 || n > 6 || t.word.byte(n - 1) < 'a' || t.word.byte(n - 1) > 'h' { return false }
+    for k in 0..n - 1 {
+        if t.word.byte(k) < '0' || t.word.byte(k) > '9' { return false }
+    }
+    true
+}
+
+/// Where a name written with hyphens ends: "Saint-Denis" from its first token.
+priv fn hyphen_end(ts: Vec<Token>, i: u64) -> u64 {
+    let k: u64 = i
+    while k + 2 < ts.len() && ts[k + 1].word == "-" && ts[k + 2].kind == TokenKind.Word && ts[k + 1].lo == ts[k].hi && ts[k + 2].lo == ts[k + 1].hi { k += 2 }
+    k
+}
+
+priv fn is_code_token(t: Token) -> bool {
+    t.kind == TokenKind.Number || (t.kind == TokenKind.Word && (t.word.len() == 1 || has_digit(t.word)))
+}
+
+/// The last token of a street name that starts at token next, right after its number, with any
+/// direction and unit after it.
+priv fn street_end(s: str, ts: Vec<Token>, turn_of: Vec<u64>, first: u64, next: u64, number_len: u64) -> Option<u64> {
+    let n: u64 = ts.len()
+    let named: bool = address_named(ts, turn_of, first)
+    let capital: bool = false
+    let words: u64 = 0
+    if next >= n || turn_of[next] != turn_of[first] { return .None }
+    let k: u64 = next
+    let end: u64 = 0
+    // "1450 rue Sherbrooke Ouest": the type comes first in French
+    if word_in(ts, k, ["rue", "chemin", "boul", "boulevard", "avenue"]) {
+        let name: u64 = k + 1
+        // "rue de la Montagne", "chemin du Lac"
+        while word_in(ts, name, ["de", "du", "des", "la", "le", "."]) { name += 1 }
+        if name < n && turn_of[name] == turn_of[first] && ts[name].kind == TokenKind.Word && is_capital(s, ts[name]) { end = hyphen_end(ts, name) }
+    }
+    if end > 0 {
+        if word_in(ts, end + 1, ["ouest", "est", "nord", "sud"]) { end += 1 }
+    }
+    while end == 0 && k < n && words < 4 && turn_of[k] == turn_of[first] {
+        // "St. Clair", "King St."; a full stop right after the number ends the sentence
+        if ts[k].kind == TokenKind.Separator {
+            if k == next && ts[k].word != "," { break }
+            if k > next && ts[k].word != "." && ts[k].word != "-" { break }
+            k += 1
+            continue
+        }
+        if ts[k].kind == TokenKind.Other { break }
+        if words > 0 {
+            // "St. Clair Avenue": a type followed by another name and a type is a name
+            let strong: bool = is_street_type(ts, k)
+            if strong && (named || capital || number_len >= 2) { end = k }
+            if is_weak_street_type(ts, k) && (named || capital) { end = k }
+            if end > 0 { break }
+        }
+        // "350 5th Avenue", "88 Highway 7"
+        if ts[k].kind == TokenKind.Number && words == 0 { break }
+        if is_plain_word(ts, k) { break }
+        if is_capital(s, ts[k]) { capital = true }
+        words += 1
+        k += 1
+    }
+    // "What's your address?" "123 Main"
+    if end == 0 && named && ts[next].kind == TokenKind.Word && is_capital(s, ts[next]) && !is_plain_word(ts, next) {
+        let k2: u64 = next + 1
+        let ends: bool = k2 >= n || turn_of[k2] != turn_of[next] || ts[k2].kind == TokenKind.Separator || ts[k2].kind == TokenKind.Other
+        if ends { end = hyphen_end(ts, next) }
+    }
+    if end == 0 { return .None }
+    // "15 Rose Garden Way": the longest name wins ("Hill Road", "Park Avenue")
+    if end + 1 < n && turn_of[end + 1] == turn_of[end] && (is_street_type(ts, end + 1) || is_weak_street_type(ts, end + 1)) { end += 1 }
+    let d: u64 = end + 1
+    while d < n && ts[d].word == "." { d += 1 }
+    if d < n && turn_of[d] == turn_of[end] && is_direction(ts, d) { end = d }
+    // ", unit 305"
+    let u: u64 = end + 1
+    while u < n && ts[u].kind == TokenKind.Separator { u += 1 }
+    if u < n {
+        if unit_end(ts, u) is .Some(last) { end = last }
+    }
+    .Some(end)
+}
+
+priv fn is_capital(s: str, t: Token) -> bool {
+    let b: u8 = s.byte(t.lo)
+    b >= 'A' && b <= 'Z'
+}
+
+/// Canadian postal codes read out letter by letter: "M five V two T six", "M 5 V 2 T 6".
+pub fn spoken_postal_hits(ts: Vec<Token>, mut hits: Vec<Hit>) {
+    let i: u64 = 0
+    while i + 5 < ts.len() {
+        // letter, digit, letter, digit, letter, digit, with any separators between
+        let k: u64 = i
+        let parts: u64 = 0
+        let last: u64 = i
+        while k < ts.len() && parts < 6 {
+            let t: Token = ts[k].clone()
+            if t.kind == TokenKind.Separator && parts > 0 {
+                k += 1
+                continue
+            }
+            let fits: bool = if parts % 2 == 0 { t.kind == TokenKind.Word && t.word.len() == 1 } else { t.kind == TokenKind.Number && t.digits.len() == 1 }
+            if !fits { break }
+            parts += 1
+            last = k
+            k += 1
+        }
+        if parts == 6 {
+            hits.push(Hit { lo: ts[i].lo, hi: ts[last].hi, label: "POSTAL_CODE" })
+            i = last + 1
+        } else {
+            i += 1
+        }
+    }
+}
