@@ -38,6 +38,7 @@ agent and add only the parts you need.
 | | [SIP line](#sip-line) | Answers and places calls on a SIP login (a PBX extension) with your agent | `sipline` |
 | **Knowing** | [Memory](#memory) | Remembers each caller between calls | `mem0`, `zep` |
 | | [Knowledge](#knowledge) | Answers from your own documents | `notion`, `google-drive` |
+| | [Learning](#learning) | Keeps what your agent could not answer, and gives it the answers you approve | `learning` |
 | | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector`, `pinecone`, `weaviate`, `turbopuffer`, `zilliz`, `mongodb`, `elastic`, `redis`, `azure-search`, `vectorize` |
 | **Keeping** | [Storage and cache](#storage-and-cache) | Keeps files in your bucket and answers in your cache | `s3`, `cache` |
 | | [Transcript redaction](#transcript-redaction) | Masks SINs, cards, phones and names before a transcript is kept | `redact` |
@@ -344,6 +345,36 @@ async def entrypoint(ctx): ...
 ```
 
 [Read about transcript redaction](https://docs.shipvoice.dev/redact).
+
+## Learning
+
+When a caller asks what your agent cannot answer, the question is kept. Answer it with one command, and the agent has it
+from the next call, with nothing to paste or redeploy. If a teammate answered on the call, their exact words are kept
+too, and you only approve them. Repeats are merged. Without a redactor, calls are learned from as they were said.
+
+```sh
+pip install "shipvoice[learning,redact]"
+```
+
+```python
+from shipvoice.learning import Learner
+from shipvoice.redact.local import LocalRedactor
+
+# Your session's model, your agent's instructions, and the call masked first.
+learner = Learner(redactor=LocalRedactor())
+
+
+@server.rtc_session(agent_name="front-desk", on_session_end=learner.at_end())
+async def entrypoint(ctx):
+    await session.start(agent=FrontDesk(), room=ctx.room)
+    learner.attach(ctx, session)
+```
+
+```sh
+shipvoice-sdk learning
+```
+
+[Read about learning](https://docs.shipvoice.dev/learning).
 
 ## Plugins
 
