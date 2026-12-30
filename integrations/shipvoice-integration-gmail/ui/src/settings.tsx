@@ -1,8 +1,8 @@
 /**
  * Gmail's mailboxes, a row for each person's: whose it is, whether it is being
- * read, and what they chose. Each person connects theirs, and changes it,
- * under Connectors in Settings. An owner may disconnect any of them, or make
- * it read only.
+ * read, and what they chose. Each person connects theirs under Connectors in
+ * Settings. An agency owner may disconnect any of them, make it read only, or
+ * shut agents out of it; only its owner lets them in.
  */
 import { Address } from "./address.js";
 import type { Mailbox, Mailboxes } from "./read-only.js";
@@ -35,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@shipvoice/sdk-ui/kit";
+import { Unplug } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export type { Mailbox } from "./read-only.js";
@@ -61,8 +62,12 @@ function Disconnect({
           className="self-start"
           disabled={disabled}
         >
-          {busy && <Spinner data-icon="inline-start" />}
-          Disconnect
+          {busy ? (
+            <Spinner data-icon="inline-start" />
+          ) : (
+            <Unplug className="sm:hidden" />
+          )}
+          <span className="max-sm:sr-only">Disconnect</span>
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
@@ -127,15 +132,17 @@ export function SettingsPanel() {
     }
   }
 
-  async function readOnly(box: Mailbox, on: boolean): Promise<void> {
+  async function change(
+    box: Mailbox,
+    work: Promise<void>,
+    now: Partial<Mailbox>,
+  ): Promise<void> {
     setBusy(box.id);
     setProblem(null);
     try {
-      await boxes.setReadOnly!(box.id, on);
+      await work;
       setMailboxes((list) =>
-        (list ?? []).map((b) =>
-          b.id === box.id ? { ...b, read_only: on } : b,
-        ),
+        (list ?? []).map((b) => (b.id === box.id ? { ...b, ...now } : b)),
       );
     } catch {
       setProblem("The mailbox could not be changed. Try again.");
@@ -170,7 +177,7 @@ export function SettingsPanel() {
                 <TableHead>Mailbox</TableHead>
                 <TableHead className="max-sm:hidden">Status</TableHead>
                 <TableHead className="max-md:hidden">Mail</TableHead>
-                <TableHead className="max-md:hidden">Agents</TableHead>
+                <TableHead>Agents</TableHead>
                 {boxes.setReadOnly && <TableHead>Read only</TableHead>}
                 <TableHead className="max-lg:hidden">Last read</TableHead>
                 <TableHead>
@@ -207,12 +214,20 @@ export function SettingsPanel() {
                     <TableCell className="max-md:hidden">
                       {box.private ? "Private" : "Shared"}
                     </TableCell>
-                    <TableCell className="max-md:hidden">
-                      {!box.agents
-                        ? "Not allowed"
-                        : box.read_only
-                          ? "Can read"
-                          : "Allowed"}
+                    <TableCell>
+                      <Switch
+                        aria-label={`Agents may use ${box.address}`}
+                        checked={box.agents ?? false}
+                        disabled={
+                          busy !== null ||
+                          !(box.mine || (box.can_remove && box.agents))
+                        }
+                        onCheckedChange={(on) =>
+                          void change(box, boxes.setAgentUse(box.id, on), {
+                            agents: on,
+                          })
+                        }
+                      />
                     </TableCell>
                     {boxes.setReadOnly && (
                       <TableCell>
@@ -222,7 +237,11 @@ export function SettingsPanel() {
                           disabled={
                             busy !== null || !(box.mine || box.can_remove)
                           }
-                          onCheckedChange={(on) => void readOnly(box, on)}
+                          onCheckedChange={(on) =>
+                            void change(box, boxes.setReadOnly!(box.id, on), {
+                              read_only: on,
+                            })
+                          }
                         />
                       </TableCell>
                     )}
