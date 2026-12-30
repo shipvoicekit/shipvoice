@@ -234,8 +234,8 @@ class Outbound:
         tx = self.pending.get(key)
         if tx is not None:  # LiveKit's own retransmission over UDP
             return
-        if len(self.pending) > 500:
-            self.pending.clear()
+        while len(self.pending) >= 500:  # the oldest goes; never a whole table at once
+            self._forget_tx(next(iter(self.pending)))
         tx = {
             "data": data,
             "addr": addr,
@@ -247,6 +247,16 @@ class Outbound:
         self.pending[key] = tx
         if resend:
             self._arm(key)
+
+    def _forget_tx(self, key: str) -> None:
+        tx = self.pending.pop(key, None)
+        if tx and tx.get("timer"):
+            tx["timer"].cancel()
+
+    def stop_resends(self) -> None:
+        """On stop: the socket is about to close, so no more resends."""
+        for key in list(self.pending):
+            self._forget_tx(key)
 
     def _arm(self, key: str) -> None:
         tx = self.pending.get(key)
@@ -280,9 +290,7 @@ class Outbound:
         if m.status < 200:
             tx["provisional"] = True
             return
-        self.pending.pop(key, None)
-        if tx.get("timer"):
-            tx["timer"].cancel()
+        self._forget_tx(key)
 
     def _tidy(self) -> None:
         now = time.time()
@@ -341,6 +349,7 @@ class Outbound:
             self.c.tcp_port = self.tcp_server.sockets[0].getsockname()[1]
 
     async def stop_tcp(self) -> None:
+        self.stop_resends()
         for w in list(self.tcp.values()):
             w.close()
         if self.tcp_server:
@@ -861,12 +870,18 @@ class Outbound:
             return
         if cseq_method == "INVITE" and m.status == 100 and call:
             return  # we already sent LiveKit our own 100
-        if (
-            m.status in (401, 407)
-            and (cseq_method != "INVITE" or not call)
-            and self._answer_in_dialog_challenge(m)
-        ):
-            return
+        if m.status in (401, 407) and (cseq_method != "INVITE" or not call):
+            sent = self.recent.get(m.get("call-id") + m.get("cseq"))
+            if sent and sent.get("tried"):
+                # A late repeat of the challenge we already answered (the signed request has the
+                # next CSeq, so a real refusal of it still passes). Not for LiveKit, which would
+                # take it as a failure; a re-INVITE's challenge still needs its ACK.
+                if cseq_method == "INVITE":
+                    self._send(self._ack_for(sent["data"], m), sent["addr"], "udp")
+                self._event("repeat_challenge_dropped", call_id=m.get("call-id"))
+                return
+            if self._answer_in_dialog_challenge(m):
+                return
         # restore LiveKit's view (or, for a request from the provider, the provider's view)
         o = int(vt.get("o", 0))
         n, meth = m.get("cseq").split()
@@ -1109,8 +1124,10 @@ class Outbound:
                     sent_to=f"{dest[0]}:{dest[1]}",
                 )
             data = m.bytes()
-            if len(self.recent) > 500:
-                self.recent.clear()
+            while (
+                len(self.recent) >= 500
+            ):  # the oldest goes; never a whole table at once
+                self.recent.pop(next(iter(self.recent)))
             resend = transport == "tcp"  # LiveKit does not resend over TCP: we do
             self.recent[cid + m.get("cseq")] = {
                 "data": data,
@@ -1119,7 +1136,9 @@ class Outbound:
                 "ts": float(d.get("ts", now)),
                 "resend": resend,
             }
-            if m.method != "ACK":
+            # A call already hung up: pass a late BYE on, but neither resend it nor let it hold
+            # a drain (a captured Route could send any number of them)
+            if m.method != "ACK" and not (m.method == "BYE" and ended is not None):
                 self._track(cid + m.get("cseq"), data, dest, resend)
             self._send(data, dest, "udp")
             direction = "to provider"

@@ -820,7 +820,8 @@ def _lk_bye_over_tcp(o):
 
 def _answer(data, status, *extra):
     fwd = Raw.parse(data)
-    h = [[k, fwd.get(k)] for k in ("via", "from", "to", "call-id", "cseq")]
+    h = [[k, v] for k, v in fwd.headers if fwd._is(k, "via")]  # every Via, ours on top
+    h += [[k, fwd.get(k)] for k in ("from", "to", "call-id", "cseq")]
     return Raw(
         f"SIP/2.0 {status}",
         [*h, *[list(x) for x in extra], ["Content-Length", "0"]],
@@ -891,3 +892,71 @@ def test_a_request_livekit_resends_itself_over_udp_is_not_resent_by_us():
     o.handle(req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route), LK)
     (tx,) = o.pending.values()
     assert "timer" not in tx and o.active()  # still waited for on a drain
+
+
+# -- late repeat challenges, hang-ups of ended calls, stop ---------------------------------------
+CHALLENGE = ("Proxy-Authenticate", 'Digest realm="r", nonce="n", algorithm=MD5')
+
+
+def _lk_request_over_udp(o, method):
+    route = _route(o, li=LK[0], ts=int(time.time()), pa="{}:{}".format(*PROV))
+    o.handle(req(method, "sip:x@192.0.2.1", to_tag="t", route=route), LK)
+
+
+def test_a_late_repeat_of_an_answered_challenge_stays_with_us_and_a_real_refusal_passes():
+    o, sent, ev = outbound()
+    _lk_request_over_udp(o, "INVITE")  # a re-INVITE
+    first = sent[-1][0]
+    o.handle(_answer(first, "407 Proxy Authentication Required", CHALLENGE), PROV)
+    signed = sent[-1][0]
+    assert b"Proxy-Authorization" in signed
+    sent.clear()
+    o.handle(
+        _answer(first, "407 Proxy Authentication Required", CHALLENGE), PROV
+    )  # late
+    assert [a for _, a in sent] == [PROV] and sent[0][0].startswith(
+        b"ACK "
+    )  # ACKed, not passed
+    assert ev[-1]["kind"] == "repeat_challenge_dropped"
+    sent.clear()
+    o.handle(
+        _answer(signed, "407 Proxy Authentication Required", CHALLENGE), PROV
+    )  # refused
+    assert any(a == LK and d.startswith(b"SIP/2.0 407") for d, a in sent)
+
+
+def test_hang_ups_for_an_ended_call_are_passed_on_but_hold_nothing():
+    o, sent, _ = outbound()
+    o.ended["c1"] = time.time()
+    route = _route(o, li=LK[0], tr="tcp", ts=int(time.time()), pa="{}:{}".format(*PROV))
+    for n in range(2, 40):
+        h = req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route).replace(
+            b"1 BYE", f"{n} BYE".encode()
+        )
+        o.handle(h, LK, "tcp")
+    assert len([1 for d, a in sent if d.startswith(b"BYE ") and a == PROV]) == 38
+    assert o.pending == {} and o.active() == []
+
+
+def test_a_full_table_drops_its_oldest_entry_not_a_real_hang_up():
+    o, _, _ = outbound()
+    for i in range(500):
+        o.pending[f"old{i}"] = {"t0": time.monotonic()}
+    _lk_request_over_udp(o, "BYE")
+    assert len(o.pending) == 500 and "old0" not in o.pending and "c11 BYE" in o.pending
+    o, _, _ = outbound()  # the BYE ended that call; a new copy for the other table
+    for i in range(500):
+        o.recent[f"old{i}"] = {}
+    _lk_request_over_udp(o, "INFO")
+    assert len(o.recent) == 500 and "old0" not in o.recent and "old1" in o.recent
+    assert "c11 INFO" in o.recent
+
+
+async def test_stop_ends_all_resends(fast):
+    o, sent, _ = outbound()
+    _lk_bye_over_tcp(o)
+    await until(lambda: len(sent) >= 2)
+    await o.stop_tcp()
+    n = len(sent)
+    await asyncio.sleep(0.3)
+    assert len(sent) == n and o.pending == {}
