@@ -390,10 +390,11 @@ class Outbound:
                 self._event("tcp_connect_failed", error=repr(e))
                 return
             self.tcp[addr] = writer
-            self.tcp_own.add(
-                addr
-            )  # counts as logged in for this call only (tcp_by_call)
-            self.tcp_by_call[for_call] = (addr, time.time())
+            self.tcp_own.add(addr)  # counts as logged in for its own call only
+            if (
+                for_call not in self.ended
+            ):  # a hang-up: nothing may keep this connection open
+                self.tcp_by_call[for_call] = (addr, time.time())
             writer.write(data)
             await self._tcp_read(reader, addr)
 
@@ -586,6 +587,13 @@ class Outbound:
             transport=transport,
         )
 
+    @staticmethod
+    def _lk_next_hop(lk: Raw) -> str:
+        rr = [v for k, v in lk.headers if lk._is(k, "record-route")]
+        if rr:
+            return get_uri(split_commas(rr[0])[0])
+        return get_uri(lk.get("contact")) or lk.uri
+
     def _lk_branch(self, m: Raw) -> str:
         b = re.search(r"branch=([^;,\s]+)", split_commas(m.get("via"))[0])
         return b.group(1) if b else m.get("call-id") + m.get("cseq").split()[0]
@@ -670,10 +678,9 @@ class Outbound:
                 "c": lk.get("call-id"),
                 "pa": pa,
                 "li": call["lk_addr"][0],  # LiveKit's address for this call
-                # where the provider's requests in this call go (LiveKit's Contact)
-                "lc": "{}:{}".format(
-                    *uri_hostport(get_uri(lk.get("contact")) or lk.uri)
-                ),
+                # where the provider's requests in this call go: LiveKit's proxy if it put a
+                # Record-Route on the INVITE (which passed the login), else LiveKit's Contact
+                "lc": "{}:{}".format(*uri_hostport(self._lk_next_hop(lk))),
                 "ts": int(time.time()),
             },
             "route",

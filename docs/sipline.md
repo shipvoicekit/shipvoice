@@ -170,6 +170,9 @@ Hanging up from the agent, in either direction, sends the BYE through your app t
   any address. Other requests from LiveKit's side (a re-INVITE, a transfer) are taken only from
   the address the call came from, so a transfer after LiveKit reconnects from another address,
   or after a redeploy behind a proxy that shows other addresses, fails.
+- Requests from the provider's side go to the address LiveKit gave when it placed the call (its
+  proxy, if it sent one, else its Contact). A re-INVITE that changes LiveKit's Contact is not
+  followed.
 - LiveKit's To override (`sip_to_header` or a trunk's To settings) is refused with 403: LiveKit
   signs its login for the number it dials, and sipline checks that the login names the number in
   the request. Set the number with `sip_call_to` only.

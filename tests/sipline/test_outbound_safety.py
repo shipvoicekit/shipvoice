@@ -748,3 +748,65 @@ def test_a_challenge_is_signed_for_the_requests_own_method(monkeypatch):
     )
     o._answer_in_dialog_challenge(ch)
     assert signed == ["BYE"]
+
+
+# -- last: LiveKit's proxy, a hang-up after LiveKit's connection was lost --------------------------
+def test_livekits_proxy_is_where_the_providers_requests_go():
+    rr = "<sip:198.51.100.80:5070;transport=tcp;lr>, <sip:198.51.100.81;lr>"
+    via_proxy = Raw.parse(
+        req(
+            "INVITE",
+            "sip:+15557654321@192.0.2.2",
+            extra=[["Record-Route", rr], ["Contact", "<sip:lk@10.1.2.3:5060>"]],
+        )
+    )
+    assert (
+        out.Outbound._lk_next_hop(via_proxy)
+        == "sip:198.51.100.80:5070;transport=tcp;lr"
+    )
+    direct = Raw.parse(
+        req(
+            "INVITE",
+            "sip:+1@192.0.2.2",
+            extra=[["Contact", "<sip:lk@198.51.100.7:5080>"]],
+        )
+    )
+    assert out.Outbound._lk_next_hop(direct) == "sip:lk@198.51.100.7:5080"
+
+
+def test_the_proxys_route_stays_on_the_providers_request():
+    o, _, _ = outbound()
+    went = []
+    o._send = lambda data, addr, tr, conn=None, for_call="": went.append((data, addr))
+    route = _route(o, li=LK[0], tr="tcp", lc="198.51.100.80:5070", pa="192.0.2.1:5060")
+    h = req(
+        "BYE",
+        "sip:lk@10.1.2.3:5060",
+        to_tag="lkf",
+        route=route + ", <sip:198.51.100.80:5070;transport=tcp;lr>",
+    )
+    h = h.replace(b";tag=lkf\r\nTo", b";tag=pv1\r\nTo")
+    o.handle(h, PROV)
+    ((data, addr),) = went
+    assert addr == ("198.51.100.80", 5070)
+    assert Raw.parse(data).get("route") == "<sip:198.51.100.80:5070;transport=tcp;lr>"
+
+
+async def test_a_connection_opened_for_a_hang_up_keeps_nothing():
+    got = asyncio.Event()
+
+    async def lk(reader, writer):
+        await reader.read(100)
+        got.set()
+
+    srv = await asyncio.start_server(lk, "127.0.0.1", 0)
+    addr = srv.sockets[0].getsockname()[:2]
+    o, _, _ = outbound()
+    o.ended["c1"] = time.time()  # the BYE that ended it is what we send
+    o._send(b"BYE sip:x SIP/2.0\r\n\r\n", addr, "tcp", for_call="c1")
+    await asyncio.wait_for(got.wait(), 3)
+    await asyncio.sleep(0.05)
+    assert o.tcp_by_call == {} and addr in o.tcp
+    for w in o.tcp.values():
+        w.close()
+    srv.close()
