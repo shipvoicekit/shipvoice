@@ -22,6 +22,8 @@ CALL_NOTES = "call_notes"
 # A connection value: where each new contact's deal starts, as 'NewDeal.kept'
 # writes it. Empty starts none.
 NEW_DEAL = "new_deal"
+# A connection value: 'off' reads the CRM and writes nothing to it.
+WRITES = "writes"
 
 
 class CrmRefused(Exception):

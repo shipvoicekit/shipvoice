@@ -32,6 +32,7 @@ const SETTINGS: Settings = {
   ],
   deal: null,
   call_notes: true,
+  writes: true,
   refused: null,
 };
 
@@ -73,6 +74,32 @@ test("sync shows the settings as Bigin holds them", async () => {
       .getByRole("switch", { name: "Call notes" })
       .getAttribute("aria-checked"),
   ).toBe("true");
+});
+
+test("a new account only reads Bigin, and says so", async () => {
+  show({ "GET /settings": { ...SETTINGS, writes: false } });
+  const writes = await screen.findByRole("switch", { name: "Write to Bigin" });
+  expect(writes.getAttribute("aria-checked")).toBe("false");
+  expect(screen.getByText(/changes nothing there/)).toBeTruthy();
+  expect(screen.getByText(/Deals come in from Bigin/)).toBeTruthy();
+  // Nothing is noted in Bigin, so there is nothing to switch.
+  expect(screen.queryByRole("switch", { name: "Call notes" })).toBeNull();
+});
+
+test("writing is turned on only after a yes", async () => {
+  const host = show({
+    "GET /settings": { ...SETTINGS, writes: false },
+    "POST /settings": SETTINGS,
+  });
+  const writes = await screen.findByRole("switch", { name: "Write to Bigin" });
+  fireEvent.click(writes);
+  const asked = await screen.findByRole("alertdialog");
+  expect(writes.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(
+    within(asked).getByRole("button", { name: "Write to Bigin" }),
+  );
+  await waitFor(() => expect(writes.getAttribute("aria-checked")).toBe("true"));
+  expect(host.calls.at(-1)).toMatchObject({ body: { writes: true } });
 });
 
 const OVERVIEW: Overview = {

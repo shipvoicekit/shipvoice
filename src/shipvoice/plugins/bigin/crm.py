@@ -20,6 +20,7 @@ from typing import Any, ClassVar
 import httpx
 
 from shipvoice.sdk.plugins import (
+    WRITES,
     CallLog,
     CrmRefused,
     Deal,
@@ -320,11 +321,15 @@ class BiginCrm:
         self, client: httpx.AsyncClient, values: Mapping[str, str]
     ) -> Session:
         opened = await zoho_session(client, values, self.name)
-        # The one pipeline the client keeps in step, when it picked one.
+        # The one pipeline the client keeps in step, when it picked one, and
+        # whether this connection may write.
         picked = values.get("pipeline", "").strip()
-        if not picked:
-            return opened
-        return replace(opened, extra={**opened.extra, "pipeline": picked})
+        extra = dict(opened.extra)
+        if picked:
+            extra["pipeline"] = picked
+        if values.get(WRITES) == "off":
+            extra[WRITES] = "off"
+        return replace(opened, extra=extra)
 
     @staticmethod
     def _kept(s: Session, pipeline: str | None) -> bool:
@@ -333,6 +338,15 @@ class BiginCrm:
 
     def _h(self, s: Session) -> dict[str, str]:
         return {"Authorization": f"Zoho-oauthtoken {s.token}"}
+
+    def _writing(self, s: Session) -> dict[str, str]:
+        """The headers of a request that changes Bigin. Every one passes here,
+        so a connection that only reads can send none."""
+        if s.extra.get(WRITES) == "off":
+            raise CrmRefused(
+                f"{self.name} is only read here. Turn on writing in its settings."
+            )
+        return self._h(s)
 
     def _url(self, s: Session, path: str) -> str:
         return f"{s.base}/bigin/v2/{path}"
@@ -360,7 +374,7 @@ class BiginCrm:
         answer = await client.post(
             self._url(s, "Contacts"),
             json={"data": [{"Last_Name": phone, "Mobile": phone}]},
-            headers=self._h(s),
+            headers=self._writing(s),
             timeout=TIMEOUT_S,
         )
         body = _checked(self.name, answer, "create contacts")
@@ -386,7 +400,7 @@ class BiginCrm:
                     }
                 ]
             },
-            headers=self._h(s),
+            headers=self._writing(s),
             timeout=TIMEOUT_S,
         )
         body = _checked(self.name, answer, "create calls")
@@ -404,7 +418,7 @@ class BiginCrm:
                     }
                 ]
             },
-            headers=self._h(s),
+            headers=self._writing(s),
             timeout=TIMEOUT_S,
         )
         _record_ok(self.name, _checked(self.name, note, "add notes"), "add notes")
@@ -506,7 +520,7 @@ class BiginCrm:
         answer = await client.put(
             self._url(s, "Pipelines"),
             json={"data": [row]},
-            headers=self._h(s),
+            headers=self._writing(s),
             timeout=TIMEOUT_S,
         )
         _record_ok(self.name, _checked(self.name, answer, "move deals"), "move deals")
@@ -536,7 +550,7 @@ class BiginCrm:
                     }
                 ]
             },
-            headers=self._h(s),
+            headers=self._writing(s),
             timeout=TIMEOUT_S,
         )
         body = _checked(self.name, answer, "create deals")
@@ -554,7 +568,7 @@ class BiginCrm:
         answer = await client.put(
             self._url(s, "Contacts"),
             json={"data": [{"id": contact, **fields}]},
-            headers=self._h(s),
+            headers=self._writing(s),
             timeout=TIMEOUT_S,
         )
         _record_ok(
@@ -585,7 +599,7 @@ class BiginCrm:
         answer = await client.post(
             self._url(s, "Tasks"),
             json={"data": [row]},
-            headers=self._h(s),
+            headers=self._writing(s),
             timeout=TIMEOUT_S,
         )
         body = _checked(self.name, answer, "create tasks")
@@ -617,7 +631,7 @@ class BiginCrm:
         answer = await client.post(
             self._url(s, "Contacts"),
             json={"data": [dict(fields)]},
-            headers=self._h(s),
+            headers=self._writing(s),
             timeout=TIMEOUT_S,
         )
         body = _checked(self.name, answer, "create contacts")
@@ -640,7 +654,7 @@ class BiginCrm:
                     }
                 ]
             },
-            headers=self._h(s),
+            headers=self._writing(s),
             timeout=TIMEOUT_S,
         )
         made = _checked(self.name, answer, "add notes")
@@ -663,7 +677,7 @@ class BiginCrm:
                 json={
                     "data": [{"Note_Title": title[:120], "Note_Content": body[:4000]}]
                 },
-                headers=self._h(s),
+                headers=self._writing(s),
                 timeout=TIMEOUT_S,
             )
             if answer.status_code != 404:
@@ -745,7 +759,7 @@ class BiginCrm:
             answer = await client.post(
                 self._url(s, "Contacts/actions/add_tags"),
                 json={"tags": [{"name": n} for n in add], "ids": [contact]},
-                headers=self._h(s),
+                headers=self._writing(s),
                 timeout=TIMEOUT_S,
             )
             _checked(self.name, answer, "add tags")
@@ -753,7 +767,7 @@ class BiginCrm:
             answer = await client.post(
                 self._url(s, "Contacts/actions/remove_tags"),
                 params={"ids": contact, "tag_names": ",".join(remove)},
-                headers=self._h(s),
+                headers=self._writing(s),
                 timeout=TIMEOUT_S,
             )
             _checked(self.name, answer, "remove tags")
@@ -804,7 +818,7 @@ class BiginCrm:
         answer = await client.delete(
             self._url(s, "Pipelines"),
             params={"ids": deal, "wf_trigger": "false"},
-            headers=self._h(s),
+            headers=self._writing(s),
             timeout=TIMEOUT_S,
         )
         _checked(self.name, answer, "delete deals")

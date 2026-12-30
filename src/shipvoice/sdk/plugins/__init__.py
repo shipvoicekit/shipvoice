@@ -78,6 +78,7 @@ from shipvoice.sdk.plugins.contract import (
 from shipvoice.sdk.plugins.crm import (
     CALL_NOTES,
     NEW_DEAL,
+    WRITES,
     CallLog,
     ContactSync,
     Crm,
@@ -186,6 +187,7 @@ __all__ = [
     "SLOT",
     "USES",
     "WORK_EMAIL",
+    "WRITES",
     "X_PROFILE",
     "Alerts",
     "AlertsRefused",
