@@ -245,6 +245,15 @@ wheels = [
 ]
 
 [[package]]
+name = "aiosipua"
+version = "0.7.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/b4/de/45bca15f3bf4c91b70496b91e559418eef5753e7a875cf24ef1fad39a9de/aiosipua-0.7.1.tar.gz", hash = "sha256:fe36405f901d8c3a577ef74fce363af4aaa65098d9cd0d4a20ef03feae43e946", size = 151165, upload-time = "2026-07-30T17:58:53.859Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e7/89/db65e9d976ed85fee8eed884396a819eebf7b54077db4313300b19dc95c1/aiosipua-0.7.1-py3-none-any.whl", hash = "sha256:e1790dba96991ea8101eb3d427270830523b4a888e6817a7ab319729a563c720", size = 70852, upload-time = "2026-07-30T17:58:52.401Z" },
+]
+
+[[package]]
 name = "annotated-doc"
 version = "0.0.7"
 source = { registry = "https://pypi.org/simple" }
@@ -4602,6 +4611,7 @@ all = [
     { name = "aiohttp" },
     { name = "aioice", marker = "python_full_version >= '3.12'" },
     { name = "aiortc", marker = "python_full_version >= '3.12'" },
+    { name = "aiosipua" },
     { name = "asyncpg" },
     { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "azure-search-documents" },
@@ -4926,6 +4936,7 @@ simplismart = [
     { name = "livekit-plugins-simplismart" },
 ]
 sipline = [
+    { name = "aiosipua" },
     { name = "fastapi" },
     { name = "livekit-api" },
 ]
@@ -4992,6 +5003,7 @@ requires-dist = [
     { name = "aiohttp", marker = "extra == 'slack'", specifier = "==3.14.5" },
     { name = "aioice", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==0.15.1" },
     { name = "aiortc", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==1.17.2" },
+    { name = "aiosipua", marker = "extra == 'sipline'", specifier = "==0.7.1" },
     { name = "asyncpg", marker = "extra == 'pgvector'", specifier = "==0.31.0" },
     { name = "av", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==19.1.0" },
     { name = "azure-search-documents", marker = "extra == 'azure-search'", specifier = "==12.1.0" },

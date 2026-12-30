@@ -24,8 +24,10 @@ What it does:
   container, or one killed without SIGTERM): the newest copy removes older ones and an older copy
   that sees a newer one steps back ("superseded"), so a redeploy hands the line over in seconds.
   It keeps looking, and signs in again once no newer copy holds the line (a deploy that failed).
-- A binding without our key (a person's phone) is never removed. If one is there, the line
-  reports "conflict" and keeps checking with backoff, unless takeover=True (register alongside).
+- A binding without our key (a person's phone) is never removed. If the provider lists one, the
+  line reports "conflict" and keeps checking with backoff, unless takeover=True (register
+  alongside). Some providers list no other devices at all, so other_contacts is what the provider
+  reports, and an empty list is not proof that no other phone is signed in.
 - On a clean stop, un-registers only its own Contact (Expires: 0 on that Contact), never
   "Contact: *", so other devices on the same line keep working. With the relay, it then keeps
   relaying calls in progress until they end (drain, default 300 s), so their hang-ups arrive.
@@ -50,6 +52,10 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from ._relay import ALLOW  # the methods this app accepts
+from ._sip import Raw as Message
+from ._sip import digest, parse, parse_challenge
+
 if TYPE_CHECKING:
     from fastapi import APIRouter
 
@@ -61,67 +67,13 @@ T1 = 0.5  # RFC 3261 retransmit timer
 TIMEOUT = 32.0  # Timer F: a non-INVITE transaction with no final reply by then is lost
 RETRY_FIRST, RETRY_MAX = 30.0, 300.0
 PORT_RETRY_FIRST, PORT_RETRY_MAX = 2.0, 30.0  # our UDP port is in use
+STOP_QUERY = 2.0  # on stop, wait this long at most to learn who holds the line
 RECHECK = (
     60.0  # a copy that stepped back looks this often whether the line is still held
 )
 
 
 # -- SIP messages ---------------------------------------------------------------------------
-
-
-@dataclass
-class Message:
-    start: str
-    headers: list[tuple[str, str]]
-    body: str = ""
-
-    @property
-    def is_response(self) -> bool:
-        return self.start.startswith("SIP/2.0 ")
-
-    @property
-    def status(self) -> int:
-        return int(self.start.split(" ", 2)[1]) if self.is_response else 0
-
-    @property
-    def method(self) -> str:
-        return self.start.split(" ", 1)[0] if not self.is_response else ""
-
-    def all(self, name: str) -> list[str]:
-        names = {name.lower(), COMPACT.get(name.lower(), name.lower())}
-        return [v for k, v in self.headers if k.lower() in names]
-
-    def get(self, name: str, default: str = "") -> str:
-        values = self.all(name)
-        return values[0] if values else default
-
-
-COMPACT = {
-    "via": "v",
-    "contact": "m",
-    "from": "f",
-    "to": "t",
-    "call-id": "i",
-    "content-length": "l",
-}
-
-
-def parse(data: bytes) -> Message | None:
-    try:
-        text = data.decode("utf-8", errors="replace")
-        head, _, body = text.partition("\r\n\r\n")
-        lines_ = head.split("\r\n")
-        headers: list[tuple[str, str]] = []
-        for line in lines_[1:]:
-            if line[:1] in (" ", "\t") and headers:  # folded line
-                k, v = headers[-1]
-                headers[-1] = (k, v + " " + line.strip())
-            elif ":" in line:
-                k, _, v = line.partition(":")
-                headers.append((k.strip(), v.strip()))
-        return Message(lines_[0].strip(), headers, body)
-    except Exception:
-        return None
 
 
 def split_contacts(value: str) -> list[str]:
@@ -184,59 +136,6 @@ def same_uri(a: str, b: str) -> bool:
     return key(a) == key(b)
 
 
-# -- digest auth ----------------------------------------------------------------------------
-
-
-def parse_challenge(value: str) -> dict[str, str]:
-    scheme, _, rest = value.partition(" ")
-    params = {"scheme": scheme.strip()}
-    for m in re.finditer(r'(\w+)\s*=\s*(?:"([^"]*)"|([^,\s]+))', rest):
-        params[m.group(1).lower()] = (
-            m.group(2) if m.group(2) is not None else m.group(3)
-        )
-    return params
-
-
-def digest(
-    method: str,
-    uri: str,
-    user: str,
-    password: str,
-    ch: dict[str, str],
-    nc: int,
-    cnonce: str,
-) -> str:
-    """The Authorization (or Proxy-Authorization) header value for one challenge."""
-    algo = ch.get("algorithm", "MD5").upper()
-    sha256 = algo.startswith("SHA-256")
-
-    def h(s: str) -> str:
-        return (hashlib.sha256 if sha256 else hashlib.md5)(s.encode()).hexdigest()
-
-    realm, nonce = ch.get("realm", ""), ch.get("nonce", "")
-    ha1 = h(f"{user}:{realm}:{password}")
-    if algo.endswith("-SESS"):
-        ha1 = h(f"{ha1}:{nonce}:{cnonce}")
-    ha2 = h(f"{method}:{uri}")
-    qops = [q.strip() for q in ch.get("qop", "").split(",") if q.strip()]
-    parts = [
-        f'username="{user}"',
-        f'realm="{realm}"',
-        f'nonce="{nonce}"',
-        f'uri="{uri}"',
-    ]
-    if "auth" in qops:
-        ncs = f"{nc:08x}"
-        resp = h(f"{ha1}:{nonce}:{ncs}:{cnonce}:auth:{ha2}")
-        parts += [f'response="{resp}"', "qop=auth", f"nc={ncs}", f'cnonce="{cnonce}"']
-    else:
-        parts.append(f'response="{h(f"{ha1}:{nonce}:{ha2}")}"')
-    parts.append(f"algorithm={ch.get('algorithm', 'MD5')}")
-    if "opaque" in ch:
-        parts.append(f'opaque="{ch["opaque"]}"')
-    return "Digest " + ", ".join(parts)
-
-
 def redact(text: str) -> str:
     """A message safe to log: no Authorization or Proxy-Authorization values."""
     return re.sub(r"(?im)^((?:proxy-)?authorization\s*:).*$", r"\1 <redacted>", text)
@@ -272,24 +171,46 @@ class LineConfig:
     local_host: str = "0.0.0.0"
     local_port: int = 0
     name: str = ""
-    relay_to: str = (
-        ""  # mode B: relay calls that arrive on our socket to this SIP host (LiveKit's)
-    )
+    relay_to: str = ""  # pass calls the provider sends to our socket on to this SIP host (LiveKit's)
     relay_providers: list[str] = field(
         default_factory=list
     )  # CIDRs allowed to start calls, besides the registrar's own addresses
     line_key: str = ""  # marks our own Contacts; default derived from user@registrar
     livekit_trunk: str = (
-        ""  # optional: LiveKit inbound trunk whose allowed addresses we keep current
+        ""  # the inbound trunk whose allowed addresses we keep current; default: the one
+        # the automatic setup finds or makes
     )
     trunk_stale_after: float = 1800.0  # drop an address we added once unseen this long
     drain: float = 300.0  # on stop, keep relaying calls in progress up to this long (after signing out)
+    # Outgoing calls: LiveKit's outbound trunk points at this app.
+    out_user: str = ""  # the login LiveKit's outbound trunk uses; empty: outgoing off
+    out_password: str = field(default="", repr=False)
+    out_caller: str = ""  # From user toward the provider; default: the line's user
+    out_number_format: str = "digits"  # digits | plus | as-is
+    out_tcp_port: int = 0  # also listen for LiveKit over TCP
+    agent: str = (
+        ""  # with LiveKit keys: make the inbound trunk and a rule to this agent
+    )
+    out_address: str = (
+        ""  # host:port LiveKit dials for outgoing (Railway: from its TCP proxy)
+    )
+    out_transport: str = "tcp"
+    auto_livekit: bool = True  # find or make what LiveKit needs, when its keys are set
 
     @classmethod
     def from_env(cls, prefix: str = "SIPLINE_") -> LineConfig:
         def e(k: str, d: str = "") -> str:
             return os.environ.get(prefix + k, d)
 
+        from ._provision import reachable_address
+
+        out_address, out_transport, _ = reachable_address()
+        local_port = int(e("LOCAL_PORT", "0"))
+        # LiveKit's outbound trunk reaches us over TCP: listen on the port the platform forwards
+        # to (Railway), or else on the line's own port number.
+        tcp_default = os.environ.get("RAILWAY_TCP_APPLICATION_PORT", "") or (
+            str(local_port) if out_address and out_transport == "tcp" else "0"
+        )
         return cls(
             registrar=e("REGISTRAR") or e("DOMAIN"),
             user=e("USER"),
@@ -300,7 +221,7 @@ class LineConfig:
             auth_user=e("AUTH_USER"),
             expires=int(e("EXPIRES", "600")),
             takeover=e("TAKEOVER", "").lower() in ("1", "true", "yes"),
-            local_port=int(e("LOCAL_PORT", "0")),
+            local_port=local_port,
             name=e("NAME"),
             relay_to=e("RELAY_TO"),
             relay_providers=[p.strip() for p in e("PROVIDERS").split(",") if p.strip()],
@@ -309,6 +230,15 @@ class LineConfig:
             livekit_trunk=e("LIVEKIT_TRUNK"),
             trunk_stale_after=float(e("TRUNK_STALE_AFTER", "1800")),
             drain=float(e("DRAIN", "300")),
+            out_user=e("OUT_USER"),
+            out_password=e("OUT_PASSWORD"),
+            out_caller=e("OUT_CALLER"),
+            out_number_format=e("OUT_NUMBER_FORMAT", "digits"),
+            out_tcp_port=int(e("OUT_TCP_PORT", tcp_default)),
+            agent=e("AGENT"),
+            out_address=out_address,
+            out_transport=out_transport or "tcp",
+            auto_livekit=e("AUTO_LIVEKIT", "1").lower() not in ("0", "false", "no"),
         )
 
 
@@ -361,6 +291,10 @@ class Registration:
         self.call_id = f"{secrets.token_hex(12)}@sipline"
         self.tag = secrets.token_hex(6)
         self.cseq = 0
+        self._registrar_ips: set[str] = set()
+        self._tcp_task: asyncio.Task[None] | None = None
+        self._query_ok = True  # the registrar answers a REGISTER without Contact
+        self._seen_me = False  # our own Contact was recognisable in its last reply
         self.nc = 0
         self._nonce: str | None = None
         self.expires = config.expires
@@ -392,7 +326,73 @@ class Registration:
                     "relay_" + e.pop("kind"), **{k: v for k, v in e.items() if k != "t"}
                 ),
             )
+        self.setup = None  # LiveKit objects found or made at start
+        self.outgoing_off = ""  # why outgoing calls are off, for the log and GET /lines
+        domain = config.domain or _hostport(config.registrar)[0]
+        self.line_name = f"{config.user}@{domain}"
+        secret = os.environ.get("LIVEKIT_API_SECRET", "")
+        keys = all(
+            os.environ.get(k)
+            for k in ("LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET")
+        )
+        if config.auto_livekit and keys:
+            from ._provision import LiveKitSip, Provisioner, Want, derived_login
+
+            if not config.out_user and config.out_address:
+                config.out_user, config.out_password = derived_login(
+                    secret, self.line_name
+                )
+            self.setup = Provisioner(
+                LiveKitSip(),
+                Want(
+                    line_key=self.line_name,
+                    user=config.user,
+                    agent="" if config.livekit_trunk else config.agent,
+                    out_address=config.out_address,
+                    out_transport=config.out_transport,
+                    out_username=config.out_user if config.out_address else "",
+                    out_password=config.out_password if config.out_address else "",
+                ),
+            )
+        if not config.out_user:
+            if not keys:
+                self.outgoing_off = "outgoing calls are off: LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET are not all set"
+            else:
+                from ._provision import reachable_address
+
+                self.outgoing_off = "outgoing calls are off: " + reachable_address()[2]
+            log.warning(
+                "sipline %s: %s (incoming calls are not affected)",
+                config.user,
+                self.outgoing_off,
+            )
+        self.outbound = None
+        if config.out_user:
+            from ._outbound import Outbound, OutboundConfig
+
+            self.outbound = Outbound(
+                OutboundConfig(
+                    username=config.out_user,
+                    password=config.out_password,
+                    caller=config.out_caller,
+                    number_format=config.out_number_format,
+                    tcp_port=config.out_tcp_port,
+                    tcp_public=config.out_address,  # what LiveKit dials; also our Record-Route
+                ),
+                line_user=config.user,
+                auth_user=config.auth_user,
+                line_password=config.password,
+                domain=config.domain or _hostport(config.registrar)[0],
+                send_udp=self._sendto,
+                provider=lambda: self._addr,
+                is_provider=self._from_provider,
+                public=self._public,
+                on_event=lambda e: self._event("out_" + e.pop("kind"), **e),
+            )
+            if config.drain > 0:  # a request's resends end within the drain time
+                self.outbound.tx_max = min(self.outbound.tx_max, config.drain)
         self.state: dict[str, Any] = {
+            "outgoing": self.outgoing_off or None,
             "name": config.name or config.user,
             "user": config.user,
             "registrar": config.registrar,
@@ -402,7 +402,7 @@ class Registration:
             "expires_in": None,
             "granted": None,
             "contacts": [],
-            "other_contacts": [],
+            "other_contacts": [],  # as reported by the provider; some report none
             "received": None,
             "rport": None,
             "last_error": None,
@@ -440,6 +440,25 @@ class Registration:
         )
         self.local = self.transport.get_extra_info("sockname")[:2]
         self.state["contact"] = self.our_contact()
+        if self.outbound and self.outbound.c.tcp_port and not self.outbound.tcp_server:
+            self._tcp_task = asyncio.create_task(self._tcp_retrying())
+
+    async def _tcp_retrying(self) -> None:
+        """LiveKit reaches outgoing calls over TCP. A busy port is retried, and said."""
+        assert self.outbound
+        wait = PORT_RETRY_FIRST
+        while not self.outbound.tcp_server:
+            try:
+                await self.outbound.start_tcp(self.c.local_host)
+                self.state["outgoing"] = self.outgoing_off or None
+            except OSError as e:
+                self.state["outgoing"] = (
+                    f"off: cannot open TCP port {self.outbound.c.tcp_port} for LiveKit "
+                    f"({e.strerror or e}); retrying"
+                )
+                log.warning("sipline %s: %s", self.c.user, self.state["outgoing"])
+                await asyncio.sleep(wait)
+                wait = min(wait * 2, PORT_RETRY_MAX)
 
     async def _open_retrying(self) -> None:
         """The UDP port can be busy for a moment, for example while an old process still drains."""
@@ -459,10 +478,11 @@ class Registration:
     async def stop(self) -> None:
         """Un-register our own Contact (best effort, a few seconds at most), then close."""
         self._stopping = True
-        if self._trunk_task:
-            self._trunk_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self._trunk_task
+        for task in (self._trunk_task, self._tcp_task):
+            if task:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await task
         if self.task:
             self.task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -470,13 +490,39 @@ class Registration:
         # Also mid-renewal or while retrying: the last sign-in may still stand.
         signed_in = self.state["last_ok"] and self.state["state"] != "superseded"
         if signed_in and self._addr:
-            with contextlib.suppress(Exception):
-                r = await asyncio.wait_for(self._register(expires=0), 5)
-                self._event("unregistered", status=r.status if r else None)
+            held: list[str] = []
+            if (
+                self._query_ok and self._seen_me
+            ):  # one phone per login: is it still ours?
+                with contextlib.suppress(Exception):
+                    q = await asyncio.wait_for(
+                        self._register(expires=None, contact=None), STOP_QUERY
+                    )
+                    if q is not None and q.status == 200:
+                        held = self._contacts(q)
+            if held and not any(self._is_me(c) for c in held):
+                self._event(
+                    "unregister_skipped", reason="another device holds the line"
+                )
+            else:
+                with contextlib.suppress(Exception):
+                    r = await asyncio.wait_for(self._register(expires=0), 5)
+                    self._event("unregistered", status=r.status if r else None)
         await self._drain()
         self._set("stopped")
+        if self.outbound:
+            await self.outbound.stop_tcp()
         if self.transport:
             self.transport.close()
+
+    def _from_provider(self, addr: tuple[str, int]) -> bool:
+        """The registrar (every address its name resolves to) or a provider range."""
+        if self.relay:  # the relay knows the provider's ranges (SIPLINE_PROVIDERS)
+            return self.relay.from_provider(addr[0])
+        port = self._addr[1] if self._addr else 0
+        return addr == self._addr or (
+            addr[0] in self._registrar_ips and addr[1] == port
+        )
 
     def _sendto(self, data: bytes, addr: tuple[str, int]) -> None:
         if self.transport:
@@ -503,8 +549,9 @@ class Registration:
                 host, port, family=socket.AF_INET, type=socket.SOCK_DGRAM
             )
         except OSError as e:
-            raise _Retry(f"cannot resolve {host}: {e}") from e
+            raise _Retry(f"the registrar does not resolve ({e.strerror or e})") from e
         self._addr = (str(infos[0][4][0]), int(infos[0][4][1]))
+        self._registrar_ips = {str(i[4][0]) for i in infos}
         if self.relay:
             self.relay.registrar_ips = {str(i[4][0]) for i in infos}
         self.state["contact"] = self.our_contact()
@@ -516,10 +563,12 @@ class Registration:
 
     def _is_me(self, contact: str) -> bool:
         uri = contact_uri(contact)
-        if not same_uri(uri, self.our_contact()):
-            return False
+        if self.c.contact:
+            return same_uri(uri, self.our_contact())
         k, inst = marker(uri)
-        return self.c.contact != "" or (k == self.key and inst == self.instance)
+        if k or inst:  # our marker decides, also when the provider rewrote the address
+            return k == self.key and inst == self.instance
+        return same_uri(uri, self.our_contact())  # a provider that drops the parameters
 
     def _sibling(self, contact: str) -> int:
         """Another copy of this app on this line: -1 if it started before us, 1 after, 0 if not ours."""
@@ -540,9 +589,13 @@ class Registration:
 
     # transactions -------------------------------------------------------------------------
     def _received(self, data: bytes, addr: tuple[str, int]) -> None:
+        if not data.strip():
+            return  # a keep-alive (CRLF; LiveKit sends one every 10 s on a call's flow)
         m = parse(data)
         if m is None:
             return
+        if self.outbound and self.outbound.handle(data, addr):
+            return  # an outgoing call's message
         if m.is_response:
             branch = re.search(r"branch=([^;,\s]+)", m.get("via"))
             fut = self._pending.get(branch.group(1)) if branch else None
@@ -582,6 +635,7 @@ class Registration:
                     for k, v in m.headers
                     if k.lower() in ("via", "v", "from", "f", "call-id", "i", "cseq")
                 )
+                + (f"Allow: {ALLOW}\r\n" if m.method == "OPTIONS" else "")
                 + f"To: {m.get('to')};tag={self.tag}\r\nContent-Length: 0\r\n\r\n"
             )
             self.transport.sendto(reply.encode(), addr)
@@ -603,7 +657,7 @@ class Registration:
             f"Call-ID: {self.call_id}",
             f"CSeq: {self.cseq} REGISTER",
             "User-Agent: shipvoice-sipline",
-            "Allow: INVITE, ACK, CANCEL, BYE, OPTIONS, NOTIFY",
+            f"Allow: {ALLOW}",
         ]
         if contact is not None:
             lines_.append(f"Contact: <{contact}>")
@@ -657,15 +711,18 @@ class Registration:
                 self._nonce, self.nc = last_nonce, 0
             self.nc += 1
             uri = f"sip:{self.c.domain or _hostport(self.c.registrar)[0]}"
-            value = digest(
-                "REGISTER",
-                uri,
-                self.c.auth_user or self.c.user,
-                self.c.password,
-                ch,
-                self.nc,
-                secrets.token_hex(8),
-            )
+            try:
+                value = digest(
+                    "REGISTER",
+                    uri,
+                    self.c.auth_user or self.c.user,
+                    self.c.password,
+                    ch,
+                    self.nc,
+                    secrets.token_hex(8),
+                )
+            except ValueError:  # a challenge we cannot answer (MD5-sess, auth-int only)
+                return r
             auth = [
                 f"{'Authorization' if r.status == 401 else 'Proxy-Authorization'}: {value}"
             ]
@@ -688,7 +745,11 @@ class Registration:
                         await self.relay.resolve()
                     except OSError as e:
                         if not self.relay.target:
-                            raise _Retry(f"cannot resolve relay target: {e}") from e
+                            raise _Retry(
+                                f"SIPLINE_RELAY_TO does not resolve ({e.strerror or e}). "
+                                "The line stays signed out until it does, so callers never "
+                                "reach a line that cannot pass their call on; retrying"
+                            ) from e
                 if not checked:
                     self._set("checking")
                     q = await self._register(expires=None, contact=None)
@@ -700,6 +761,7 @@ class Registration:
                         q.status != 200
                     ):  # some registrars refuse a query; register anyway
                         self._event("bindings_check_unsupported", status=q.status)
+                        self._query_ok = False
                     if q.status == 200:
                         others = [c for c in self._contacts(q) if not self._is_me(c)]
                         foreign = [c for c in others if not self._sibling(c)]
@@ -714,6 +776,17 @@ class Registration:
                             await asyncio.sleep(backoff)
                             backoff = min(backoff * 2, RETRY_MAX)
                             continue
+                elif self._query_ok and self._seen_me:
+                    step = await self._renewal_check()
+                    if step == "superseded":
+                        await self._until_line_is_free()
+                        checked = False
+                        continue
+                    if step == "taken":
+                        checked = (
+                            False  # the check above decides: conflict unless takeover
+                        )
+                        continue
                 checked = True
                 self._set("registering")
                 r = await self._register(expires=self.expires)
@@ -753,6 +826,7 @@ class Registration:
                     )
                     if u is not None and u.status == 200:
                         contacts = self._contacts(u)
+                self._seen_me = any(self._is_me(c) for c in contacts)
                 via = r.get("via")
                 rec = re.search(r"received=([^;,\s]+)", via)
                 rp = re.search(r"rport=(\d+)", via)
@@ -767,7 +841,7 @@ class Registration:
                     last_error=None,
                 )
                 backoff = RETRY_FIRST
-                if self.trunk and self.state["received"]:
+                if (self.trunk or self.setup) and self.state["received"]:
                     self._trunk_kick(self.state["received"])
                 await self._sleep_until(granted / 2)
             except asyncio.CancelledError:
@@ -780,6 +854,34 @@ class Registration:
                 self._set("retrying", last_error=repr(e), retry_in=backoff)
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, RETRY_MAX)
+
+    async def _renewal_check(self) -> str:
+        """Before a renewal, ask who holds the line (a REGISTER without Contact changes nothing).
+        A provider that allows one phone per login lists only the newest one, so without this a
+        renewal would take the line back from a newer copy of this app, or from a person's phone.
+        "renew": go ahead (also when the provider refuses or ignores the question).
+        "superseded": a newer copy of this app holds the line. "taken": another device does."""
+        q = await self._register(expires=None, contact=None)
+        if q is None or q.status != 200:
+            self._query_ok = (
+                False  # refused or ignored: renew as before, and stop asking
+            )
+            self._event("bindings_check_unsupported", status=q.status if q else None)
+            return "renew"
+        held = self._contacts(q)
+        if not held or any(self._is_me(c) for c in held):
+            return "renew"
+        if any(self._sibling(c) > 0 for c in held):
+            self._set(
+                "superseded",
+                last_error="a newer copy of this app holds the line; this one finishes its "
+                "calls and signs in again only if that copy is gone",
+            )
+            return "superseded"
+        if any(not self._sibling(c) for c in held):
+            self._event("line_taken_by_another_device", devices=len(held))
+            return "taken"
+        return "renew"  # only an older copy of this app: the newest copy takes the line
 
     async def _until_line_is_free(self) -> None:
         """Stepped back for a newer copy. Return only once the registrar says that no newer copy is
@@ -799,19 +901,23 @@ class Registration:
         OPTIONS) so calls in progress still get their re-INVITEs and hang-ups, until they end or
         drain seconds pass. Set the platform's shutdown grace (RAILWAY_DEPLOYMENT_DRAINING_SECONDS)
         at least this long, or it kills us first."""
-        if not (
-            self.relay and self.c.drain > 0 and self.transport and self.relay.active()
-        ):
+
+        def active() -> list[str]:
+            return (self.relay.active() if self.relay else []) + (
+                self.outbound.active() if self.outbound else []
+            )
+
+        if not (self.c.drain > 0 and self.transport and active()):
             return
-        self._set("draining", calls=len(self.relay.active()))
+        self._set("draining", calls=len(active()))
         end = time.monotonic() + self.c.drain
         ping = time.monotonic() + self.c.keepalive if self.c.keepalive else None
-        while self.relay.active() and time.monotonic() < end:
+        while active() and time.monotonic() < end:
             if ping and time.monotonic() >= ping:
                 self._options()
                 ping = time.monotonic() + self.c.keepalive
             await asyncio.sleep(0.2)
-        self._event("drained", calls_left=len(self.relay.active()))
+        self._event("drained", calls_left=len(active()))
 
     # LiveKit trunk ------------------------------------------------------------------------------
     def _trunk_kick(self, ip: str) -> None:
@@ -824,13 +930,32 @@ class Registration:
 
     async def _trunk_loop(self) -> None:
         """Sync until the latest address is done. Failures never touch the registration."""
-        trunk = self.trunk
-        assert trunk is not None
         backoff = RETRY_FIRST
         while True:
             ip = self._trunk_ip
             assert ip is not None
             try:
+                if self.setup and not self.state.get("livekit_setup", {}).get("done"):
+                    res = await self.setup.ensure(ip)
+                    self.state["livekit_setup"] = {**res, "done": bool(res.get("ok"))}
+                    self._event(
+                        "livekit_setup",
+                        actions=res["actions"],
+                        problems=res["problems"],
+                    )
+                    for p in res["problems"]:
+                        log.warning("sipline %s: LiveKit setup: %s", self.c.user, p)
+                    if res.get("inbound_trunk_id") and self.trunk is None:
+                        from ._trunk import LiveKitTrunks, TrunkAllowList
+
+                        self.trunk = TrunkAllowList(
+                            res["inbound_trunk_id"],
+                            LiveKitTrunks(),
+                            stale_after=self.c.trunk_stale_after,
+                        )
+                trunk = self.trunk
+                if trunk is None:
+                    return
                 done = await trunk.sync(ip)
                 self.state["trunk"] = {"ok": True, "ip": ip, **done}
                 if done.get("updated"):
@@ -860,7 +985,7 @@ class Registration:
                 log.warning(
                     "sipline: could not update LiveKit trunk %s for address %s: %r. The line stays "
                     "registered, but LiveKit may refuse calls relayed from this address. Retrying in %ss",
-                    trunk.trunk_id,
+                    self.trunk.trunk_id if self.trunk else "(setup)",
                     ip,
                     e,
                     backoff,
@@ -1002,4 +1127,18 @@ def _public(s: dict[str, Any]) -> dict[str, Any]:
         "expires_in": s["expires_in"],
         "last_error": s["last_error"],
         "trunk_ok": trunk["ok"] if trunk else None,
+        "outgoing": s.get("outgoing")
+        or (
+            "on"
+            if s["state"] == "registered"
+            else f"waiting: the line is not signed in ({s['state']})"
+        ),
+        # Problem details name the line and LiveKit objects: they go to the log only.
+        "livekit_setup": (
+            None
+            if "livekit_setup" not in s
+            else "ok"
+            if not s["livekit_setup"].get("problems")
+            else f"{len(s['livekit_setup']['problems'])} problem(s), see the log"
+        ),
     }

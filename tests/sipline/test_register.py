@@ -405,3 +405,85 @@ async def test_stop_while_the_port_is_still_busy(reg):
     await r.stop()
     assert r.state["state"] == "stopped"
     await other.stop()
+
+
+# -- one phone per login: each reply lists only the newest phone ----------------------------
+
+
+@pytest.fixture
+async def one():
+    r = await FakeRegistrar(users={"line-test": PW}, one_phone=True).start()
+    yield r
+    r.close()
+
+
+async def test_one_phone_redeploy_hands_over_without_ping_pong(one, monkeypatch):
+    monkeypatch.setattr(lines, "RECHECK", 0.05)
+    old = await line(one, expires=2)  # renews every second
+    await until(lambda: old.state["state"] == "registered")
+    new = await line(one, expires=2)
+    await until(lambda: new.state["state"] == "registered")
+    await until(lambda: old.state["state"] == "superseded")  # at its next renewal
+    await asyncio.sleep(
+        2.5
+    )  # several renewals of both: the old copy never takes it back
+    assert one.contacts("line-test") == [new.our_contact()]
+    assert new.state["state"] == "registered"
+    await old.stop()  # the old copy's stop must not sign the new copy out
+    assert one.contacts("line-test") == [new.our_contact()]
+    await new.stop()
+    assert one.contacts("line-test") == []
+
+
+async def test_one_phone_old_copy_stopping_during_handover_does_not_sign_out(one):
+    old = await line(one)  # renews only after 300 s: still "registered" when it stops
+    await until(lambda: old.state["state"] == "registered")
+    new = await line(one)
+    await until(lambda: new.state["state"] == "registered")
+    assert old.state["state"] == "registered"  # it has not noticed yet
+    await old.stop()
+    assert one.contacts("line-test") == [new.our_contact()]
+    assert any(e["kind"] == "unregister_skipped" for e in old.state["events"])
+    await new.stop()
+
+
+async def test_one_phone_old_copy_takes_back_when_the_new_one_dies(one, monkeypatch):
+    monkeypatch.setattr(lines, "RECHECK", 0.05)
+    old = await line(one, expires=2)
+    await until(lambda: old.state["state"] == "registered")
+    new = await line(one, expires=2)
+    await until(lambda: old.state["state"] == "superseded")
+    new.task.cancel()  # killed without SIGTERM: its binding runs out after 2 s
+    new.transport.close()
+    await until(lambda: old.state["state"] == "registered", timeout=8)
+    assert one.contacts("line-test") == [old.our_contact()]
+    await old.stop()
+
+
+async def test_one_phone_a_persons_phone_is_not_kicked_at_renewal(one):
+    r = await line(one, expires=2)
+    await until(lambda: r.state["state"] == "registered")
+    phone = await line(
+        one, contact=PHONE, takeover=True
+    )  # a person signs in their phone
+    await until(lambda: phone.state["state"] == "registered")
+    await until(lambda: r.state["state"] == "conflict")  # at its next renewal
+    await asyncio.sleep(1.5)
+    assert one.contacts("line-test") == [PHONE]
+    await r.stop()
+    assert one.contacts("line-test") == [PHONE]  # nor at its stop
+    await phone.stop()
+
+
+async def test_one_phone_with_a_provider_that_drops_contact_parameters(monkeypatch):
+    reg = await FakeRegistrar(
+        users={"line-test": PW}, one_phone=True, drop_params=True
+    ).start()
+    r = await line(reg, expires=2)
+    await until(lambda: r.state["state"] == "registered")
+    await asyncio.sleep(1.5)  # renewals: it still recognises itself by its address
+    assert r.state["state"] == "registered"
+    assert reg.contacts("line-test") == [r.our_contact()]
+    await r.stop()
+    assert reg.contacts("line-test") == []
+    reg.close()

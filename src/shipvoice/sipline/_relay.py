@@ -37,6 +37,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from ._sip import Raw
+
 log = logging.getLogger("shipvoice.sipline.relay")
 
 # Twilio's published SIP signalling addresses (legacy edges and the 168.86.128.0/18 block).
@@ -52,80 +54,6 @@ TWILIO_SIGNALLING = [
     "168.86.128.0/18",
 ]
 BRANCH_PREFIX = "z9hG4bKsl"
-COMPACT = {
-    "v": "via",
-    "m": "contact",
-    "f": "from",
-    "t": "to",
-    "i": "call-id",
-    "l": "content-length",
-}
-
-
-@dataclass
-class Raw:
-    """A SIP message with its header lines kept in order and its body kept as bytes."""
-
-    start: str
-    headers: list[list[str]]  # [name, value], names as received
-    body: bytes
-
-    @classmethod
-    def parse(cls, data: bytes) -> Raw | None:
-        head, sep, body = data.partition(b"\r\n\r\n")
-        if not sep:
-            return None
-        lines = head.decode("utf-8", errors="replace").split("\r\n")
-        headers: list[list[str]] = []
-        for line in lines[1:]:
-            if line[:1] in (" ", "\t") and headers:
-                headers[-1][1] += " " + line.strip()
-            elif ":" in line:
-                k, _, v = line.partition(":")
-                headers.append([k.strip(), v.strip()])
-        return cls(lines[0].strip(), headers, body)
-
-    def bytes(self) -> bytes:
-        head = (
-            self.start
-            + "\r\n"
-            + "".join(f"{k}: {v}\r\n" for k, v in self.headers)
-            + "\r\n"
-        )
-        return head.encode() + self.body
-
-    @property
-    def is_response(self) -> bool:
-        return self.start.startswith("SIP/2.0 ")
-
-    @property
-    def method(self) -> str:
-        return "" if self.is_response else self.start.split(" ", 1)[0]
-
-    @property
-    def status(self) -> int:
-        return int(self.start.split(" ", 2)[1]) if self.is_response else 0
-
-    @property
-    def uri(self) -> str:
-        return self.start.split(" ")[1]
-
-    def _is(self, k: str, name: str) -> bool:
-        k = k.lower()
-        return COMPACT.get(k, k) == name
-
-    def first(self, name: str) -> int:
-        """Index of the first header line with this name (compact forms count), or -1."""
-        return next(
-            (i for i, (k, _) in enumerate(self.headers) if self._is(k, name)), -1
-        )
-
-    def get(self, name: str) -> str:
-        i = self.first(name)
-        return self.headers[i][1] if i >= 0 else ""
-
-    def cseq_method(self) -> str:
-        return self.get("cseq").split()[-1] if self.get("cseq") else ""
 
 
 def split_commas(value: str) -> list[str]:
@@ -194,6 +122,19 @@ def is_ip(host: str) -> bool:
         return False
 
 
+# The methods this app accepts: calls and their own requests, OPTIONS, and the provider's
+# voicemail NOTIFY (message-summary). The REGISTER's Allow says the same.
+ALLOW = "INVITE, ACK, CANCEL, BYE, OPTIONS, NOTIFY"
+
+
+def _event_package(m: Raw) -> str:
+    """The Event header's package (Event or its compact form o), lower case."""
+    for k, v in m.headers:
+        if k.lower() in ("event", "o"):
+            return v.split(";", 1)[0].strip().lower()
+    return ""
+
+
 @dataclass
 class RelayConfig:
     target_host: str  # LiveKit SIP host, e.g. xxxx.sip.livekit.cloud
@@ -259,7 +200,13 @@ class Relay:
     def _ours(self, host: str, port: int) -> bool:
         return (host, port) in (tuple(self.public()), tuple(self.local()))
 
-    def _reply(self, m: Raw, addr: tuple[str, int], code: str) -> None:
+    def _reply(
+        self,
+        m: Raw,
+        addr: tuple[str, int],
+        code: str,
+        extra: list[list[str]] | None = None,
+    ) -> None:
         if m.method == "ACK":
             return
         keep = [
@@ -273,7 +220,11 @@ class Relay:
         to = m.get("to")
         if ";tag=" not in to:
             to += ";tag=sl" + hashlib.sha1(m.get("call-id").encode()).hexdigest()[:8]
-        r = Raw(f"SIP/2.0 {code}", [*keep, ["To", to], ["Content-Length", "0"]], b"")
+        r = Raw(
+            f"SIP/2.0 {code}",
+            [*keep, ["To", to], *(extra or []), ["Content-Length", "0"]],
+            b"",
+        )
         self.send(r.bytes(), addr)
 
     def _send_to(self, data: bytes, host: str, port: int) -> None:
@@ -379,6 +330,18 @@ class Relay:
                 continue
             break
         if routed:
+            if (
+                m.method in ("REGISTER", "SUBSCRIBE", "PUBLISH")
+                or (m.method != "CANCEL" and not re.search(r";\s*tag=", m.get("to")))
+            ):  # never a sign-in or a new call through our socket, only a call's own requests
+                self._event(
+                    "refused",
+                    reason="not an in-dialog request",
+                    method=m.method,
+                    source=ip,
+                )
+                self._reply(m, addr, "403 Forbidden")
+                return True
             known = cid in self.calls
             if not (self.from_provider(ip) or ip in self.target_ips or known):
                 self._event(
@@ -409,11 +372,19 @@ class Relay:
                 )
                 self._reply(m, addr, "403 Forbidden")
                 return True
+            allow = [["Allow", ALLOW]]
             if m.method == "OPTIONS":
-                self._reply(m, addr, "200 OK")
+                self._reply(m, addr, "200 OK", allow)
+                return True
+            if m.method == "NOTIFY" and _event_package(m) == "message-summary":
+                # The provider's voicemail summary, sent without a subscription (some do).
+                # Its Request-URI can name another device of the line; the user part decides.
+                ours = self.c.user in (uri_user(m.uri), uri_user(m.get("to")))
+                self._reply(m, addr, "200 OK" if ours else "404 Not Found")
+                self._event("voicemail_notify", accepted=ours)
                 return True
             if m.method not in ("INVITE", "CANCEL", "ACK"):
-                self._reply(m, addr, "405 Method Not Allowed")
+                self._reply(m, addr, "405 Method Not Allowed", allow)
                 return True
             if uri_user(m.uri) != self.c.user and uri_user(m.get("to")) != self.c.user:
                 self._event(

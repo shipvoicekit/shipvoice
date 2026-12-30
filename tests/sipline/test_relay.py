@@ -461,3 +461,109 @@ def test_provider_addresses_come_from_the_environment(monkeypatch):
     monkeypatch.setenv("SIPLINE_PROVIDERS", "198.51.100.0/24, 203.0.113.9")
     c = lines.LineConfig.from_env()
     assert c.relay_providers == ["198.51.100.0/24", "203.0.113.9"]
+
+
+def test_our_route_carries_only_a_calls_own_requests():
+    """Even from the provider or LiveKit: no sign-in and no new call through our Route."""
+    n = Net()
+    reg = in_dialog("REGISTER", PROV, "sip:test.sip.twilio.com").replace(
+        b";tag=lk1", b""
+    )
+    ((m, addr, _),) = n.feed(reg, PROV)
+    assert addr == PROV and m.status == 403
+    new = in_dialog("INVITE", LK, "sip:victim@198.51.100.99").replace(b";tag=lk1", b"")
+    ((m, addr, _),) = n.feed(new, LK)
+    assert addr == LK and m.status == 403
+    ((m, addr, _),) = n.feed(in_dialog("BYE", LK, f"sip:robot@{PROV[0]}:5060"), LK)
+    assert addr != LK  # a call's own BYE still goes through
+
+
+# -- requests outside a call: OPTIONS, the provider's voicemail NOTIFY ---------------------
+
+
+def notify(
+    user="line-test", host="10.20.30.40:5062", event="message-summary", src=PROV
+):
+    """An unsolicited voicemail summary, as some providers send it: the Request-URI can name
+    another device of the line (its own address), not our Contact."""
+    body = b"Messages-Waiting: no\r\nMessage-Account: sip:line-test@pbx.example\r\n"
+    return msg(
+        f"NOTIFY sip:{user}@{host} SIP/2.0",
+        [
+            ("Via", f"SIP/2.0/UDP {src[0]}:{src[1]};branch=z9hG4bKn1;rport"),
+            ("Max-Forwards", "70"),
+            ("From", "<sip:line-test@pbx.example>;tag=n1"),
+            ("To", f"<sip:{user}@pbx.example>"),
+            ("Call-ID", "mwi-1"),
+            ("CSeq", "1 NOTIFY"),
+            ("Event", event),
+            ("Subscription-State", "active"),
+            ("Content-Type", "application/simple-message-summary"),
+        ],
+        body,
+    )
+
+
+def test_voicemail_notify_from_the_provider_is_answered_200_and_not_relayed():
+    net = Net()
+    out = net.feed(notify(), PROV)
+    assert len(out) == 1
+    r, addr, _ = out[0]
+    assert r.start == "SIP/2.0 200 OK" and addr == PROV
+    assert r.get("call-id") == "mwi-1" and r.get("cseq") == "1 NOTIFY"
+    assert not net.r.calls  # nothing went to LiveKit
+
+
+def test_voicemail_notify_compact_event_header_is_accepted():
+    net = Net()
+    data = notify().replace(
+        b"\r\nEvent: message-summary", b"\r\no: message-summary;id=1"
+    )
+    assert net.feed(data, PROV)[0][0].start == "SIP/2.0 200 OK"
+
+
+def test_voicemail_notify_for_another_user_is_refused():
+    net = Net()
+    data = notify(user="someone-else").replace(
+        b"To: <sip:someone-else@", b"To: <sip:someone-else@"
+    )
+    assert net.feed(data, PROV)[0][0].start == "SIP/2.0 404 Not Found"
+
+
+def test_voicemail_notify_from_a_stranger_is_refused():
+    net = Net()
+    assert (
+        net.feed(notify(src=STRANGER), STRANGER)[0][0].start == "SIP/2.0 403 Forbidden"
+    )
+
+
+def test_other_notify_events_get_405_with_our_allow_list():
+    net = Net()
+    r = net.feed(notify(event="presence"), PROV)[0][0]
+    assert r.start == "SIP/2.0 405 Method Not Allowed"
+    assert _allow(r) == "INVITE, ACK, CANCEL, BYE, OPTIONS, NOTIFY"
+
+
+def test_options_from_the_provider_lists_what_we_accept():
+    net = Net()
+    data = (
+        notify()
+        .replace(b"NOTIFY sip:", b"OPTIONS sip:")
+        .replace(b"1 NOTIFY", b"1 OPTIONS")
+    )
+    r = net.feed(data, PROV)[0][0]
+    assert r.start == "SIP/2.0 200 OK"
+    assert _allow(r) == "INVITE, ACK, CANCEL, BYE, OPTIONS, NOTIFY"
+
+
+def test_message_and_subscribe_get_405():
+    net = Net()
+    for method in ("MESSAGE", "SUBSCRIBE", "INFO"):
+        data = notify().replace(b"NOTIFY sip:", method.encode() + b" sip:")
+        data = data.replace(b"1 NOTIFY", b"1 " + method.encode())
+        assert net.feed(data, PROV)[0][0].start == "SIP/2.0 405 Method Not Allowed"
+
+
+def _allow(m):
+    """The whole Allow list (a parsed message keeps each item as its own header)."""
+    return ", ".join(v for k, v in m.headers if k.lower() == "allow")

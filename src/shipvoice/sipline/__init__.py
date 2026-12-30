@@ -1,4 +1,5 @@
-"""A SIP line signed in from your FastAPI app, with its incoming calls relayed to LiveKit.
+"""A SIP line signed in from your FastAPI app: incoming calls relayed to LiveKit, outgoing calls
+from LiveKit placed through the line.
 
     pip install "shipvoice[sipline]"
 
@@ -15,6 +16,13 @@ the call setup on to LiveKit. Audio goes directly between the provider and LiveK
 through the app. Your LiveKit agent is unchanged: a LiveKit inbound trunk for the line's user
 and a dispatch rule send the call to it.
 
+Outgoing: LiveKit's outbound trunk points at the app, which checks LiveKit's login and places
+the call as the line, from the signed-in address (for providers that take calls only from a
+signed-in extension). With LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET set, the app
+makes what LiveKit needs at start (inbound trunk and dispatch rule to SIPLINE_AGENT, outbound
+trunk to its own address), marked as its own and reused on every restart. An agent finds the
+outbound trunk with outbound_trunk().
+
 Redeploys hand the line over: each copy marks its own Contact, the newest copy removes older
 copies' bindings (also one killed without SIGTERM), and a copy that stops keeps relaying its
 calls in progress until they end. A device you did not start (a person's phone on the same
@@ -27,6 +35,7 @@ Run one replica with one worker.
 import shipvoice.sipline._extra  # noqa: F401  (first: names the extra)
 
 from ._line import MIN_FASTAPI, LineConfig, Registration, file_leader, router
+from ._provision import outbound_trunk
 from ._relay import Relay, RelayConfig
 from ._trunk import LiveKitTrunks, TrunkAllowList
 
@@ -39,5 +48,6 @@ __all__ = [
     "RelayConfig",
     "TrunkAllowList",
     "file_leader",
+    "outbound_trunk",
     "router",
 ]
