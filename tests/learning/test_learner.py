@@ -14,7 +14,7 @@ import pytest
 
 pytest.importorskip("livekit.agents")
 
-from livekit.agents import Agent
+from livekit.agents import Agent, AgentTask
 from livekit.agents.llm import AgentHandoff, RealtimeModel
 from livekit.agents.llm.chat_context import Instructions
 
@@ -324,27 +324,64 @@ async def test_the_call_is_redacted_before_the_model_sees_it(tmp_path):
     assert "John Doe" not in model.seen[0].split("Call:")[1]
 
 
-def test_by_default_it_uses_the_sessions_own_model_and_the_agents_instructions():
-    model = Replies()
-    session = SimpleNamespace(
-        llm=model, current_agent=SimpleNamespace(instructions="Open nine to five.")
+class Consent(AgentTask[bool]):
+    def __init__(self):
+        super().__init__(instructions="Ask for consent only.")
+
+
+class Desk(Agent):
+    def __init__(self, first, **kwargs):
+        super().__init__(instructions="Open nine to five.", **kwargs)
+        self.first = first
+
+    async def on_enter(self):
+        if self.first:
+            await self.first
+
+
+@pytest.mark.parametrize("on_agent", [True, False], ids=["agent", "session"])
+@pytest.mark.parametrize("starts_with", ["itself", "a task", "a task to the end"])
+async def test_it_learns_with_the_agents_model_and_instructions(
+    tmp_path, on_agent, starts_with
+):
+    """The model can be on the agent, as in LiveKit's starter, or on the session,
+    and the agent can start with a task that has neither."""
+    from livekit.agents import AgentSession
+
+    model = Replies("{}")
+    learner = Learner(store=str(tmp_path / "l.db"))
+    await learner.store.add(Suggestion("Parking?", "Out back.", status="approved"))
+    session = AgentSession() if on_agent else AgentSession(llm=model)
+    first = Consent() if starts_with != "itself" else None
+    await session.start(Desk(first, **({"llm": model} if on_agent else {})))
+    ctx = SimpleNamespace(
+        job=SimpleNamespace(id=f"AJ_{time.monotonic_ns()}"), room=Room()
     )
-    assert Learner()._model(session) is model
-    assert _learner._instructions(session) == "Open nine to five."
-    # A realtime model is not an LLM.
-    realtime = SimpleNamespace(llm=object(), current_agent=session.current_agent)
-    assert Learner()._model(realtime) is None
+    learner.attach(ctx, session)
+    c = _learner._CALLS[ctx.job.id]
+    assert (c.agent is None) == (first is not None)
+    await asyncio.sleep(0.2)
+    if starts_with == "a task":
+        first.complete(True)
+        await asyncio.sleep(0.2)
+        assert isinstance(c.agent, Desk)
+    c.heard += [
+        _learner._Heard(Turn("caller", "Is it open?"), 1.0),
+        _learner._Heard(Turn("agent", "Yes."), 2.0),
+    ]
+    await session.aclose()
+    await learner.at_end()(ctx)
+    [seen] = model.seen
+    assert "Open nine to five." in seen and "Ask for consent" not in seen
+    assert seen.count("Out back.") == 1
 
 
-def test_a_model_on_the_agent_is_used_as_in_livekits_starter():
-    from livekit.agents import Agent
-
-    model, ears = Replies(), object()
-    session = SimpleNamespace(
-        llm=None, stt=ears, current_agent=Agent(instructions="Hi.", llm=model)
-    )
-    assert Learner()._model(session) is model
-    assert _learner._part(session, "stt") is ears  # the agent has none of its own
+def test_a_realtime_model_is_not_used_to_learn():
+    agent = Agent(instructions="Hi.")
+    session = SimpleNamespace(llm=object(), current_agent=agent)
+    c = _learner._Call(Learner(), session=session)
+    c.learner._look(c)
+    assert c.agent is agent and c.model is None
 
 
 @pytest.mark.parametrize("instructions", ["Front desk.", Instructions("Front desk.")])

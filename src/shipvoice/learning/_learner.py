@@ -13,6 +13,7 @@ from livekit import rtc
 from livekit.agents import (
     Agent,
     AgentSession,
+    AgentTask,
     JobContext,
     StopResponse,
     inference,
@@ -56,8 +57,11 @@ class _Heard:
 class _Call:
     learner: Learner
     session: AgentSession[Any]
-    model: lk.LLM[Any] | None
-    known: str
+    model: lk.LLM[Any] | None = None
+    known: str = ""
+    #: The agent the call is about, once it runs: not a task it started, such as
+    #: asking for consent or waiting in a queue.
+    agent: Agent | None = None
     #: The approved answers this call's agent was given, as instructions text.
     answers: str = ""
     caller: str = ""
@@ -110,24 +114,28 @@ def _keeper(
 _CALLS: dict[str, _Call] = {}
 
 
-def _instructions(session: AgentSession[Any]) -> str:
-    try:
-        instructions = session.current_agent.instructions
-    except RuntimeError:  # no agent yet
-        return ""
+def _instructions(agent: Agent) -> str:
+    instructions = agent.instructions
     if isinstance(instructions, Instructions):
         return instructions.render(modality="audio")
     return instructions or ""
 
 
-def _part(session: AgentSession[Any], name: str) -> Any:
-    """The ``llm``, ``stt`` or ``vad`` in use: the agent's own when it has one, as
-    in LiveKit's starter, else the session's."""
+def _current(session: AgentSession[Any]) -> Agent | None:
     try:
-        own = getattr(session.current_agent, name, None)
+        return session.current_agent
     except RuntimeError:  # no agent yet
-        own = None
-    return own if utils.is_given(own) and own is not None else getattr(session, name)
+        return None
+
+
+def _part(session: AgentSession[Any], name: str, *agents: Agent | None) -> Any:
+    """The ``llm``, ``stt`` or ``vad`` in use: the first of the agents' own, as in
+    LiveKit's starter, else the session's."""
+    for agent in agents:
+        own = getattr(agent, name, None)
+        if own is not None and utils.is_given(own):
+            return own
+    return getattr(session, name)
 
 
 def approved_answers(suggestions: Sequence[Suggestion]) -> str:
@@ -219,20 +227,29 @@ class Learner:
         """Where suggestions are kept."""
         return self._store
 
-    def _model(self, session: AgentSession[Any]) -> lk.LLM[Any] | None:
-        if isinstance(self._llm, str):
-            return inference.LLM(model=self._llm)
-        if self._llm is not None:
-            return self._llm
-        model = _part(session, "llm")
-        return model if isinstance(model, lk.LLM) else None
+    def _look(self, call: _Call, *, over: bool = False) -> None:
+        """Take the model and what is known from the agent, once. A task that
+        runs first has neither, so wait for the agent, or for the call to end."""
+        agent = _current(call.session)
+        if call.agent is not None or agent is None:
+            return
+        if isinstance(agent, AgentTask) and not over:
+            return
+        call.agent = agent
+        if self._llm is None:
+            model = _part(call.session, "llm", agent)
+            call.model = model if isinstance(model, lk.LLM) else None
+        if self._known is None:
+            known = _instructions(agent)
+            call.known = known.replace(call.answers, "") if call.answers else known
 
     def attach(self, ctx: JobContext, session: AgentSession[Any]) -> None:
         """Give the agent its approved answers and start keeping this call's
         turns. Call it after ``session.start``, so your session stays the job's
         main one."""
-        known = self._known if self._known is not None else _instructions(session)
-        call = _Call(self, session, self._model(session), known)
+        model = inference.LLM(self._llm) if isinstance(self._llm, str) else self._llm
+        call = _Call(self, session, model, self._known or "")
+        self._look(call)
         _CALLS[ctx.job.id] = call
 
         def caller() -> str:
@@ -252,7 +269,7 @@ class Learner:
 
         def on_item(ev: Any) -> None:
             item = ev.item
-            if isinstance(item, lk.AgentHandoff) and call.answers:
+            if isinstance(item, lk.AgentHandoff):
                 spawn(self._give(call))
             elif isinstance(item, lk.ChatMessage) and item.role == "assistant":
                 text = item.text_content or ""
@@ -291,10 +308,12 @@ class Learner:
                 APPROVED_LIMIT,
             )
         call.answers = approved_answers(kept)
-        if call.answers:
-            await self._give(call)
+        await self._give(call)
 
     async def _give(self, call: _Call) -> None:
+        self._look(call)
+        if not call.answers:
+            return
         try:
             await _teach(call.session, call.answers)
         except Exception as e:
@@ -320,14 +339,15 @@ class Learner:
         if p.identity == linked.identity or p.identity in call.listeners:
             return
         name = p.name
-        ears = _part(call.session, "stt")
+        agents = (_current(call.session), call.agent)
+        ears = _part(call.session, "stt", *agents)
         if ears is None:
             log.warning(
                 "learning: the session has no speech-to-text to hear a teammate with"
             )
             return
         listener: AgentSession[Any] = AgentSession(
-            stt=ears, vad=_part(call.session, "vad")
+            stt=ears, vad=_part(call.session, "vad", *agents)
         )
         listener.on("user_input_transcribed", _keeper(call, "teammate", lambda: name))
         call.listeners[p.identity] = listener
@@ -367,6 +387,8 @@ class Learner:
         spoke = {t.speaker for t in turns}
         if "teammate" not in spoke and not {"caller", "agent"} <= spoke:
             return
+        if call.session is not None:
+            self._look(call, over=True)
         if call.model is None:
             log.warning("learning: no LLM to learn with; pass Learner(llm=...)")
             return
