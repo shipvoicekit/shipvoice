@@ -297,7 +297,7 @@ async def test_learning_still_runs_when_your_function_fails_and_your_error_reach
 async def test_a_failing_model_never_raises_out_of_session_end(tmp_path, caplog):
     learner = Learner(store=str(tmp_path / "l.db"))
     await learner.at_end(save)(
-        call(learner, Replies("not json"), ("teammate", "hello"))
+        call(learner, Replies("not json", "nor this"), ("teammate", "hello"))
     )
     assert "learning: failed (ValueError)" in caplog.text
 

@@ -255,9 +255,18 @@ async def test_a_question_the_agent_answered_is_not_kept(said):
     assert learned.left_out == [LeftOut("Is there parking?", "answered")]
 
 
-async def test_a_reply_that_is_not_json_fails_loudly():
+async def test_a_broken_reply_is_asked_for_once_more():
+    model = Replies('{"questions": [{\\"', reply(unanswered=[PARKING]))
+    learned = await learn(ALONE, llm=model)
+    assert [s.question for s in learned.new] == ["Is there parking?"]
+    assert len(model.seen) == 2
+
+
+async def test_a_reply_that_is_never_json_fails_loudly():
+    model = Replies("I could not find anything.", "Nothing here.")
     with pytest.raises(ValueError):
-        await learn(CALL, llm=Replies("I could not find anything."))
+        await learn(CALL, llm=model)
+    assert len(model.seen) == 2
 
 
 def test_a_symbol_touching_the_quote_is_kept():

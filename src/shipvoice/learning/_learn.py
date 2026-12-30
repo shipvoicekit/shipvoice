@@ -210,7 +210,11 @@ async def learn(
     past = list(past)[:PAST_LIMIT]
     by_id = {s.id: s for s in past if s.id}
     by_question = {s.question.casefold(): s for s in past if s.id}
-    reply = _parse(await _ask(llm, _payload(turns, known, scope, past)))
+    payload = _payload(turns, known, scope, past)
+    try:
+        reply = _parse(await _ask(llm, payload))
+    except ValueError:  # now and then a model writes broken JSON: ask once more
+        reply = _parse(await _ask(llm, payload))
 
     learned = Learned()
     kept: set[str] = set()  # the same question twice in one reply is one question

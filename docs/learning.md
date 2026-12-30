@@ -80,7 +80,7 @@ the caller, which only turns their speech into text and never speaks, using your
 words come from the main session's transcript, so they are kept even while your agent stays quiet after a handoff.
 
 When the call ends, one model call reads it, with what the agent knows and the 50 newest questions so far. It adds
-nothing to the time your agent takes to reply, but it is one model call for every call both sides spoke on. Each question must quote the caller, and each answer the teammate, word
+nothing to the time your agent takes to reply, but it is one model call for every call both sides spoke on (a second if the reply is not valid JSON). Each question must quote the caller, and each answer the teammate, word
 for word. The quote is checked in code against what they said, and anything without one is left out. A call the caller
 never spoke on makes no model call.
 
