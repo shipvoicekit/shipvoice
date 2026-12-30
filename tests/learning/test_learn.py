@@ -212,3 +212,11 @@ async def test_left_out_reasons_the_model_made_up_are_dropped():
 async def test_a_reply_that_is_not_json_fails_loudly():
     with pytest.raises(ValueError):
         await learn(CALL, llm=Replies("I could not find anything."))
+
+
+def test_a_symbol_touching_the_quote_is_kept():
+    turns = [Turn("teammate", "It costs $15, or 5% off, call +1 for sales.")]
+    assert quoted("costs 15", turns) == "costs $15"
+    assert quoted("15", turns) == "$15"
+    assert quoted("or 5", turns) == "or 5%"
+    assert quoted("call 1", turns) == "call +1"

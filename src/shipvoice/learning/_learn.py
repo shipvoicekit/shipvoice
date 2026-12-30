@@ -20,6 +20,7 @@ Reason = Literal["known", "one_time", "out_of_scope", "no_quote"]
 PAST_LIMIT = 50
 
 _REASONS = {"known", "one_time", "out_of_scope"}
+_EDGE = set("$€£%+-")
 _MASK = re.compile(r"\[[A-Z][A-Z_ ]*\]|<redaction\b")
 
 
@@ -110,7 +111,13 @@ def quoted(quote: str, turns: Sequence[Turn]) -> str | None:
         got = _tokens(t.text)
         for i in range(len(got) - n + 1):
             if [w for w, _, _ in got[i : i + n]] == want:
-                return t.text[got[i][1] : got[i + n - 1][2]]
+                start, end = got[i][1], got[i + n - 1][2]
+                # Keep a symbol that belongs to the first or last word: $15, 5%.
+                while start > 0 and t.text[start - 1] in _EDGE:
+                    start -= 1
+                while end < len(t.text) and t.text[end] in _EDGE:
+                    end += 1
+                return t.text[start:end]
     return None
 
 
