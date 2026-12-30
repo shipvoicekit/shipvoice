@@ -1,0 +1,16 @@
+== gliner on fresh: caught 30/37, false masks 7, 3.72s
+   ADDRESS 4/4, BANK_ACCOUNT 2/3, CARD 1/2, CARD_EXPIRY 2/2, CVV 0/2, DATE_OF_BIRTH 3/3, DRIVERS_LICENCE 1/1, EMAIL 2/2, HEALTH_CARD 1/1, NAME 7/8, PASSPORT 1/1, PHONE 4/5, POSTAL_CODE 1/1, SIN 1/1, UCI 0/1
+   MISS NAME: 'John' in 'Hi John, what can I do for you?'
+   MISS CARD: 'five five five five, five five five five, five five five five, four four four four' in 'five five five five, five five five five, five five five five, four four four four'
+   MISS CVV: 'six one eight' in 'six one eight'
+   MISS PHONE: 'six oh four, five five five, oh one four seven' in 'six oh four, five five five, oh one four seven'
+   MISS UCI: '1122 3344' in 'yes, 1122 3344'
+   MISS BANK_ACCOUNT: '003' in 'transit 00012, institution 003, account 7654321'
+   MISS CVV: '907' in '907'
+   FALSE phone number: 'phone number' in 'Can I confirm your phone number?'
+   FALSE date of birth: 'Great' in 'Great. Your appointment is January 14 at 2 30.'
+   FALSE person: 'Two people' in 'Two people, got it. For which day?'
+   FALSE person: 'Lovely' in 'Lovely. Is (613) 555-0188 still your number?'
+   FALSE address: 'main street' in 'the one on the main street, for about 12 years'
+   FALSE person: 'I' in "I need a driver's licence to rent the truck."
+   FALSE postal code: '361' in 'the one at 361 on the university side'

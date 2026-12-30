@@ -1,0 +1,9 @@
+== ours on fresh: caught 31/37, false masks 1, 0.05s
+   ADDRESS 4/4, BANK_ACCOUNT 3/3, CARD 2/2, CARD_EXPIRY 2/2, CVV 1/2, DATE_OF_BIRTH 3/3, DRIVERS_LICENCE 1/1, EMAIL 2/2, HEALTH_CARD 1/1, NAME 3/8, PASSPORT 1/1, PHONE 5/5, POSTAL_CODE 1/1, SIN 1/1, UCI 1/1
+   MISS NAME: 'Arjun' in "Priya Raman, that's me, and my husband Arjun"
+   MISS NAME: 'Michael Chen' in 'a friend, Michael Chen'
+   MISS CVV: '907' in '907'
+   MISS NAME: 'Ms. Fernandes' in 'Ms. Fernandes said the hearing is May 6'
+   MISS NAME: 'D O E' in 'D O E'
+   MISS NAME: 'Fatima' in 'yes, call my mother Fatima at nine oh five five five five oh one one eight'
+   FALSE NUMBER: '1950 to 3100' in 'from 1950 to 3100'

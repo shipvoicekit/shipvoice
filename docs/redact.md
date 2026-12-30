@@ -177,6 +177,8 @@ Memory is the peak of the whole Python process.
 
 The set is small, it is ours, and it is Canadian, so expect other scores on your calls. We fixed the false mask and one
 miss afterwards, so the redactor now scores 32 of 37 with none, but the first run is the fair number.
+The calls, the
+script and what each tool printed are in [`redact/eval`](https://github.com/shipvoicekit/shipvoice/tree/main/redact/eval).
 
 **Where this redactor does better**
 
