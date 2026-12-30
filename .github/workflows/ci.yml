@@ -319,7 +319,7 @@ jobs:
       - name: Pytest
         run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/anysfu
 
-  # The call queue, with its own extra alone and a real Redis.
+  # The call queue, with its own extra alone and a real Postgres.
   queue:
     name: queue on livekit-agents ${{ matrix.livekit }}
     runs-on: ubuntu-24.04
@@ -329,11 +329,18 @@ jobs:
       matrix:
         livekit: [lowest, newest]
     services:
-      redis:
-        image: redis:8.12.2
-        ports: ["6379:6379"]
+      postgres:
+        image: postgres:17.6
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
     env:
-      SHIPVOICE_TEST_REDIS: "redis://127.0.0.1:6379"
+      SHIPVOICE_TEST_POSTGRES: "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
@@ -342,7 +349,7 @@ jobs:
       - name: Pick livekit-agents
         run: |
           if [ "${{ matrix.livekit }}" = "lowest" ]; then
-            uv pip install "livekit-agents==1.9.1" "redis==5.3.1" "fastapi==0.135.0" "uvicorn==0.40.0"
+            uv pip install "livekit-agents==1.9.1" "livekit-api==2.0.1" "fastapi==0.135.0" "uvicorn==0.40.0" "psycopg[binary]==3.2.3" "psycopg-pool==3.2.4"
           else
             uv pip install --upgrade "livekit-agents>=1.9.1,<2"
           fi

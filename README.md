@@ -178,43 +178,55 @@ Going live? Read [Any SFU in production](https://docs.shipvoice.dev/anysfu/produ
 ## Call queue
 
 Your agent takes so many calls at once. The next caller hears hold music and "You are number 1 in line",
-and gets through when a call ends. You add three lines:
+and gets through when a call ends. Your backend decides; your agent only holds the caller.
 
 ```sh
 pip install "shipvoice[queue]"
 ```
 
+In your FastAPI backend, beside your own lifespan (or on its own: `shipvoice-sdk queue serve front-desk --seats 8`):
+
 ```python
-from shipvoice.queue import Queue, QueueTask
+from shipvoice.queue import Queue
 
 queue = Queue("front-desk", seats=8)
+app.include_router(queue.router(), prefix="/queue-api")
+```
+
+In your agent, with `SHIPVOICE_QUEUE_API` and `SHIPVOICE_QUEUE_TOKEN` set:
+
+```python
+from shipvoice.queue import QueueTask
 
 
 class FrontDesk(Agent):
     async def on_enter(self):
-        if await QueueTask(queue):
+        if await QueueTask("front-desk"):
             await self.session.generate_reply(instructions="Greet the caller.")
 ```
 
 - **On hold**, no speech to text and no LLM runs. If the caller hangs up, `QueueTask` gives `False`.
-- **A crash** frees its seat in about ten seconds, and a call that restarts keeps its place.
-- **Several servers** share one line when `SHIPVOICE_QUEUE_URL` is a `redis://` address.
-- **A store of your own** keeps the line in your database or behind your API: `Queue(..., store=MyStore)`.
-  [The protocol](https://github.com/shipvoicekit/shipvoice/blob/main/src/shipvoice/queue/_store.py) says what it
-  does, and `shipvoice.queue.testing` has the tests it should pass.
-- **Webhooks** tell your systems who waits, who got through and who left. Set
-  `SHIPVOICE_QUEUE_WEBHOOK_URL` and `SHIPVOICE_QUEUE_WEBHOOK_SECRET`.
+- **A crash** frees its seat about ten seconds later, and a job that restarts keeps its place.
+- **Several workers and servers** share one line when `SHIPVOICE_QUEUE_DB` is a `postgresql://` address.
+  Without it, the line is a SQLite file on one machine.
+- **Callbacks**: after `offer_callback_after` seconds a caller can press 1 and hang up, and keeps their
+  place. The backend rings them back through your LiveKit outbound trunk when a seat frees. Set
+  `SHIPVOICE_QUEUE_SIP_TRUNK` and `SHIPVOICE_QUEUE_AGENT`; without them, no one is offered a callback.
+- **Seats change while it runs**: `PATCH /queue/rules` with `{"seats": 12}`.
+- **Webhooks** tell your systems who waits, who got through, who left, and each callback: booked,
+  dialed, missed. Set `SHIPVOICE_QUEUE_WEBHOOK_URL` and `SHIPVOICE_QUEUE_WEBHOOK_SECRET` where the backend runs.
 
 A held call has been answered, so your phone company bills it. Cap the line with `max_waiting`.
 
-To watch it live, serve the data with `shipvoice-sdk queue serve front-desk --seats 8` and draw it with the
+To watch it live, draw `GET /queue` with the
 React blocks in [`@shipvoice/queue-ui`](https://github.com/shipvoicekit/shipvoice/tree/main/shipvoice-queue-ui):
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/shipvoicekit/shipvoice/main/docs/assets/queue.png" alt="The queue page with sample calls: seats in use and callers waiting over the last hour, each caller as a figure, the waiting list, and the team." width="80%">
 </p>
 
-[Try the example](https://github.com/shipvoicekit/shipvoice/blob/main/examples/queue/agent.py).
+[Try the agent](https://github.com/shipvoicekit/shipvoice/blob/main/examples/queue/agent.py) and
+[the backend](https://github.com/shipvoicekit/shipvoice/blob/main/examples/queue/backend.py).
 
 ## SIP line
 

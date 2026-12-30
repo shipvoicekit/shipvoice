@@ -1,17 +1,19 @@
-"""A LiveKit agent that talks to two callers at once. The third one holds.
+"""A LiveKit agent whose callers wait in line when every seat is taken.
 
     pip install "shipvoice[queue]"
     export LIVEKIT_URL=... LIVEKIT_API_KEY=... LIVEKIT_API_SECRET=...
+    export SHIPVOICE_QUEUE_API=http://127.0.0.1:8090 SHIPVOICE_QUEUE_TOKEN=...
+    shipvoice-sdk queue serve front-desk --seats 2     # or backend.py, in your own FastAPI app
     python agent.py dev
 
-The queue's lines are the import, Queue(...) and QueueTask(queue).
+The agent keeps nothing: the backend says who talks, who waits, and who gets a callback.
+The queue's lines here are the import and QueueTask("front-desk").
 """
 
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, inference
 
-from shipvoice.queue import Queue, QueueTask
+from shipvoice.queue import QueueTask
 
-queue = Queue("front-desk", seats=2, max_waiting=10, max_wait=600)
 server = AgentServer()
 
 
@@ -22,7 +24,7 @@ class FrontDesk(Agent):
         )
 
     async def on_enter(self) -> None:
-        turn = QueueTask(queue)
+        turn = QueueTask("front-desk")
         if await turn:
             await self.session.generate_reply(instructions="Greet the caller.")
         elif turn.outcome in ("full", "timed_out"):
@@ -30,7 +32,9 @@ class FrontDesk(Agent):
             self.session.shutdown()
 
 
-@server.rtc_session()
+# agent_name lets the backend send this agent to the callbacks it rings: set the same
+# name in SHIPVOICE_QUEUE_AGENT where the backend runs.
+@server.rtc_session(agent_name="front-desk")
 async def entrypoint(ctx: JobContext) -> None:
     session = AgentSession(
         vad=inference.VAD(),
