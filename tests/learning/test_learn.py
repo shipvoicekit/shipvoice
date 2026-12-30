@@ -386,3 +386,102 @@ async def test_a_question_both_found_and_unanswered_in_one_reply_is_kept_once_wi
     model = Replies(reply(found=[found], unanswered=[asked]))
     learned = await learn(CALL, llm=model)
     assert [(s.answer, s.status) for s in learned.new] == [("Free.", "open")]
+
+
+CHANGED = '{"different": true, "teammate_answer": "It is five dollars."}'
+SAME = '{"different": false, "teammate_answer": "Free."}'
+
+
+def approved(**facts):
+    kept = Suggestion("Parking?", "Free, out back.", id="7", status="approved")
+    turns = [Turn("caller", "parking?"), Turn("teammate", "it's five dollars now")]
+    item = row(
+        {"question": "Parking?", "same_as": "7"},
+        answered=True,
+        answer="Free, out back.",  # as real models do: the old one
+        answer_quote="it's five dollars now",
+        **facts,
+    )
+    return kept, turns, json.dumps({"questions": [item]})
+
+
+# The instructions hold the approved answers, so the model may say it knows it.
+@pytest.mark.parametrize("known", [True, False])
+async def test_another_answer_to_an_approved_question_is_kept_beside_the_old_one(known):
+    kept, turns, found = approved(in_instructions=known)
+    model = Replies(found, CHANGED)
+    [again] = (await learn(turns, llm=model, past=[kept])).repeats
+    assert (again.status, again.answer) == ("approved", "Free, out back.")
+    assert again.newer == "It is five dollars." and again.waits
+    assert "Free, out back." in model.seen[1] and "five dollars now" in model.seen[1]
+
+
+async def test_an_approved_answer_said_in_other_words_changes_nothing():
+    kept, turns, found = approved()
+    model = Replies(found, SAME)
+    [again] = (await learn(turns, llm=model, past=[kept])).repeats
+    assert again.newer == "" and not again.waits and len(again.quotes) == 1
+
+
+async def test_a_favour_does_not_change_an_approved_answer():
+    kept, turns, found = approved(exception=True)
+    model = Replies(found, SAME)
+    learned = await learn(turns, llm=model, past=[kept])
+    assert learned.left_out == [LeftOut("Parking?", "one_time")]
+    assert learned.repeats == []
+
+
+async def test_one_callers_own_case_is_never_checked_against_an_approved_answer():
+    kept, turns, found = approved(private=True)
+    model = Replies(found, CHANGED)
+    learned = await learn(turns, llm=model, past=[kept])
+    assert learned.left_out == [LeftOut("Parking?", "one_time")]
+    assert learned.repeats == [] and len(model.seen) == 1
+
+
+async def test_a_new_price_the_model_takes_for_an_exception_still_comes_back():
+    kept, turns, found = approved(exception=True)
+    model = Replies(found, CHANGED)
+    [again] = (await learn(turns, llm=model, past=[kept])).repeats
+    assert again.newer == "It is five dollars."
+
+
+async def test_a_check_nobody_can_read_goes_to_a_person():
+    kept, turns, found = approved()
+    model = Replies(found, "They differ, I think.")
+    [again] = (await learn(turns, llm=model, past=[kept])).repeats
+    assert again.newer == "it's five dollars now"
+
+
+async def test_the_old_answer_is_never_shown_as_the_new_one():
+    kept, turns, found = approved()
+    copied = '{"different": true, "teammate_answer": "Free, out back."}'
+    [again] = (await learn(turns, llm=Replies(found, copied), past=[kept])).repeats
+    assert again.newer == "it's five dollars now"
+
+
+async def test_a_favour_with_another_price_does_not_come_back():
+    kept, turns, found = approved(exception=True)
+    favour = CHANGED.replace("}", ', "only_this_caller": true}')
+    learned = await learn(turns, llm=Replies(found, favour), past=[kept])
+    assert learned.left_out == [LeftOut("Parking?", "one_time")]
+    assert learned.repeats == []
+
+
+async def test_a_check_that_fails_goes_to_a_person_and_loses_nothing():
+    class Down(Replies):
+        def chat(self, **kwargs):
+            if self.seen:
+                raise RuntimeError("the model is down")
+            return super().chat(**kwargs)
+
+    kept, turns, found = approved()
+    turns = [*turns, Turn("caller", "open?"), Turn("teammate", "nine to five")]
+    rows = json.loads(found)["questions"]
+    hours = {"question": "Hours?"}
+    rows.append(
+        row(hours, answered=True, answer="Nine to five.", answer_quote="nine to five")
+    )
+    learned = await learn(turns, llm=Down(json.dumps({"questions": rows})), past=[kept])
+    assert [s.newer for s in learned.repeats] == ["it's five dollars now"]
+    assert [s.question for s in learned.new] == ["Hours?"]

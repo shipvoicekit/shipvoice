@@ -46,6 +46,15 @@ class Suggestion:
     quotes: tuple[Quote, ...] = ()
     id: str = ""
     status: Status = "open"
+    #: A different answer a teammate gave after ``answer`` was approved. The
+    #: agent keeps ``answer`` until a person decides.
+    newer: str = ""
+
+    @property
+    def waits(self) -> bool:
+        """A person has something to decide: it was never approved or rejected,
+        or a teammate has since given another answer."""
+        return self.status in ("open", "unanswered") or bool(self.newer)
 
     @property
     def needs_person(self) -> bool:
@@ -67,8 +76,8 @@ class LeftOut:
 @dataclass(frozen=True)
 class Learned:
     """What one call taught: new suggestions, earlier ones heard again (with the
-    new quote added, and the answer if a teammate has now given one), and what
-    was left out."""
+    new quote added, the answer if a teammate has now given one, and ``newer``
+    if they now answer an approved one differently), and what was left out."""
 
     new: list[Suggestion] = field(default_factory=list)
     repeats: list[Suggestion] = field(default_factory=list)
@@ -103,6 +112,28 @@ Reply with JSON only:
 {"questions": [{"quote": "", "question": "", "same_as": null, "answered": false, \
 "answer_quote": "", "answer": "", "in_scope": true, "in_instructions": false, \
 "private": false, "exception": false}]}"""
+
+
+CHANGED = """\
+A business approved the answer its AI agent gives to a question. On this later call a \
+teammate from the business answered that question again. Compare the two answers and \
+fill in every field:
+
+- teammate_answer: what the teammate says the answer is now, in one short sentence for \
+the next caller, only from the teammate's own words. Never copy the approved answer.
+- only_this_caller: true if the teammate makes a favour or an exception for this one \
+caller, such as "just this once", "today" or "for you", or speaks of this caller's own \
+case. The next caller would not get it.
+- different: go through the approved answer part by part: price, number of days or \
+hours, time, place, age, rule. true if the teammate gives another one for any part, or \
+says a part has stopped, closed or moved, even when the rest still holds. They need not \
+say that it changed. false if they agree, use other words, leave something out, or add \
+a detail that goes against nothing.
+
+A mask such as [ADDRESS] hides words the teammate did say. Never count the mask itself \
+as another place or number, but do judge the words around it.
+Reply with JSON only:
+{"teammate_answer": "", "only_this_caller": false, "different": false}"""
 
 
 def _tokens(text: str) -> list[tuple[str, int, int]]:
@@ -174,9 +205,9 @@ def _parse(text: str) -> dict[str, Any]:
     return found
 
 
-async def _ask(model: lk.LLM[Any], payload: str) -> str:
+async def _ask(model: lk.LLM[Any], payload: str, prompt: str = PROMPT) -> str:
     chat = lk.ChatContext()
-    chat.add_message(role="system", content=PROMPT)
+    chat.add_message(role="system", content=prompt)
     chat.add_message(role="user", content=payload)
     parts: list[str] = []
     async with model.chat(chat_ctx=chat) as stream:
@@ -184,6 +215,33 @@ async def _ask(model: lk.LLM[Any], payload: str) -> str:
             if chunk.delta and chunk.delta.content:
                 parts.append(chunk.delta.content)
     return "".join(parts)
+
+
+async def _newer(
+    model: lk.LLM[Any], kept: Suggestion, words: str, turns: Sequence[Turn]
+) -> str:
+    """The teammate's answer when it goes against the approved one, or "". One
+    small model call, only when a teammate answered an approved question. The
+    first call can't tell: it reads the approved answer as part of the agent's
+    instructions, and often repeats it."""
+    call = "\n".join(f"{t.speaker}: {t.text}" for t in turns)
+    payload = (
+        f"Question: {kept.question}\n"
+        f"Approved answer: {kept.answer}\n"
+        f"The teammate's words that answer it: {words}\n\n"
+        f"Call:\n{call}"
+    )
+    try:
+        found = _parse(await _ask(model, payload, CHANGED))
+    except Exception:  # not readable, or the model is down: let a person look
+        return words
+    if str(found.get("different")).casefold() == "false":
+        return ""
+    if str(found.get("only_this_caller")).casefold() == "true":
+        return ""
+    answer = str(found.get("teammate_answer") or "").strip()
+    same = [w for w, _, _ in _tokens(answer)] == [w for w, _, _ in _tokens(kept.answer)]
+    return words if same or not answer else answer
 
 
 async def learn(
@@ -201,8 +259,10 @@ async def learn(
     "teammate". past are earlier suggestions (the newest ``PAST_LIMIT`` are
     used), so a question heard again comes back in ``repeats``. A call in which
     the caller and the agent did not both speak, and no teammate did, costs
-    nothing: no model call is made. Every quote is checked word for word against
-    what its speaker said before it is returned.
+    nothing: no model call is made. When a teammate answers a question that is
+    already approved, a second, small call checks if the answer changed. Every
+    quote is checked word for word against what its speaker said before it is
+    returned.
     """
     spoke = {t.speaker for t in turns if t.text.strip()}
     if "teammate" not in spoke and not {"caller", "agent"} <= spoke:
@@ -222,15 +282,18 @@ async def learn(
     def said(item: dict[str, Any], key: str) -> str:
         return str(item.get(key) or "").strip()
 
-    def keep(item: dict[str, Any], question: str, answer: str) -> None:
+    def before(item: dict[str, Any], question: str) -> Suggestion | None:
+        same = said(item, "same_as").strip("[]").strip()
+        return by_id.get(same) or by_question.get(question.casefold())
+
+    def keep(item: dict[str, Any], question: str, answer: str, newer: str = "") -> None:
         speaker, key = ("teammate", "answer_quote") if answer else ("caller", "quote")
         words = quoted(said(item, key), turns, speaker)
         if words is None:
             learned.left_out.append(LeftOut(question, "no_quote"))
             return
         heard = Quote(words, call, speaker)
-        same = said(item, "same_as").strip("[]").strip()
-        earlier = by_id.get(same) or by_question.get(question.casefold())
+        earlier = before(item, question)
         one = earlier.id if earlier else question.casefold()
         if one in kept:
             return
@@ -247,7 +310,13 @@ async def learn(
             return
         if answer and earlier.status == "unanswered":
             earlier = replace(earlier, answer=answer, status="open")
-        learned.repeats.append(replace(earlier, quotes=(*earlier.quotes, heard)))
+        learned.repeats.append(
+            replace(
+                earlier,
+                quotes=(*earlier.quotes, heard),
+                newer=newer,
+            )
+        )
 
     def yes(item: dict[str, Any], key: str) -> bool:
         return said(item, key).casefold() == "true"  # true, or "true" as a string
@@ -265,10 +334,25 @@ async def learn(
         by_agent = quoted(words, turns, "agent") is not None
         # Words both of them said, such as "yes", do not show the teammate answered.
         by_teammate = answered and not by_agent and quoted(words, turns) is not None
+        answer = said(item, "answer") if by_teammate else ""
+        earlier = before(item, question)
         reason: Reason | None = None
+        newer = ""
         if str(item.get("in_scope")).casefold() == "false":
             reason = "out_of_scope"
-        elif yes(item, "private") or yes(item, "exception"):
+        elif yes(item, "private"):  # one caller's own case never goes further
+            reason = "one_time"
+        # Before the next two facts: next to the approved answer, which the
+        # agent's instructions hold too, a new price can look like an exception
+        # or like something already known. The check knows a favour from a change.
+        elif (
+            by_teammate
+            and earlier is not None
+            and earlier.status == "approved"
+            and (newer := await _newer(llm, earlier, words, turns))
+        ):
+            answer = newer
+        elif yes(item, "exception"):
             reason = "one_time"
         elif yes(item, "in_instructions"):
             reason = "known"
@@ -278,5 +362,5 @@ async def learn(
         if reason:
             learned.left_out.append(LeftOut(question, reason))
             continue
-        keep(item, question, said(item, "answer") if by_teammate else "")
+        keep(item, question, answer, newer)
     return learned

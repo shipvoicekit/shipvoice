@@ -23,7 +23,10 @@ def _show(s: Suggestion, say: Callable[[str], None]) -> None:
     say(f"\n{_plain(s.question)}  ({calls} call{'' if calls == 1 else 's'})")
     for q in s.quotes[-3:]:
         say(f'  {_plain(q.speaker).capitalize()}: "{_plain(q.text)}"')
-    if s.answer:
+    if s.newer:
+        say(f"  Your agent says: {_plain(s.answer)}")
+        say(f"  New answer: {_plain(s.newer)}")
+    elif s.answer:
         say(f"  Answer: {_plain(s.answer)}")
 
 
@@ -36,8 +39,13 @@ async def review(
 ) -> int:
     """Go through what waits for a person, one at a time, and return how many
     were decided. ``approved`` goes through the answers the agent already has."""
-    statuses: tuple[Status, ...] = ("approved",) if approved else ("open", "unanswered")
-    waiting = [s for status in statuses for s in await store.recent(_LIMIT, status)]
+    statuses: tuple[Status, ...] = ("approved", "open", "unanswered")
+    waiting = [
+        s
+        for status in (statuses[:1] if approved else statuses)
+        for s in await store.recent(_LIMIT, status)
+        if approved or s.waits
+    ]
     if not waiting:
         say("No approved answers yet." if approved else "Nothing is waiting for you.")
         return 0
@@ -48,7 +56,17 @@ async def review(
         _show(s, say)
         answer: str | None = None
         while True:
-            if s.needs_person:
+            if s.newer:
+                keys = "[a]pprove the new one [k]eep the old [e]dit [r]eject both: "
+                choice = ask(f"  {keys}").strip().lower()
+                if choice == "a":
+                    answer = s.newer
+                elif choice == "k":
+                    answer, choice = None, "a"
+                elif choice == "e":
+                    answer = ask("  New answer: ").strip() or None
+                    choice = "a" if answer else ""
+            elif s.needs_person:
                 typed = ask("  Type the answer, or [r]eject: ").strip()
                 if len(typed) == 1 and typed.isalpha() and typed.lower() not in "qr":
                     say("  Nobody has answered this one yet: type the whole answer.")

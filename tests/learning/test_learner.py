@@ -416,3 +416,47 @@ async def test_a_realtime_model_is_given_plain_text():
     )
     await _learner._teach(SimpleNamespace(current_agent=agent, llm=realtime), "\nMore")
     assert given == ["Front desk.\nNoon.\nMore"]
+
+
+async def test_a_changed_answer_is_told_and_the_agent_keeps_the_old_one(tmp_path):
+    told = []
+    learner = Learner(
+        store=str(tmp_path / "l.db"), on_suggestion=lambda ctx, s: told.append(s)
+    )
+    kept = await learner.store.add(Suggestion("Is there parking?", "Five dollars."))
+    await learner.store.decide(kept.id, "approved")
+    model = Replies(
+        PARKING,
+        '{"different": true, "teammate_answer": "Free parking behind the building."}',
+    )
+    await learner.at_end()(
+        call(learner, model, ("teammate", "free parking behind the building"))
+    )
+    [one] = told
+    assert one.newer == "Free parking behind the building."
+    now = await learner.store.recent(10, "approved")
+    text = _learner.approved_answers(now)
+    assert "Five dollars." in text and "Free parking" not in text
+
+
+async def test_an_answer_approved_while_the_model_reads_is_not_called_changed(tmp_path):
+    told = []
+    learner = Learner(
+        store=str(tmp_path / "l.db"), on_suggestion=lambda ctx, s: told.append(s)
+    )
+    kept = await learner.store.add(Suggestion("Is there parking?", "Five dollars."))
+    read = learner.store.recent
+
+    async def then_approved(*args):
+        found = await read(*args)
+        await learner.store.decide(kept.id, "approved", "Six dollars.")
+        return found
+
+    learner.store.recent = then_approved
+    again = PARKING.replace('"same_as": null', f'"same_as": "{kept.id}"')
+    await learner.at_end()(
+        call(learner, Replies(again), ("teammate", "free parking behind the building"))
+    )
+    [now] = await read(10)
+    assert (now.answer, now.newer, len(now.quotes)) == ("Six dollars.", "", 1)
+    assert told == []

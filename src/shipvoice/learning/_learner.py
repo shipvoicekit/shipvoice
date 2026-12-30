@@ -33,8 +33,6 @@ log = logging.getLogger("shipvoice.learning")
 #: ones, so the prompt stays small. Past that, use a knowledge base.
 APPROVED_LIMIT = 100
 
-_WAITING = ("open", "unanswered")
-
 _APPROVED = """\
 
 Answers your team has approved. When a caller asks one of these, answer with it, \
@@ -396,22 +394,27 @@ class Learner:
             names = [n for n in (call.caller_name, *call.teammate_names) if n]
             turns = (await self._redactor.redact(turns, names=names)).turns
         store = self.store
+        past = await store.recent(PAST_LIMIT)
         learned = await learn(
             turns,
             llm=call.model,
             known=call.known + call.answers,
             scope=self._scope,
-            past=await store.recent(PAST_LIMIT),
+            past=past,
             call=ctx.job.id,
         )
         told: list[Suggestion] = []
         for s in learned.new:  # it can be an old one the model was not shown
             kept = await store.add(s)
-            if kept.status in _WAITING:
+            if kept.waits:
                 told.append(kept)
+        unanswered = {s.id for s in past if s.status == "unanswered"}
         for s in learned.repeats:
-            again = await store.add_quote(s.id, s.quotes[-1], s.answer)
-            if again is not None and again.status in _WAITING:
+            # Only an answer from this call: a person may have decided since the
+            # earlier one was read.
+            answer = s.answer if s.id in unanswered else s.newer
+            again = await store.add_quote(s.id, s.quotes[-1], answer)
+            if again is not None and again.waits:
                 told.append(again)
         log.info(
             "learning: %d new, %d heard again, %d left out",
