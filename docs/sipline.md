@@ -93,8 +93,11 @@ On Railway, set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` to at least `SIPLINE_DRAIN
   copy killed without SIGTERM. An older copy that sees a newer one steps back. It checks every
   minute, and signs in again once no newer copy holds the line, for example after a deploy that
   failed.
-- A device you did not start, such as a person's phone on the same line, is never removed. The
-  line reports a conflict and keeps checking, unless `SIPLINE_TAKEOVER` is set.
+- A device you did not start, such as a person's phone on the same line, is never removed. When
+  the provider reports one, the line reports a conflict and keeps checking, unless
+  `SIPLINE_TAKEOVER` is set. Some providers do not report other devices: a sign-in request that
+  changes nothing lists none, and the answer to a real sign-in lists only the device that sent it.
+  So no conflict means none reported by the provider, not that no other phone is signed in.
 - If the UDP port is busy at start, the app keeps trying and `GET /lines` says so.
 - Some providers allow one phone per login and list only the newest one. Before each renewal and before signing out, a copy asks who holds the line (a sign-in request that changes nothing). If a newer copy holds it, the older copy neither renews nor signs out. A provider that does not answer that question gets plain renewals, as before.
 - A copy that stops keeps its socket open while it has calls in progress, incoming or outgoing, so
@@ -147,12 +150,18 @@ Hanging up from the agent, in either direction, sends the BYE through your app t
 
 ## Limits
 
-- Tested on Twilio only. Other providers should work the same way but have not been tried.
+- Tested live on two providers (see Tested). Others should work the same way but have not been
+  tried.
+- One login, one phone. If another phone signs in with the same login, the provider decides which
+  one rings, and calls may not reach sipline. Give sipline its own extension or login. sipline does
+  not sign out and back in on renewals to win the line back.
+- Other phones on the line are shown only as far as the provider reports them. Some report none
+  even while another phone is signed in (see "What it does on a redeploy").
 - No `MD5-sess` login. A provider that asks for it gets a refused login, reported in `GET /lines`.
   MD5 and SHA-256 work, with and without `qop=auth`.
 - A redeploy that keeps the same UDP port while a call is up can leave the line signed out until
   that call ends.
-- A copy killed without SIGTERM keeps its binding until it expires. On Twilio the shortest
+- A copy killed without SIGTERM keeps its binding until it expires. Where the shortest
   registration is 600 seconds, so the line can point at the dead copy for about 11 minutes, unless
   a newer copy removes it first.
 - A call still ringing during a restart is lost; calls already answered keep their audio and
@@ -188,8 +197,16 @@ Hanging up from the agent, in either direction, sends the BYE through your app t
 
 ## Tested
 
-Live, on a temporary Twilio SIP domain and LiveKit Cloud: from a Mac, and on Railway with
-redeploys during calls. Incoming: the new copy took over in 0.1 to 2 s, and a call in progress kept
-its audio and its hang-up. Outgoing: answered in under a second, audio both ways, and a redeploy
-during the call kept its audio and its hang-up. Not yet tested: any provider other than Twilio,
-hosts other than Railway, long calls and many calls at once.
+Live, with LiveKit Cloud, on two providers.
+
+- First provider (a temporary SIP domain): from a Mac, and on Railway with redeploys during calls.
+  Incoming: the new copy took over in 0.1 to 2 s, and a call in progress kept its audio and its
+  hang-up. Outgoing: answered in under a second, audio both ways, and a redeploy during the call
+  kept its audio and its hang-up. A call quiet for longer than the sign-in renewal kept its
+  connection and got its hang-up.
+- Second provider (a business phone system that drops our Contact parameters, sends unsolicited
+  voicemail NOTIFYs and drops `;transport=tcp` from an ACK's Request-URI): incoming calls answered
+  in about 0.5 s and an outgoing call, both with clean hang-ups.
+
+Not yet tested live: a call past the sign-in expiry on the second provider, many calls at once,
+very long calls, and hosts other than Railway.

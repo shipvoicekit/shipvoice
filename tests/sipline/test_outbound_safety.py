@@ -837,6 +837,14 @@ def fast(monkeypatch):
 
 async def test_a_lost_hang_up_is_resent_until_its_final_answer(fast):
     o, sent, _ = outbound()
+    to_lk, real_send = [], o._send
+
+    def send(data, addr, tr, conn=None, for_call=""):
+        if addr == LK:
+            to_lk.append(data)
+        return real_send(data, addr, tr, conn, for_call)
+
+    o._send = send
     _lk_bye_over_tcp(o)
     byes = lambda: [d for d, a in sent if d.startswith(b"BYE ") and a == PROV]  # noqa: E731
     await until(lambda: len(byes()) >= 3)  # the first one, then resends on the timers
@@ -847,6 +855,9 @@ async def test_a_lost_hang_up_is_resent_until_its_final_answer(fast):
     n = len(byes())
     await asyncio.sleep(0.3)
     assert len(byes()) == n and o.active() == []
+    assert [Raw.parse(d).status for d in to_lk] == [
+        200
+    ]  # the 200 reaches LiveKit, once
 
 
 async def test_a_hang_up_challenged_while_draining_is_signed_and_waited_for(fast):
@@ -960,3 +971,23 @@ async def test_stop_ends_all_resends(fast):
     n = len(sent)
     await asyncio.sleep(0.3)
     assert len(sent) == n and o.pending == {}
+
+
+def test_an_ack_whose_request_uri_lost_its_transport_still_reaches_livekit():
+    """A provider dropped ;transport=tcp from the Request-URI of its ACK (and the parameters of
+    our Contact). The call's own Route token decides where it goes, so it still arrives."""
+    o, _, _ = outbound()
+    went = []
+    o._send = lambda data, addr, tr, conn=None, for_call="": went.append(
+        (data, addr, tr)
+    )
+    route = _route(
+        o, li=LK[0], tr="tcp", lc="{}:{}".format(*LK), pa="{}:{}".format(*PROV)
+    )
+    ack = req("ACK", f"sip:lk@{LK[0]}:{LK[1]}", to_tag="lkf", route=route)
+    ack = ack.replace(b";tag=lkf\r\nTo", b";tag=pv1\r\nTo")
+    assert b"transport=" not in ack.split(b"\r\n", 1)[0]
+    o.handle(ack, PROV)
+    ((data, addr, tr),) = went
+    m = Raw.parse(data)
+    assert m.method == "ACK" and addr == LK and tr == "tcp"

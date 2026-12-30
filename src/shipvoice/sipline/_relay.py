@@ -122,6 +122,19 @@ def is_ip(host: str) -> bool:
         return False
 
 
+# The methods this app accepts: calls and their own requests, OPTIONS, and the provider's
+# voicemail NOTIFY (message-summary). The REGISTER's Allow says the same.
+ALLOW = "INVITE, ACK, CANCEL, BYE, OPTIONS, NOTIFY"
+
+
+def _event_package(m: Raw) -> str:
+    """The Event header's package (Event or its compact form o), lower case."""
+    for k, v in m.headers:
+        if k.lower() in ("event", "o"):
+            return v.split(";", 1)[0].strip().lower()
+    return ""
+
+
 @dataclass
 class RelayConfig:
     target_host: str  # LiveKit SIP host, e.g. xxxx.sip.livekit.cloud
@@ -187,7 +200,13 @@ class Relay:
     def _ours(self, host: str, port: int) -> bool:
         return (host, port) in (tuple(self.public()), tuple(self.local()))
 
-    def _reply(self, m: Raw, addr: tuple[str, int], code: str) -> None:
+    def _reply(
+        self,
+        m: Raw,
+        addr: tuple[str, int],
+        code: str,
+        extra: list[list[str]] | None = None,
+    ) -> None:
         if m.method == "ACK":
             return
         keep = [
@@ -201,7 +220,11 @@ class Relay:
         to = m.get("to")
         if ";tag=" not in to:
             to += ";tag=sl" + hashlib.sha1(m.get("call-id").encode()).hexdigest()[:8]
-        r = Raw(f"SIP/2.0 {code}", [*keep, ["To", to], ["Content-Length", "0"]], b"")
+        r = Raw(
+            f"SIP/2.0 {code}",
+            [*keep, ["To", to], *(extra or []), ["Content-Length", "0"]],
+            b"",
+        )
         self.send(r.bytes(), addr)
 
     def _send_to(self, data: bytes, host: str, port: int) -> None:
@@ -349,11 +372,19 @@ class Relay:
                 )
                 self._reply(m, addr, "403 Forbidden")
                 return True
+            allow = [["Allow", ALLOW]]
             if m.method == "OPTIONS":
-                self._reply(m, addr, "200 OK")
+                self._reply(m, addr, "200 OK", allow)
+                return True
+            if m.method == "NOTIFY" and _event_package(m) == "message-summary":
+                # The provider's voicemail summary, sent without a subscription (some do).
+                # Its Request-URI can name another device of the line; the user part decides.
+                ours = self.c.user in (uri_user(m.uri), uri_user(m.get("to")))
+                self._reply(m, addr, "200 OK" if ours else "404 Not Found")
+                self._event("voicemail_notify", accepted=ours)
                 return True
             if m.method not in ("INVITE", "CANCEL", "ACK"):
-                self._reply(m, addr, "405 Method Not Allowed")
+                self._reply(m, addr, "405 Method Not Allowed", allow)
                 return True
             if uri_user(m.uri) != self.c.user and uri_user(m.get("to")) != self.c.user:
                 self._event(

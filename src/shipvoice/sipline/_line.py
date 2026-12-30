@@ -24,8 +24,10 @@ What it does:
   container, or one killed without SIGTERM): the newest copy removes older ones and an older copy
   that sees a newer one steps back ("superseded"), so a redeploy hands the line over in seconds.
   It keeps looking, and signs in again once no newer copy holds the line (a deploy that failed).
-- A binding without our key (a person's phone) is never removed. If one is there, the line
-  reports "conflict" and keeps checking with backoff, unless takeover=True (register alongside).
+- A binding without our key (a person's phone) is never removed. If the provider lists one, the
+  line reports "conflict" and keeps checking with backoff, unless takeover=True (register
+  alongside). Some providers list no other devices at all, so other_contacts is what the provider
+  reports, and an empty list is not proof that no other phone is signed in.
 - On a clean stop, un-registers only its own Contact (Expires: 0 on that Contact), never
   "Contact: *", so other devices on the same line keep working. With the relay, it then keeps
   relaying calls in progress until they end (drain, default 300 s), so their hang-ups arrive.
@@ -50,6 +52,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from ._relay import ALLOW  # the methods this app accepts
 from ._sip import Raw as Message
 from ._sip import digest, parse, parse_challenge
 
@@ -399,7 +402,7 @@ class Registration:
             "expires_in": None,
             "granted": None,
             "contacts": [],
-            "other_contacts": [],
+            "other_contacts": [],  # as reported by the provider; some report none
             "received": None,
             "rport": None,
             "last_error": None,
@@ -632,6 +635,7 @@ class Registration:
                     for k, v in m.headers
                     if k.lower() in ("via", "v", "from", "f", "call-id", "i", "cseq")
                 )
+                + (f"Allow: {ALLOW}\r\n" if m.method == "OPTIONS" else "")
                 + f"To: {m.get('to')};tag={self.tag}\r\nContent-Length: 0\r\n\r\n"
             )
             self.transport.sendto(reply.encode(), addr)
@@ -653,7 +657,7 @@ class Registration:
             f"Call-ID: {self.call_id}",
             f"CSeq: {self.cseq} REGISTER",
             "User-Agent: shipvoice-sipline",
-            "Allow: INVITE, ACK, CANCEL, BYE, OPTIONS, NOTIFY",
+            f"Allow: {ALLOW}",
         ]
         if contact is not None:
             lines_.append(f"Contact: <{contact}>")
