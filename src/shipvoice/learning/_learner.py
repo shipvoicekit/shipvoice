@@ -17,6 +17,7 @@ from livekit.agents import (
     StopResponse,
     inference,
     room_io,
+    utils,
 )
 from livekit.agents import llm as lk
 from livekit.agents.llm.chat_context import Instructions
@@ -119,6 +120,16 @@ def _instructions(session: AgentSession[Any]) -> str:
     return instructions or ""
 
 
+def _part(session: AgentSession[Any], name: str) -> Any:
+    """The ``llm``, ``stt`` or ``vad`` in use: the agent's own when it has one, as
+    in LiveKit's starter, else the session's."""
+    try:
+        own = getattr(session.current_agent, name, None)
+    except RuntimeError:  # no agent yet
+        own = None
+    return own if utils.is_given(own) and own is not None else getattr(session, name)
+
+
 def approved_answers(suggestions: Sequence[Suggestion]) -> str:
     """The text that goes after the agent's instructions, or "" when there is
     nothing to add. An answer that is empty or still holds a mask is left out."""
@@ -170,7 +181,7 @@ class Learner:
     it, and from the next call the agent has it. Nothing reaches the agent
     without that person.
 
-    Every argument is optional. ``llm`` defaults to the session's own model and
+    Every argument is optional. ``llm`` defaults to the agent's own model and
     ``known`` to the agent's instructions, so ``Learner()`` is enough. ``llm``
     can be a LiveKit LLM or a LiveKit Inference model name such as
     "openai/gpt-4.1-mini". ``scope`` says what is worth learning.
@@ -213,7 +224,8 @@ class Learner:
             return inference.LLM(model=self._llm)
         if self._llm is not None:
             return self._llm
-        return session.llm if isinstance(session.llm, lk.LLM) else None
+        model = _part(session, "llm")
+        return model if isinstance(model, lk.LLM) else None
 
     def attach(self, ctx: JobContext, session: AgentSession[Any]) -> None:
         """Give the agent its approved answers and start keeping this call's
@@ -308,13 +320,14 @@ class Learner:
         if p.identity == linked.identity or p.identity in call.listeners:
             return
         name = p.name
-        if call.session.stt is None:
+        ears = _part(call.session, "stt")
+        if ears is None:
             log.warning(
                 "learning: the session has no speech-to-text to hear a teammate with"
             )
             return
         listener: AgentSession[Any] = AgentSession(
-            stt=call.session.stt, vad=call.session.vad
+            stt=ears, vad=_part(call.session, "vad")
         )
         listener.on("user_input_transcribed", _keeper(call, "teammate", lambda: name))
         call.listeners[p.identity] = listener

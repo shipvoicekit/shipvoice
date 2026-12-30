@@ -331,8 +331,20 @@ def test_by_default_it_uses_the_sessions_own_model_and_the_agents_instructions()
     )
     assert Learner()._model(session) is model
     assert _learner._instructions(session) == "Open nine to five."
-    realtime = SimpleNamespace(llm=object())  # a realtime model is not an LLM
+    # A realtime model is not an LLM.
+    realtime = SimpleNamespace(llm=object(), current_agent=session.current_agent)
     assert Learner()._model(realtime) is None
+
+
+def test_a_model_on_the_agent_is_used_as_in_livekits_starter():
+    from livekit.agents import Agent
+
+    model, ears = Replies(), object()
+    session = SimpleNamespace(
+        llm=None, stt=ears, current_agent=Agent(instructions="Hi.", llm=model)
+    )
+    assert Learner()._model(session) is model
+    assert _learner._part(session, "stt") is ears  # the agent has none of its own
 
 
 @pytest.mark.parametrize("instructions", ["Front desk.", Instructions("Front desk.")])

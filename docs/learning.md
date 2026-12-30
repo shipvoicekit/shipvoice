@@ -10,6 +10,9 @@ approves it.
 pip install "shipvoice[learning]"
 ```
 
+Needs Python 3.11 or newer. LiveKit's starter project says `requires-python = ">=3.10, <3.15"`: change it to
+`">=3.11, <3.15"` first, or `uv add` finds no version to install.
+
 ## Add it to your agent
 
 ```python
@@ -33,7 +36,8 @@ async def entrypoint(ctx: JobContext) -> None:
     learner.attach(ctx, session)
 ```
 
-`Learner()` learns with your session's own model and treats your agent's instructions as what it already knows.
+`Learner()` learns with the model your agent talks with, and treats your agent's instructions as what it already
+knows. To learn with another one, pass `llm="openai/gpt-4.1-mini"`: the caller never waits for it.
 Without `redactor`, the model and the store get the call as it was said, so a quote can hold a phone number or a
 name. With it, the call is masked first, the caller's and teammates' names included.
 `attach` goes after `session.start`. `at_end` runs your own function first, then learns from the call.
