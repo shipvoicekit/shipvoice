@@ -62,7 +62,17 @@ NONCE_TTL = 300.0
 SETUP_TTL = 64.0  # 64*T1: how long a call is remembered after its final answer
 RING_MAX = 600.0  # a call that never gets a final answer is forgotten after this
 TCP_MAX = 256  # TCP connections at once; more are closed at once
-TCP_IDLE = 180.0  # a TCP connection with nothing on it (not even a keep-alive) this long is closed
+TCP_LOGIN = 20.0  # a TCP connection that has not logged in (an INVITE with LiveKit's login, or a
+# request of a call it set up) within this long is closed
+TCP_IDLE = 180.0  # a connection with no live call and nothing on it this long is closed. LiveKit
+# (livekit/sip, sipgo) sends no keep-alives over TCP, so a quiet call's connection stays open.
+CALL_MAX = (
+    4 * 3600.0
+)  # a call is live at most this long: then its connection may idle-close,
+# its Route no longer opens it, and its in-dialog challenges are no longer signed
+ENDED_KEEP = (
+    32.0  # after a BYE, its retransmissions (and the ACK of a refused re-INVITE) pass
+)
 IN_DIALOG = {
     "ACK",
     "BYE",
@@ -182,9 +192,13 @@ class Outbound:
             str, dict[str, Any]
         ] = {}  # in-dialog requests we sent, for a challenge
         self.tcp: dict[tuple[str, int], asyncio.StreamWriter] = {}
-        self.tcp_by_call: dict[
-            str, tuple[str, int]
-        ] = {}  # Call-ID -> LiveKit's connection
+        # Call-ID -> (LiveKit's connection, since): where to send its requests, and what keeps
+        # that connection from idle-closing
+        self.tcp_by_call: dict[str, tuple[tuple[str, int], float]] = {}
+        self.tcp_ok: set[tuple[str, int]] = set()  # connections that have logged in
+        self.ended: dict[
+            str, float
+        ] = {}  # Call-ID -> hung up at (this copy saw the BYE)
         self.used: dict[str, float] = {}  # nonce|nc already accepted -> when
         self.tcp_server: asyncio.AbstractServer | None = None
         self.counts: dict[str, int] = {}
@@ -194,6 +208,23 @@ class Outbound:
         now = time.time()
         self.answered = {c: t for c, t in self.answered.items() if now - t < max_age}
         return list(self.answered)
+
+    def _tidy(self) -> None:
+        now = time.time()
+        self.tcp_by_call = {
+            c: v for c, v in self.tcp_by_call.items() if now - v[1] < CALL_MAX
+        }
+        self.ended = {c: t for c, t in self.ended.items() if now - t < CALL_MAX}
+
+    def _ended(self, cid: str) -> None:
+        self.ended.setdefault(cid, time.time())
+        self.tcp_by_call.pop(cid, None)
+        self.answered.pop(cid, None)
+
+    def _live_on(self, peer: tuple[str, int]) -> bool:
+        """A call this copy knows of, not hung up and younger than CALL_MAX, uses this connection."""
+        self._tidy()
+        return any(p == peer for p, _ in self.tcp_by_call.values())
 
     # -- sealing ------------------------------------------------------------------------------
     def _k(self, purpose: str) -> bytes:
@@ -258,11 +289,23 @@ class Outbound:
         self, reader: asyncio.StreamReader, peer: tuple[str, int]
     ) -> None:
         buf = b""
+        opened = time.monotonic()
         try:
             while True:
-                try:  # LiveKit sends CRLF keep-alives on a live call, so a call is never idle
-                    data = await asyncio.wait_for(reader.read(65536), TCP_IDLE)
+                ok = peer in self.tcp_ok
+                wait = (
+                    TCP_IDLE
+                    if ok
+                    else max(TCP_LOGIN - (time.monotonic() - opened), 0.01)
+                )
+                try:
+                    data = await asyncio.wait_for(reader.read(65536), wait)
                 except TimeoutError:
+                    if not ok and peer not in self.tcp_ok:
+                        self._event("tcp_no_login", peer=f"{peer[0]}:{peer[1]}")
+                        return
+                    if self._live_on(peer):
+                        continue  # a quiet call: its connection stays (until CALL_MAX)
                     self._event("tcp_idle_closed", peer=f"{peer[0]}:{peer[1]}")
                     return
                 if not data:
@@ -271,7 +314,12 @@ class Outbound:
                 if b"\r\n\r\n" not in buf and len(buf) > MAX_HEADER_BYTES:
                     self._tcp_drop(peer, "headers", len(buf))
                     return
-                while b"\r\n\r\n" in buf:
+                while True:
+                    buf = buf.lstrip(
+                        b"\r\n"
+                    )  # keep-alives (one CRLF or two) between messages
+                    if b"\r\n\r\n" not in buf:
+                        break
                     head, _, rest = buf.partition(b"\r\n\r\n")
                     if len(head) > MAX_HEADER_BYTES:
                         self._tcp_drop(peer, "headers", len(head))
@@ -288,6 +336,7 @@ class Outbound:
                         first = msg.split(b"\r\n", 1)[0].decode(errors="replace")
                         self._event("tcp_unmatched", start=first[:80])
         finally:
+            self.tcp_ok.discard(peer)
             w = self.tcp.pop(peer, None)
             if w is not None:
                 w.close()
@@ -324,6 +373,7 @@ class Outbound:
                 self._event("tcp_connect_failed", error=repr(e))
                 return
             self.tcp[addr] = writer
+            self.tcp_ok.add(addr)  # one we opened ourselves, to LiveKit
             writer.write(data)
             await self._tcp_read(reader, addr)
 
@@ -506,7 +556,8 @@ class Outbound:
         }
         self.setup[key] = call
         if transport == "tcp":
-            self.tcp_by_call[call["call_id"]] = addr
+            self.tcp_ok.add(addr)
+            self.tcp_by_call[call["call_id"]] = (addr, time.time())
         self._send_invite(key, call)
         self._event(
             "invite",
@@ -536,6 +587,11 @@ class Outbound:
 
     def _from_provider(self, addr: tuple[str, int]) -> bool:
         return self.is_provider(addr) or addr == self.provider()
+
+    def _is_call_provider(self, addr: tuple[str, int], pa: str) -> bool:
+        """The provider, or the address this call was set up with (the registrar's name may point
+        elsewhere since)."""
+        return self._from_provider(addr) or (bool(pa) and f"{addr[0]}:{addr[1]}" == pa)
 
     def _send_invite(self, key: str, call: dict[str, Any]) -> None:
         """Build (again) the INVITE toward the provider for this attempt, from LiveKit's original."""
@@ -568,7 +624,10 @@ class Outbound:
         a = call["lk_addr"]
         m.headers[vi][1] = ", ".join([with_received(vias[0], a), *vias[1:]])
         branch = BRANCH + hashlib.sha1(f"{key}|{o}".encode()).hexdigest()[:16]
-        vtok = self._seal({"o": o, "f": lf, "t": lt, "d": "p"}, "via")
+        pa = "{}:{}".format(
+            *(self.provider() or ("", 0))
+        )  # where this call's INVITE goes
+        vtok = self._seal({"o": o, "f": lf, "t": lt, "d": "p", "pa": pa}, "via")
         m.headers.insert(
             vi,
             [
@@ -587,7 +646,9 @@ class Outbound:
                 "lk": tag_of(lk.get("from")),
                 "tr": call["transport"],
                 "c": lk.get("call-id"),
-                "pa": "{}:{}".format(*(self.provider() or ("", 0))),
+                "pa": pa,
+                "li": call["lk_addr"][0],  # LiveKit's address for this call
+                "ts": int(time.time()),
             },
             "route",
         )
@@ -646,7 +707,7 @@ class Outbound:
                 "refused", reason="reply with a Via we did not seal", source=addr[0]
             )
             return
-        if vt.get("d") == "p" and not self._from_provider(addr):
+        if vt.get("d") == "p" and not self._is_call_provider(addr, vt.get("pa", "")):
             self._event(
                 "refused", reason="provider reply from another address", source=addr[0]
             )
@@ -729,6 +790,8 @@ class Outbound:
         if call and cseq_method == "INVITE" and m.status >= 200:
             call["final"] = m.status
             call.setdefault("final_at", time.time())
+            if m.status >= 300:
+                self.tcp_by_call.pop(call["call_id"], None)
             call["to_final"] = m.get("to") and set_uri(m.get("to"), call["pt"])
         self._event(
             "response", status=m.status, cseq=cseq_method, call_id=m.get("call-id")
@@ -743,6 +806,12 @@ class Outbound:
         sent = self.recent.get(m.get("call-id") + m.get("cseq"))
         if not sent or sent.get("tried"):
             return False
+        now = time.time()
+        ended = self.ended.get(m.get("call-id"))
+        if now - sent["ts"] > CALL_MAX or (
+            ended is not None and now - ended > ENDED_KEEP
+        ):
+            return False  # the line's login signs only for calls still live (or just hung up)
         sent["tried"] = True
         req = Raw.parse(sent["data"])
         assert req
@@ -807,13 +876,27 @@ class Outbound:
             d = d or (self._open(tk.group(1), "route") if tk else None)
             routes = routes[1:]
         why = ""
+        now = time.time()
+        cid = m.get("call-id")
+        ended = self.ended.get(cid)
         if d is None:
             why = "in-dialog request with a Route we did not seal"
-        elif d.get("c") and d["c"] != m.get("call-id"):
+        elif d.get("c") and d["c"] != cid:
             why = "a Route sealed for another call"
         elif m.method not in IN_DIALOG or not tag_of(m.get("to")):
             why = "not an in-dialog request"
-        elif tag_of(m.get("from")) != d["lk"] and not self._from_provider(addr):
+        elif now - float(d.get("ts", now)) > CALL_MAX:
+            why = "a Route older than the longest call"
+        elif ended is not None and (
+            m.method not in ("ACK", "BYE") or now - ended > ENDED_KEEP
+        ):
+            why = "a call that has ended"
+        elif tag_of(m.get("from")) == d["lk"]:
+            # LiveKit's side: from the address the call came from (a copy that restarted since
+            # knows nothing else of the call), or on a connection that logged in
+            if d.get("li") and addr[0] != d["li"] and addr not in self.tcp_ok:
+                why = "a LiveKit-side request from another address"
+        elif not self._is_call_provider(addr, d.get("pa", "")):
             why = "a provider-side request from another address"
         if why or d is None:
             self._event("refused", reason=why, method=m.method, source=addr[0])
@@ -826,11 +909,10 @@ class Outbound:
             while (j := m.first("route")) >= 0 and f";{TOKEN}=" in m.headers[j][1]:
                 del m.headers[j]
         from_lk = tag_of(m.get("from")) == d["lk"]
-        cid = m.get("call-id")
-        if m.method == "BYE":
-            self.answered.pop(cid, None)
-        if from_lk and transport == "tcp":
-            self.tcp_by_call[cid] = addr
+        if from_lk and transport == "tcp" and ended is None:
+            self.tcp_ok.add(addr)
+            since = self.tcp_by_call.get(cid, (addr, float(d.get("ts", now))))[1]
+            self.tcp_by_call[cid] = (addr, since)
         mf = m.first("max-forwards")
         if mf >= 0:
             m.headers[mf][1] = str(max(int(m.headers[mf][1] or 70) - 1, 0))
@@ -851,7 +933,7 @@ class Outbound:
             set_cseq(m, int(n) + o, meth)
             m.headers[m.first("from")][1] = set_uri(m.get("from"), d["pf"])
             m.headers[m.first("to")][1] = set_uri(m.get("to"), d["pt"])
-            vt = {"o": o, "f": d["lf"], "t": d["lt"], "d": "p"}
+            vt = {"o": o, "f": d["lf"], "t": d["lt"], "d": "p", "pa": d.get("pa", "")}
             m.headers.insert(
                 vi,
                 [
@@ -884,7 +966,12 @@ class Outbound:
             data = m.bytes()
             if len(self.recent) > 500:
                 self.recent.clear()
-            self.recent[cid + m.get("cseq")] = {"data": data, "addr": dest, "vt": vt}
+            self.recent[cid + m.get("cseq")] = {
+                "data": data,
+                "addr": dest,
+                "vt": vt,
+                "ts": float(d.get("ts", now)),
+            }
             self._send(data, dest, "udp")
             direction = "to provider"
         else:
@@ -901,8 +988,9 @@ class Outbound:
                 ],
             )
             host, port = uri_hostport(routes[0]) if routes else uri_hostport(m.uri)
-            self._send(m.bytes(), (host, port), lk_tr, self.tcp_by_call.get(cid))
-            if m.method == "BYE":
-                self.tcp_by_call.pop(cid, None)
+            conn = self.tcp_by_call.get(cid)
+            self._send(m.bytes(), (host, port), lk_tr, conn[0] if conn else None)
             direction = "to livekit"
+        if m.method == "BYE":
+            self._ended(cid)
         self._event("request", method=m.method, call_id=cid, direction=direction)

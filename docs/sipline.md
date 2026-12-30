@@ -158,8 +158,19 @@ Hanging up from the agent, in either direction, sends the BYE through your app t
 - A call still ringing during a restart is lost; calls already answered keep their audio and
   their hang-up.
 - On the TCP port LiveKit dials, one message may have at most 64 KB of headers and 1 MB of body;
-  a peer that sends more has its connection closed. At most 256 connections are open at once, and
-  one with nothing on it for 3 minutes is closed (LiveKit's keep-alives keep a call's open).
+  a peer that sends more has its connection closed. At most 256 connections are open at once. A
+  connection that has not sent LiveKit's login within 20 seconds is closed, and so is one with no
+  call on it and nothing sent for 3 minutes. A call's connection stays open while the call lasts,
+  however quiet: LiveKit sends no keep-alives over TCP.
+- An outgoing call counts as live for at most 4 hours. After that its connection may close, its
+  route no longer carries requests, and a provider's challenge in the call is not answered. A call
+  that never gets a hang-up cannot hold a connection longer.
+- A copy that starts during a call (a redeploy) carries the call on from what the call's own
+  messages carry, signed with a key that is the same on every copy. It accepts LiveKit's side of
+  that call only from the address the call came from.
+- LiveKit's To override (`sip_to_header` or a trunk's To settings) is refused with 403: LiveKit
+  signs its login for the number it dials, and sipline checks that the login names the number in
+  the request. Set the number with `sip_call_to` only.
 - LiveKit dials outgoing calls over TCP. Over UDP, LiveKit's address must not be inside
   `SIPLINE_PROVIDERS`, or its calls are taken for the provider's.
 - Each login LiveKit sends is for one number and is accepted once; a redial gets a new challenge.

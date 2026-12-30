@@ -5,6 +5,7 @@ Each test is one finding of the PR 106 review (A1-A6, B7-B13) or of the rehearsa
 import asyncio
 import logging
 import socket
+import time
 
 import pytest
 
@@ -20,6 +21,7 @@ LK = ("198.51.100.7", 5080)
 
 def outbound(**kw):
     sent: list[tuple[bytes, tuple[str, int]]] = []
+    prov = kw.pop("provider", lambda: PROV)
     ev: list[dict] = []
     o = Outbound(
         OutboundConfig(username=LK_USER, password=LK_PW),
@@ -28,7 +30,7 @@ def outbound(**kw):
         line_password="x",
         domain="example.test",
         send_udp=lambda d, a: sent.append((d, a)),
-        provider=lambda: PROV,
+        provider=prov,
         is_provider=kw.pop("is_provider", lambda a: a == PROV),
         public=lambda: ("192.0.2.2", 5070),
         on_event=ev.append,
@@ -117,7 +119,7 @@ def test_a_login_is_accepted_once_and_a_redial_is_challenged_again():
 
 
 # -- A3 ---------------------------------------------------------------------------------------
-def _route(o, cid="c1", purpose="route"):
+def _route(o, cid="c1", purpose="route", **extra):
     tok = o._seal(
         {
             "o": 0,
@@ -128,6 +130,7 @@ def _route(o, cid="c1", purpose="route"):
             "lk": "lkf",
             "tr": "udp",
             "c": cid,
+            **extra,
         },
         purpose,
     )
@@ -260,22 +263,79 @@ async def test_bye_goes_to_the_address_the_call_was_set_up_with():
 
 
 # -- B9 ---------------------------------------------------------------------------------------
-async def test_idle_tcp_is_closed_and_keepalives_hold_it_open(monkeypatch):
+async def test_a_quiet_call_keeps_its_tcp_connection_and_gets_the_hang_up(monkeypatch):
+    """M1: LiveKit sends no keep-alives over TCP; the provider's BYE must still reach it."""
+    from tests.sipline.test_outbound import _free_port
+
+    monkeypatch.setattr(out, "TCP_IDLE", 0.3)
+    prov, r = await setup(line_kw={"out_tcp_port": await _free_port()})
+    lk = await call(r, tcp=True)
+    assert (await asyncio.wait_for(lk.final, 3)).status == 200
+    await asyncio.sleep(1.0)  # silence, three idle limits long
+    prov.bye(lk.cid)
+    await until(lambda: lk.got(method="BYE"))
+    assert "tcp_idle_closed" not in r.outbound.counts
+    await done(prov, r, lk)
+
+
+async def test_after_the_call_its_idle_connection_is_closed(monkeypatch):
+    from tests.sipline.test_outbound import _free_port
+
+    monkeypatch.setattr(out, "TCP_IDLE", 0.3)
+    prov, r = await setup(line_kw={"out_tcp_port": await _free_port()})
+    lk = await call(r, tcp=True)
+    await asyncio.wait_for(lk.final, 3)
+    lk.bye()
+    await until(lambda: lk.got(status=200, cseq="BYE"))
+    assert r.outbound.tcp_by_call == {}  # S3: nothing kept for a call LiveKit hung up
+    await until(lambda: r.outbound.counts.get("tcp_idle_closed") == 1)
+    await done(prov, r, lk)
+
+
+async def test_a_call_that_never_hangs_up_frees_its_connection_after_call_max(
+    monkeypatch,
+):
+    from tests.sipline.test_outbound import _free_port
+
+    monkeypatch.setattr(out, "TCP_IDLE", 0.2)
+    prov, r = await setup(line_kw={"out_tcp_port": await _free_port()})
+    lk = await call(r, tcp=True)
+    await asyncio.wait_for(lk.final, 3)
+    monkeypatch.setattr(out, "CALL_MAX", 0.5)
+    await until(lambda: r.outbound.counts.get("tcp_idle_closed") == 1)
+    await done(prov, r, lk)
+
+
+async def test_a_connection_that_never_logs_in_is_closed(monkeypatch):
+    """S1: one stranger cannot hold every slot."""
     from tests.sipline.test_outbound import _closed, _free_port
 
-    monkeypatch.setattr(out, "TCP_IDLE", 0.4)
+    monkeypatch.setattr(out, "TCP_LOGIN", 0.3)
     prov, r = await setup(line_kw={"out_tcp_port": await _free_port()})
     port = r.outbound.c.tcp_port
-    idle_r, idle_w = await asyncio.open_connection("127.0.0.1", port)
-    live_r, live_w = await asyncio.open_connection("127.0.0.1", port)
-    for _ in range(5):  # 1 s of CRLF keep-alives on the live one
-        live_w.write(b"\r\n\r\n")
-        await asyncio.sleep(0.2)
-    assert await _closed(idle_r)
-    assert not live_r.at_eof()
-    idle_w.close()
-    live_w.close()
-    await done(prov, r)
+    quiet_r, quiet_w = await asyncio.open_connection("127.0.0.1", port)
+    s = await call(
+        r, lk_user="someone", lk_pw="guess", tcp=True
+    )  # tries, cannot log in
+    assert await _closed(quiet_r)
+    await until(lambda: r.outbound.counts.get("tcp_no_login") == 2)
+    quiet_w.close()
+    await done(prov, r, s)
+
+
+async def test_a_message_after_a_single_crlf_is_answered():
+    """S4: a CRLF between messages over TCP."""
+    from tests.sipline.fake_provider import FakeLiveKit
+    from tests.sipline.test_outbound import _free_port
+
+    prov, r = await setup(line_kw={"out_tcp_port": await _free_port()})
+    lk = await FakeLiveKit(LK_USER, LK_PW).start(
+        ("127.0.0.1", r.outbound.c.tcp_port), tcp=True
+    )
+    lk.tcp[1].write(b"\r\n")
+    lk.invite()
+    assert (await asyncio.wait_for(lk.final, 3)).status == 200
+    await done(prov, r, lk)
 
 
 async def test_tcp_connections_are_capped(monkeypatch):
@@ -407,3 +467,102 @@ def test_a_message_with_a_body_logs_nothing(caplog):
     )
     assert m is not None and m.body == b"v=0\r\n"
     assert "shorter" not in caplog.text.lower()
+
+
+# -- second review: M2, M3 --------------------------------------------------------------------
+OLD_PROV = ("192.0.2.40", 5060)  # where the registrar pointed at call setup
+OLD_PA = "192.0.2.40:5060"
+
+
+def _provider_reply(o, pa):
+    vt = o._seal(
+        {"o": 0, "f": "<sip:a@b>", "t": "<sip:c@d>", "d": "p", "pa": pa}, "via"
+    )
+    h = [
+        ["Via", f"SIP/2.0/UDP 192.0.2.2:5070;branch={BRANCH}x;rport;{VTOKEN}={vt}"],
+        ["Via", f"SIP/2.0/UDP {LK[0]}:{LK[1]};branch=z9hG4bKlk"],
+        ["From", "<sip:a@b>;tag=1"],
+        ["To", "<sip:c@d>;tag=2"],
+        ["Call-ID", "c1"],
+        ["CSeq", "1 INVITE"],
+        ["Content-Length", "0"],
+    ]
+    return Raw("SIP/2.0 200 OK", h, b"").bytes()
+
+
+def test_the_calls_own_provider_address_still_counts_after_dns_changes():
+    o, sent, _ = (
+        outbound()
+    )  # the registrar now resolves to PROV; the call went to OLD_PROV
+    o.handle(_provider_reply(o, OLD_PA), OLD_PROV)
+    assert [a for _, a in sent] == [LK]  # its 200 OK goes on to LiveKit
+    sent.clear()
+    route = _route(o, pa=OLD_PA, li=LK[0])
+    bye = req("BYE", "sip:x@192.0.2.2", to_tag="lkf", route=route)
+    bye = bye.replace(
+        b";tag=lkf\r\nTo", b";tag=pv1\r\nTo"
+    )  # the provider's side hangs up
+    o.handle(bye, OLD_PROV)
+    assert 403 not in statuses(sent) and sent
+
+
+def test_an_old_route_no_longer_opens_its_call():
+    o, sent, ev = outbound()
+    route = _route(o, ts=int(time.time() - out.CALL_MAX - 10), li=LK[0])
+    o.handle(req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route), LK)
+    assert (
+        statuses(sent) == [403]
+        and ev[-1]["reason"] == "a Route older than the longest call"
+    )
+
+
+def test_after_the_hang_up_a_route_carries_only_retransmissions():
+    o, sent, ev = outbound()
+    route = _route(o, li=LK[0], ts=int(time.time()))
+    o.handle(req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route), LK)
+    assert sent and 403 not in statuses(sent)
+    sent.clear()
+    o.handle(
+        req("REFER", "sip:x@192.0.2.1", to_tag="t", route=route, branch="z9hG4bKr"), LK
+    )
+    assert statuses(sent) == [403] and ev[-1]["reason"] == "a call that has ended"
+
+
+def test_a_copy_that_restarted_accepts_livekit_only_from_the_calls_address():
+    """A redeploy: the new copy never saw the call. The token (same key on every copy) carries
+    it; LiveKit's side must come from the address the call came from."""
+    o1, _, _ = outbound()
+    route = _route(o1, li=LK[0], ts=int(time.time()))
+    o2, sent, ev = outbound()
+    o2.handle(
+        req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route), ("203.0.113.9", 5080)
+    )
+    assert (
+        statuses(sent) == [403]
+        and ev[-1]["reason"] == "a LiveKit-side request from another address"
+    )
+    sent.clear()
+    o2.handle(req("BYE", "sip:x@192.0.2.1", to_tag="t", route=route), LK)
+    assert sent and 403 not in statuses(sent)
+
+
+def test_the_lines_login_signs_no_challenge_for_a_call_long_over():
+    o, sent, _ = outbound()
+    msg = req("BYE", "sip:x@192.0.2.1", to_tag="t", cid="c9")
+    o.recent["c92 BYE"] = {
+        "data": msg.replace(b"CSeq: 1 BYE", b"CSeq: 2 BYE"),
+        "addr": PROV,
+        "vt": {"o": 0, "f": "a", "t": "b", "d": "p"},
+        "ts": time.time(),
+    }
+    o.ended["c9"] = time.time() - out.ENDED_KEEP - 1
+    ch = Raw(
+        "SIP/2.0 407 Proxy Authentication Required",
+        [
+            ["Call-ID", "c9"],
+            ["CSeq", "2 BYE"],
+            ["Proxy-Authenticate", 'Digest realm="r", nonce="n", algorithm=MD5'],
+        ],
+        b"",
+    )
+    assert o._answer_in_dialog_challenge(ch) is False and sent == []
