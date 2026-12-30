@@ -1,0 +1,35 @@
+== scrubadub on fresh: caught 4/37, false masks 0, 0.02s
+   ADDRESS 0/4, BANK_ACCOUNT 0/3, CARD 0/2, CARD_EXPIRY 0/2, CVV 0/2, DATE_OF_BIRTH 0/3, DRIVERS_LICENCE 0/1, EMAIL 1/2, HEALTH_CARD 0/1, NAME 0/8, PASSPORT 0/1, PHONE 3/5, POSTAL_CODE 0/1, SIN 0/1, UCI 0/1
+   MISS NAME: 'John Doe' in 'this is John Doe'
+   MISS NAME: 'John' in 'Hi John, what can I do for you?'
+   MISS CARD: 'five five five five, five five five five, five five five five, four four four four' in 'five five five five, five five five five, five five five five, four four four four'
+   MISS CARD_EXPIRY: 'ten twenty nine' in 'ten twenty nine'
+   MISS CVV: 'six one eight' in 'six one eight'
+   MISS PHONE: 'six oh four, five five five, oh one four seven' in 'six oh four, five five five, oh one four seven'
+   MISS EMAIL: 'john dot doe at example dot com' in 'john dot doe at example dot com'
+   MISS SIN: 'zero four six four five four two eight six' in 'zero four six four five four two eight six'
+   MISS DATE_OF_BIRTH: 'the third of June nineteen ninety one' in 'the third of June nineteen ninety one'
+   MISS ADDRESS: 'eighty eight Harbour Street' in 'eighty eight Harbour Street, unit 1504'
+   MISS ADDRESS: 'unit 1504' in 'eighty eight Harbour Street, unit 1504'
+   MISS POSTAL_CODE: 'M5J 0B5' in 'M5J 0B5'
+   MISS NAME: 'Priya Raman' in "Priya Raman, that's me, and my husband Arjun"
+   MISS NAME: 'Arjun' in "Priya Raman, that's me, and my husband Arjun"
+   MISS NAME: 'Michael Chen' in 'a friend, Michael Chen'
+   MISS UCI: '1122 3344' in 'yes, 1122 3344'
+   MISS PASSPORT: 'AB 123456' in 'AB 123456'
+   MISS HEALTH_CARD: '1234 567 897' in '1234 567 897'
+   MISS BANK_ACCOUNT: '00012' in 'transit 00012, institution 003, account 7654321'
+   MISS BANK_ACCOUNT: '003' in 'transit 00012, institution 003, account 7654321'
+   MISS BANK_ACCOUNT: '7654321' in 'transit 00012, institution 003, account 7654321'
+   MISS DRIVERS_LICENCE: 'P1234 56789 01234' in "okay it's P1234 56789 01234"
+   MISS ADDRESS: '2210 Lakeshore Road West' in '2210 Lakeshore Road West in Oakville'
+   MISS DATE_OF_BIRTH: 'November 30, 1969' in 'November 30, 1969'
+   MISS DATE_OF_BIRTH: 'November thirtieth nineteen sixty nine' in "Thank you. That's November thirtieth nineteen sixty nine?"
+   MISS CARD: '4000 0566 5566 5556' in "no, it's a new one, 4000 0566 5566 5556"
+   MISS CARD_EXPIRY: 'August 2028' in 'August 2028'
+   MISS CVV: '907' in '907'
+   MISS NAME: 'Ms. Fernandes' in 'Ms. Fernandes said the hearing is May 6'
+   MISS NAME: 'D O E' in 'D O E'
+   MISS ADDRESS: '1450 rue Sherbrooke Ouest' in '1450 rue Sherbrooke Ouest'
+   MISS NAME: 'Fatima' in 'yes, call my mother Fatima at nine oh five five five five oh one one eight'
+   MISS PHONE: 'nine oh five five five five oh one one eight' in 'yes, call my mother Fatima at nine oh five five five five oh one one eight'

@@ -1,0 +1,87 @@
+namespace redact
+
+// Which turns are short replies of the other speaker while the caller reads out a number,
+// and the digits such a reply reads back.
+
+/// Does the text name a kind of number the caller may read out ("What is your SIN?")?
+priv fn asks_for_number(ts: Vec<Token>) -> bool {
+    for t in ts {
+        match t.word {
+            "sin" | "social" | "insurance" | "card" | "visa" | "mastercard" | "amex" | "credit" | "debit" | "uci" | "ircc" | "client" | "file" | "health" | "ohip" | "account" | "transit" | "institution" | "bank" | "routing" | "passport" | "licence" | "license" | "phone" | "cell" | "number" => return true
+            _ => {}
+        }
+    }
+    false
+}
+
+priv fn ends_with_number(ts: Vec<Token>) -> bool {
+    let k: u64 = ts.len()
+    while k > 0 && (ts[k - 1].kind == TokenKind.Separator || is_filler(ts[k - 1])) { k -= 1 }
+    k > 0 && (ts[k - 1].kind == TokenKind.Number || is_code_word(ts[k - 1]))
+}
+
+priv fn starts_with_number(ts: Vec<Token>) -> bool {
+    for t in ts {
+        if t.kind == TokenKind.Number { return true }
+        if t.kind != TokenKind.Separator && !is_filler(t) { return false }
+    }
+    false
+}
+
+/// Does the text ask for something else ("And the expiry?")? Then it is not a reply between
+/// two parts of one number.
+priv fn asks_for_more(ts: Vec<Token>) -> bool {
+    for k in 0..ts.len() {
+        if word_in(ts, k, ["next", "last", "rest"]) { return false }
+    }
+    for k in 0..ts.len() {
+        if word_in(ts, k, ["expiry", "expiration", "expire", "expires", "code", "cvv", "cvc", "birth", "birthday", "dob", "born", "address", "back", "phone", "email"]) { return true }
+    }
+    false
+}
+
+/// Is turn i a short reply of the other speaker while the caller reads out a number that was
+/// asked for: "zero four six", "Okay, zero four six. Next?", "four five four"?
+priv fn is_reply(t: Transcript, toks: Vec<Vec<Token>>, i: u64) -> bool {
+    let n: u64 = t.turns.len()
+    if i == 0 || i + 1 >= n { return false }
+    if t.turns[i - 1].speaker != t.turns[i + 1].speaker || t.turns[i].speaker == t.turns[i - 1].speaker { return false }
+    if toks[i].len() > 10 || asks_for_more(toks[i]) { return false }
+    if !ends_with_number(toks[i - 1]) || !starts_with_number(toks[i + 1]) { return false }
+    let from: u64 = if i > clue_turns() { i - clue_turns() } else { 0 }
+    for k in from..i + 1 {
+        if asks_for_number(toks[k]) { return true }
+    }
+    false
+}
+
+/// The same length as s, read as one filler: "ok" and spaces.
+priv fn as_filler(s: str) -> str {
+    let out: str = if s.len() >= 2 { "ok" } else { "" }
+    while out.len() < s.len() { out.push(" ") }
+    out
+}
+
+/// Number runs of 2 or more digits in a reply that sits inside a masked number: the digits it
+/// reads back.
+priv fn read_back(s: str, label: str) -> Vec<Hit> {
+    let ts: Vec<Token> = tokenize(s)
+    let out: Vec<Hit> = []
+    let k: u64 = 0
+    while k < ts.len() {
+        if ts[k].kind == TokenKind.Number {
+            let j: u64 = k
+            let digits: u64 = ts[k].digits.len()
+            while j + 1 < ts.len() && (ts[j + 1].kind == TokenKind.Number || (is_number_glue(ts[j + 1]) && j + 2 < ts.len() && ts[j + 2].kind == TokenKind.Number)) {
+                j += 1
+                digits += ts[j].digits.len()
+            }
+            // "zero four six" reads back a group; "the last three" asks for one
+            if digits >= 2 { out.push(Hit { lo: ts[k].lo, hi: ts[j].hi, label: label.clone() }) }
+            k = j + 1
+        } else {
+            k += 1
+        }
+    }
+    out
+}

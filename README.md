@@ -40,6 +40,7 @@ agent and add only the parts you need.
 | | [Knowledge](#knowledge) | Answers from your own documents | `notion`, `google-drive` |
 | | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector`, `pinecone`, `weaviate`, `turbopuffer`, `zilliz`, `mongodb`, `elastic`, `redis`, `azure-search`, `vectorize` |
 | **Keeping** | [Storage and cache](#storage-and-cache) | Keeps files in your bucket and answers in your cache | `s3`, `cache` |
+| | [Transcript redaction](#transcript-redaction) | Masks SINs, cards, phones and names before a transcript is kept | `redact` |
 | **Doing** | [Plugins](#plugins) | Books, texts, emails and updates your CRM | one per plugin |
 | | [Build your own](#build-your-own-plugin) | Adds the service you use | |
 
@@ -314,6 +315,35 @@ from shipvoice.storage.s3 import S3
 await S3().put("calls/1.ogg", audio)
 await RedisCache().set("hours", b"9 to 5", seconds=60)
 ```
+
+## Transcript redaction
+
+A small redactor masks what a caller should never find in your database: SIN, card, phone, bank, passport, health card,
+driver's licence and immigration (UCI) numbers, card expiry and security codes, dates of birth, addresses, emails, and
+the names you pass from your CRM. It reads numbers the way speech to text writes them ("four one six, double five"), and
+a number read out in parts, with "uh" or the agent's "okay" between them, is still caught. It runs in your agent's
+process as WebAssembly, with no way to open a file or a socket, and it is written in
+[Blood](https://github.com/anomalyco/blood).
+
+```sh
+pip install "shipvoice[redact]"
+```
+
+```python
+from shipvoice.redact.livekit import redacted
+
+
+async def save(ctx, transcript):
+    await db.save(ctx.room.name, transcript.text())  # "[SIN]", never the number
+
+
+@server.rtc_session(
+    agent_name="front-desk", on_session_end=redacted(save, names=["John Doe"])
+)
+async def entrypoint(ctx): ...
+```
+
+[Read about transcript redaction](https://docs.shipvoice.dev/redact).
 
 ## Plugins
 

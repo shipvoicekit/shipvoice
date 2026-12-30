@@ -1,0 +1,184 @@
+namespace redact
+
+/// Marks a gap between two words of a name: spaces, hyphens or dashes in the text.
+priv fn sep_code() -> u32 { 32 }
+
+/// Is c a space, a hyphen or a dash, the things that sit between parts of a name?
+priv fn is_name_sep(c: u32) -> bool {
+    c == 32 || c == 9 || c == 10 || c == 13 || c == 45 || c == 160 || (c >= 0x2010 && c <= 0x2015)
+}
+
+/// Is c part of a word? ASCII letters and digits, and any other letter or mark of any script.
+/// Punctuation and symbols are not.
+priv fn is_letter(c: u32) -> bool {
+    if c < 128 {
+        return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+    }
+    if c >= 0xA0 && c <= 0xBF { return false }
+    if c == 0xD7 || c == 0xF7 { return false }
+    if c >= 0x2000 && c <= 0x206F { return false }
+    if c >= 0x3000 && c <= 0x303F { return false }
+    true
+}
+
+/// A combining accent, as text stored decomposed ("e" then U+0301) has.
+priv fn is_mark(c: u32) -> bool { c >= 0x300 && c <= 0x36F }
+
+/// Scripts written without spaces between words: Chinese, Japanese, Korean and Thai.
+priv fn is_unspaced(c: u32) -> bool {
+    (c >= 0x0E00 && c <= 0x0E7F) || (c >= 0x3040 && c <= 0x30FF) || (c >= 0x3400 && c <= 0x4DBF) || (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0x20000 && c <= 0x2FFFF)
+}
+
+/// One way to write a name, folded. A name in a script written without spaces matches
+/// inside a longer run of letters ("我是王小明"); any other only as a whole word.
+pub struct NameForm {
+    pub code: Vec<u32>
+    pub whole_word: bool
+}
+
+/// Folds a character for name matching: ASCII lower case, the accent dropped from common
+/// Latin letters ("é" is "e"), and curly apostrophes read as "'". Other scripts are kept.
+pub fn fold_char(c: u32) -> u32 {
+    if c >= 65 && c <= 90 { return c + 32 }
+    if c == 0x2018 || c == 0x2019 || c == 0x2BC || c == 0x60 || c == 0xB4 { return 39 }
+    if c < 0xC0 { return c }
+    if c <= 0xFF {
+        if (c >= 0xC0 && c <= 0xC5) || (c >= 0xE0 && c <= 0xE5) { return 97 }
+        if c == 0xC7 || c == 0xE7 { return 99 }
+        if (c >= 0xC8 && c <= 0xCB) || (c >= 0xE8 && c <= 0xEB) { return 101 }
+        if (c >= 0xCC && c <= 0xCF) || (c >= 0xEC && c <= 0xEF) { return 105 }
+        if c == 0xD1 || c == 0xF1 { return 110 }
+        if (c >= 0xD2 && c <= 0xD6) || c == 0xD8 || (c >= 0xF2 && c <= 0xF6) || c == 0xF8 { return 111 }
+        if (c >= 0xD9 && c <= 0xDC) || (c >= 0xF9 && c <= 0xFC) { return 117 }
+        if c == 0xDD || c == 0xFD || c == 0xFF { return 121 }
+        return c
+    }
+    if c <= 0x17F {
+        if c <= 0x105 { return 97 }
+        if c <= 0x10D { return 99 }
+        if c <= 0x111 { return 100 }
+        if c <= 0x11B { return 101 }
+        if c <= 0x123 { return 103 }
+        if c >= 0x128 && c <= 0x131 { return 105 }
+        if c == 0x141 || c == 0x142 { return 108 }
+        if c >= 0x143 && c <= 0x148 { return 110 }
+        if c >= 0x14C && c <= 0x151 { return 111 }
+        if c >= 0x154 && c <= 0x159 { return 114 }
+        if c >= 0x15A && c <= 0x161 { return 115 }
+        if c >= 0x162 && c <= 0x165 { return 116 }
+        if c >= 0x16A && c <= 0x173 { return 117 }
+        if c >= 0x179 && c <= 0x17E { return 122 }
+    }
+    c
+}
+
+/// The characters of a text with the byte where each starts; `at` has one more entry, the
+/// text's length.
+pub struct Chars {
+    pub at: Vec<u64>
+    pub code: Vec<u32>
+}
+
+pub fn chars_of(s: str) -> Chars {
+    let at: Vec<u64> = []
+    let code: Vec<u32> = []
+    let i: u64 = 0
+    while i < s.len() {
+        let d: std.text.Decoded = std.text.decode_char(s, i)
+        let c: u32 = d.c
+        at.push(i)
+        code.push(c)
+        i += d.len
+    }
+    at.push(s.len())
+    Chars { at, code }
+}
+
+/// A name folded for matching, with each gap between its words as one separator.
+priv fn fold_name(s: str) -> Vec<u32> {
+    let cs: Chars = chars_of(s)
+    let out: Vec<u32> = []
+    for k in 0..cs.code.len() {
+        let c: u32 = cs.code[k]
+        if is_mark(c) || fold_char(c) == 39 {
+            continue
+        } else if is_name_sep(c) {
+            if !out.is_empty() && out[out.len() - 1] != sep_code() { out.push(sep_code()) }
+        } else {
+            out.push(fold_char(c))
+        }
+    }
+    if !out.is_empty() && out[out.len() - 1] == sep_code() { let _x: u32 = out.pop() ?? 0 }
+    out
+}
+
+/// What to look for: each full name, and each part of it 3 letters or longer. Parts are split
+/// on spaces and hyphens. Longest first, so "John Doe" wins over "John".
+pub fn name_forms(names: Vec<str>) -> Vec<NameForm> {
+    let forms: Vec<NameForm> = []
+    for n in names {
+        let full: Vec<u32> = fold_name(n.trim())
+        if full.len() < 2 { continue }
+        let unspaced: bool = false
+        for c in full { if is_unspaced(c) { unspaced = true } }
+        forms.push(NameForm { code: full.clone(), whole_word: !unspaced })
+        let part: Vec<u32> = []
+        for k in 0..=full.len() {
+            if k == full.len() || full[k] == sep_code() {
+                if part.len() >= 3 && part.len() < full.len() { forms.push(NameForm { code: part.clone(), whole_word: !unspaced }) }
+                part.clear()
+            } else {
+                part.push(full[k])
+            }
+        }
+    }
+    forms.sort_by { a, b => b.code.len().cmp(a.code.len()) }
+    forms
+}
+
+/// Does form match the text's characters from index i? Returns the index just past it, or 0.
+/// Accents stored as separate marks in the text are skipped.
+priv fn match_at(cs: Chars, i: u64, form: NameForm) -> u64 {
+    let n: u64 = cs.code.len()
+    let j: u64 = i
+    for k in 0..form.code.len() {
+        let want: u32 = form.code[k]
+        // accents stored as marks, and apostrophes inside the name: "O'Brien" is "OBrien"
+        while j < n && (is_mark(cs.code[j]) || (k > 0 && fold_char(cs.code[j]) == 39)) { j += 1 }
+        if want == sep_code() {
+            if j >= n || !is_name_sep(cs.code[j]) { return 0 }
+            while j < n && is_name_sep(cs.code[j]) { j += 1 }
+        } else {
+            if j >= n || fold_char(cs.code[j]) != want { return 0 }
+            j += 1
+        }
+    }
+    while j < n && is_mark(cs.code[j]) { j += 1 }
+    if form.whole_word && j < n && is_letter(cs.code[j]) { return 0 }
+    j
+}
+
+/// Byte spans of every name in s, whole words only, ignoring case and accents.
+pub fn name_spans(s: str, forms: Vec<NameForm>) -> Vec<Hit> {
+    let hits: Vec<Hit> = []
+    if forms.is_empty() { return hits }
+    let cs: Chars = chars_of(s)
+    let n: u64 = cs.code.len()
+    let i: u64 = 0
+    while i < n {
+        let after_letter: bool = i > 0 && is_letter(cs.code[i - 1])
+        let end: u64 = 0
+        for f in forms {
+            if after_letter && f.whole_word { continue }
+            end = match_at(cs, i, f)
+            if end > 0 { break }
+        }
+        if end > 0 {
+            hits.push(Hit { lo: cs.at[i], hi: cs.at[end], label: "NAME" })
+            i = end
+        } else {
+            i += 1
+        }
+    }
+    hits
+}

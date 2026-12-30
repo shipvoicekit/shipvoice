@@ -1,0 +1,35 @@
+namespace redact
+
+priv fn line(s: str) -> str fails { regex.Refused } { redact_line(s, Patterns.build([])?, Options {}) }
+
+test "street addresses" {
+    for a in ["123 Main Street", "forty five King Street West", "1200 Bay St, unit 305", "unit 12, 80 Queen Street East", "350 5th Avenue", "123 St. Clair Avenue", "15 Rose Garden Way", "1450 rue Sherbrooke Ouest", "22B Baker Street", "123A Main St", "22-B Baker Street", "77 Rue Saint-Denis", "77 rue de la Montagne", "77 Saint-Laurent Boulevard", "PO Box 123", "P.O. Box 123"] {
+        let s: str = "It is at "
+        s.push(a)
+        assert line(s)? == "It is at [ADDRESS]"
+    }
+    assert line("my address is 77 maple crescent apartment 9")? == "my address is [ADDRESS]"
+    assert line("my address is 22B Baker")? == "my address is [ADDRESS]"
+    assert line("my address is 123 Main")? == "my address is [ADDRESS]"
+    assert line("SIN 046 454 286, 5 Main Street")? == "SIN [NUMBER]"
+}
+
+test "streets that are not addresses" {
+    for s in ["it's a 10 minute drive, 3 blocks down the street", "one busy street", "a one way street", "12 people in one place", "In 2019 King Street was closed", "20 minutes from Main Street", "On January 5. Main Street is closed", "two people in court", "a 5K run down Main Street", "a box of 12"] {
+        assert line(s)? == s
+    }
+}
+
+test "postal codes read out" {
+    assert line("M five V two T six")? == "[POSTAL_CODE]"
+    assert line("it's M 5 V 2 T 6")? == "it's [POSTAL_CODE]"
+}
+
+test "addresses can stay, and tags use another form" {
+    assert redact_line("5 Main Street", Patterns.build([])?, Options { mask_addresses: false }) == "5 Main Street"
+    assert redact_line("card 4111 1111 1111 1111", Patterns.build([])?, Options { tags: true }) == "card <redaction type=\"credit_card\"/>"
+}
+
+test "a range of years or prices is not one number" {
+    assert line("from 1950 to 3100")? == "from 1950 to 3100"
+}

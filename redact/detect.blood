@@ -1,0 +1,344 @@
+namespace redact
+
+/// One piece of text to mask: byte span in the original line and the label that replaces it.
+@derive(Eq)
+pub struct Hit {
+    pub lo: u64
+    pub hi: u64
+    pub label: str
+}
+
+/// Regexes compiled once and reused for every line.
+pub struct Patterns {
+    pub email: regex.Matcher
+    pub spoken_email: regex.Matcher
+    pub passport: regex.Matcher
+    pub postal: regex.Matcher
+    pub licence: regex.Matcher
+    pub names: Vec<NameForm>
+}
+
+/// Settings that change what gets masked.
+@derive(Copy)
+pub struct Options {
+    /// Mask any run of 9 or more digits even with no clue to what it is.
+    pub mask_long_numbers: bool = true
+    /// Mask phone numbers. Off keeps callback numbers readable for staff.
+    pub mask_phones: bool = true
+    /// Mask email addresses.
+    pub mask_emails: bool = true
+    /// Mask Canadian postal codes.
+    pub mask_postal: bool = true
+    /// Mask street addresses.
+    pub mask_addresses: bool = true
+    /// Write `<redaction type="credit_card"/>` instead of `[CARD]`.
+    pub tags: bool = false
+}
+
+/// Builds the patterns. `names` are people to mask by name (for example the caller and the
+/// contact from the CRM). Each full name and each part of 3 or more letters is matched as a
+/// whole word, ignoring case and accents.
+pub fn Patterns.build(names: Vec<str>) -> Patterns fails { regex.Refused } {
+    let o: regex.CompileOptions = regex.CompileOptions {}
+    let email: regex.Matcher = regex.Matcher.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}", o)?
+    let spoken_email: regex.Matcher = regex.Matcher.compile("(?i)\\b[a-z0-9]+(\\s+(dot|underscore|dash)\\s+[a-z0-9]+)*\\s+at\\s+[a-z0-9]+(\\s+dot\\s+[a-z0-9]+)*\\s+dot\\s+(com|ca|net|org|io|co|uk|in|edu|gov|info)\\b", o)?
+    let passport: regex.Matcher = regex.Matcher.compile("\\b[A-Z]{2} ?[0-9]{6}\\b", o)?
+    let postal: regex.Matcher = regex.Matcher.compile("\\b[ABCEGHJ-NPRSTVXYabceghj-nprstvxy][0-9][A-Za-z][ -]?[0-9][A-Za-z][0-9]\\b", o)?
+    // Ontario and Quebec licences have a shape nothing else has
+    let licence: regex.Matcher = regex.Matcher.compile("\\b[A-Za-z][0-9]{4}[ -]?([0-9]{5}[ -]?[0-9]{5}|[0-9]{6}[ -]?[0-9]{2})\\b", o)?
+    Patterns { email, spoken_email, passport, postal, licence, names: name_forms(names) }
+}
+
+/// Luhn checksum, used by SIN and payment card numbers.
+pub fn luhn_ok(d: str) -> bool {
+    if d.len() < 2 { return false }
+    let sum: u64 = 0
+    let n: u64 = d.len()
+    for k in 0..n {
+        let v: u64 = (d.byte(n - 1 - k) - '0').to_u64()
+        if k % 2 == 1 {
+            let dbl: u64 = v * 2
+            sum += if dbl > 9 { dbl - 9 } else { dbl }
+        } else {
+            sum += v
+        }
+    }
+    sum % 10 == 0
+}
+
+/// A 10 digit North American number (area code and exchange start 2 to 9), or 11 with a leading 1.
+pub fn nanp_ok(d: str) -> bool {
+    let core: str = if d.len() == 11 && d.byte(0) == '1' { d[1..11].clone() } else { d.clone() }
+    if core.len() != 10 { return false }
+    core.byte(0) >= '2' && core.byte(3) >= '2'
+}
+
+/// Does any token in [from, to) say `w`?
+priv fn has_word(ts: Vec<Token>, from: u64, to: u64, w: str) -> bool {
+    for i in from..to {
+        if ts[i].word == w { return true }
+    }
+    false
+}
+
+/// Does any token in [from, to) say `a` followed by `b`?
+priv fn has_pair(ts: Vec<Token>, from: u64, to: u64, a: str, b: str) -> bool {
+    if to == 0 { return false }
+    for i in from..to {
+        if ts[i].word == a && i + 1 < ts.len() && ts[i + 1].word == b { return true }
+    }
+    false
+}
+
+/// What the words around a number say it is.
+@derive(Copy, Eq)
+pub struct Clues {
+    pub sin: bool
+    pub card: bool
+    pub uci: bool
+    pub health: bool
+    pub bank: bool
+    pub passport: bool
+    pub phone: bool
+}
+
+/// How many turns back a clue word ("your SIN?") still names the number the caller reads.
+pub fn clue_turns() -> u64 { 20 }
+
+/// What the words from token from up to token to say.
+priv fn clues(ts: Vec<Token>, from: u64, to: u64) -> Clues {
+    Clues {
+        sin: has_word(ts, from, to, "sin") || has_word(ts, from, to, "social") || has_pair(ts, from, to, "insurance", "number")
+        card: has_word(ts, from, to, "card") || has_word(ts, from, to, "visa") || has_word(ts, from, to, "mastercard") || has_word(ts, from, to, "amex") || has_word(ts, from, to, "credit") || has_word(ts, from, to, "debit")
+        uci: has_word(ts, from, to, "uci") || has_word(ts, from, to, "ircc") || has_pair(ts, from, to, "client", "id") || has_pair(ts, from, to, "client", "number") || has_pair(ts, from, to, "file", "number")
+        health: has_word(ts, from, to, "health") || has_word(ts, from, to, "ohip")
+        bank: has_word(ts, from, to, "account") || has_word(ts, from, to, "transit") || has_word(ts, from, to, "institution") || has_word(ts, from, to, "bank") || has_word(ts, from, to, "chequing") || has_word(ts, from, to, "routing")
+        passport: has_word(ts, from, to, "passport")
+        phone: has_word(ts, from, to, "phone") || has_word(ts, from, to, "cell") || has_word(ts, from, to, "call") || has_word(ts, from, to, "reach") || has_word(ts, from, to, "text")
+    }
+}
+
+/// The clues that start at each token, so that a wide window is cheap to read many times.
+priv fn clues_at_each(ts: Vec<Token>) -> Vec<Clues> {
+    let out: Vec<Clues> = []
+    for k in 0..ts.len() { out.push(clues(ts, k, k + 1)) }
+    out
+}
+
+/// The clues for a number read in parts: from 20 turns back, or 400 words, to 4 words after it.
+/// A question is over three turns after a number was found (`found` is the token after it), so
+/// "2019 and 2020 and 2021" later in the call is not taken for another card.
+priv fn wide_clues(at: Vec<Clues>, turn_of: Vec<u64>, first: u64, last: u64, found: u64) -> Clues {
+    let open: bool = found == 0 || turn_of[first] <= turn_of[found - 1] + 3
+    let c: Clues = Clues { sin: false, card: false, uci: false, health: false, bank: false, passport: false, phone: false }
+    let k: u64 = std.num.min(at.len(), last + 4)
+    while k > 0 && k + 400 > first && turn_of[k - 1] + clue_turns() >= turn_of[first] && (open || k > found || k + 10 > first) {
+        k -= 1
+        let x: Clues = at[k]
+        c = Clues { sin: c.sin || x.sin, card: c.card || x.card, uci: c.uci || x.uci, health: c.health || x.health, bank: c.bank || x.bank, passport: c.passport || x.passport, phone: c.phone || x.phone }
+    }
+    c
+}
+
+/// Decides what a run of digits is. "" means leave it.
+pub fn classify(d: str, c: Clues, short_bank: bool, opts: Options) -> str {
+    let n: u64 = d.len()
+    if c.passport && n >= 6 && n <= 9 { return "PASSPORT" }
+    if c.uci && (n == 8 || n == 10) { return "UCI" }
+    if c.health && n == 10 { return "HEALTH_CARD" }
+    if c.sin && n == 9 { return "SIN" }
+    if n >= 13 && n <= 19 && luhn_ok(d) { return "CARD" }
+    if c.card && n >= 12 && n <= 19 { return "CARD" }
+    if c.bank && n >= 5 && n <= 17 { return "BANK_ACCOUNT" }
+    if short_bank && n >= 3 && n <= 4 { return "BANK_ACCOUNT" }
+    if n == 9 && luhn_ok(d) && d.byte(0) != '0' && d.byte(0) != '8' { return "SIN" }
+    if (n == 10 || n == 11) && nanp_ok(d) { return if opts.mask_phones { "PHONE" } else { "" } }
+    if n == 7 && c.phone { return if opts.mask_phones { "PHONE" } else { "" } }
+    if n >= 9 && opts.mask_long_numbers { return "NUMBER" }
+    ""
+}
+
+/// A run of number tokens: the index of its last token and its digits.
+pub struct Run {
+    pub last: u64
+    pub d: str
+}
+
+/// The run that starts at token i. Without fillers, parts join only across up to two glue
+/// tokens (",", "-", "dash"); with fillers, across up to six glue or filler tokens.
+pub fn scan_run(ts: Vec<Token>, i: u64, fillers: bool) -> Run {
+    let n: u64 = ts.len()
+    let last: u64 = i
+    let d: str = ts[i].digits.clone()
+    let j: u64 = i + 1
+    let room: u64 = if fillers { 6 } else { 2 }
+    while j < n {
+        if ts[j].kind == TokenKind.Number {
+            d.push(ts[j].digits)
+            last = j
+            j += 1
+            // no label is longer than 19 digits; stopping here keeps long runs of fillers linear
+            if fillers && d.len() > 19 { break }
+        } else {
+            let k: u64 = j
+            while k < n && k - j < room && (is_number_glue(ts[k]) || (fillers && is_filler(ts[k]))) { k += 1 }
+            if k > j && k < n && ts[k].kind == TokenKind.Number { j = k } else { break }
+        }
+    }
+    Run { last, d }
+}
+
+/// What a run joined across fillers is, from clue words only: no checksum or length alone.
+pub fn classify_clued(d: str, c: Clues, opts: Options) -> str {
+    let n: u64 = d.len()
+    if c.passport && n >= 6 && n <= 9 { return "PASSPORT" }
+    if c.uci && (n == 8 || n == 10) { return "UCI" }
+    if c.health && n == 10 { return "HEALTH_CARD" }
+    if c.sin && n == 9 { return "SIN" }
+    if c.card && n >= 12 && n <= 19 { return "CARD" }
+    if c.bank && n >= 5 && n <= 17 { return "BANK_ACCOUNT" }
+    if c.phone && opts.mask_phones && (n == 7 || ((n == 10 || n == 11) && nanp_ok(d))) { return "PHONE" }
+    ""
+}
+
+/// Finds number runs: number tokens joined only by separators ("-", ",", "dash").
+/// Each run becomes one hit when `classify` names it.
+priv fn number_hits(ts: Vec<Token>, turn_of: Vec<u64>, opts: Options, mut hits: Vec<Hit>) {
+    let n: u64 = ts.len()
+    let at: Vec<Clues> = clues_at_each(ts)
+    let found: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        if ts[i].kind != TokenKind.Number {
+            i += 1
+            continue
+        }
+        let first: u64 = i
+        let hard: Run = scan_run(ts, i, false)
+        let soft: Run = scan_run(ts, i, true)
+        // "046, uh, 454, um, 286" or a group, the agent's "okay", the next group: a run that
+        // crosses a filler counts only when a clue names it, so "2019 and 2020" stays
+        let label: str = ""
+        let last: u64 = hard.last
+        let d: str = hard.d.clone()
+        if soft.last > hard.last && !is_amount(ts, first, soft.last) {
+            label = classify_clued(soft.d, wide_clues(at, turn_of, first, soft.last, found), opts)
+            if !label.is_empty() {
+                last = soft.last
+                d = soft.d.clone()
+            }
+        }
+        let c: Clues = clues(ts, if first > 10 { first - 10 } else { 0 }, std.num.min(n, last + 4))
+        // "transit 12345 institution 004": a short number right after a bank word
+        let prev_word: str = if first > 0 { ts[first - 1].word.clone() } else { "" }
+        let short_bank: bool = prev_word == "institution" || prev_word == "transit" || prev_word == "branch"
+        if label.is_empty() { label = classify(d, c, short_bank, opts) }
+        // "area code 416, then 555 0123"
+        let after_area_code: bool = first >= 2 && prev_word == "code" && ts[first - 2].word == "area"
+        if label.is_empty() && after_area_code && d.len() == 3 && opts.mask_phones { label = "PHONE" }
+        if label.is_empty() && d.len() == 7 && opts.mask_phones && has_pair(ts, if first > 12 { first - 12 } else { 0 }, first, "area", "code") { label = "PHONE" }
+        // "put 12000 dollars in the account"
+        if d.len() <= 8 && is_amount(ts, first, last) { label = "" }
+        if !label.is_empty() {
+            found = last + 1
+            let lo: u64 = ts[first].lo
+            // spoken passport: "A B one two three..." pulls the letters in
+            if label == "PASSPORT" {
+                let k: u64 = first
+                let pulled: u64 = 0
+                while k > 0 && pulled < 2 && ts[k - 1].kind == TokenKind.Word && ts[k - 1].word.len() <= 2 - pulled && ts[k - 1].word != "is" {
+                    pulled += ts[k - 1].word.len()
+                    k -= 1
+                }
+                if pulled > 0 { lo = ts[k].lo }
+            }
+            hits.push(Hit { lo, hi: ts[last].hi, label })
+        }
+        i = last + 1
+    }
+}
+
+priv fn regex_hits(m: regex.Matcher, s: str, label: str, mut hits: Vec<Hit>) {
+    let spans: buf<regex.Span> = regex.find_all(m, s)
+    for k in 0..spans.len() {
+        let sp: regex.Span = spans[k]
+        hits.push(Hit { lo: sp.lo, hi: sp.hi, label: label.clone() })
+    }
+}
+
+/// Every hit in one line, sorted, with overlaps resolved: the earlier start wins, and on the
+/// same start the longer span wins.
+pub fn find_hits(s: str, p: Patterns, opts: Options) -> Vec<Hit> {
+    let hits: Vec<Hit> = []
+    if opts.mask_emails {
+        regex_hits(p.email, s, "EMAIL", mut hits)
+        regex_hits(p.spoken_email, s, "EMAIL", mut hits)
+    }
+    regex_hits(p.passport, s, "PASSPORT", mut hits)
+    if opts.mask_postal { regex_hits(p.postal, s, "POSTAL_CODE", mut hits) }
+    for h in name_spans(s, p.names) { hits.push(h.clone()) }
+    regex_hits(p.licence, s, "DRIVERS_LICENCE", mut hits)
+    let ts: Vec<Token> = tokenize(s)
+    let turn_of: Vec<u64> = turn_numbers(s, ts)
+    asked_hits(ts, turn_of, mut hits)
+    if opts.mask_addresses { address_hits(s, ts, turn_of, mut hits) }
+    if opts.mask_postal { spoken_postal_hits(ts, mut hits) }
+    number_hits(ts, turn_of, opts, mut hits)
+    hits.sort_by { a, b => if a.lo != b.lo { a.lo.cmp(b.lo) } else { b.hi.cmp(a.hi) } }
+    let kept: Vec<Hit> = []
+    let end: u64 = 0
+    for h in hits {
+        if kept.is_empty() || h.lo >= end {
+            end = h.hi
+            kept.push(h.clone())
+        } else if h.hi > end {
+            // overlapping and longer: stretch the kept hit so nothing leaks
+            let last: Hit = kept.pop() ?? h.clone()
+            end = h.hi
+            kept.push(Hit { hi: h.hi, ..last })
+        }
+    }
+    kept
+}
+
+/// The name LiveKit's redaction gives each kind, for tags.
+pub fn tag_type(label: str) -> str {
+    match label {
+        "SIN" => "ssn"
+        "CARD" => "credit_card"
+        "CARD_EXPIRY" => "credit_card_expiration"
+        "CVV" => "cvv"
+        "UCI" => "government_id"
+        "PASSPORT" => "passport_number"
+        "DRIVERS_LICENCE" => "driver_license"
+        "HEALTH_CARD" => "healthcare_number"
+        "BANK_ACCOUNT" => "bank_account"
+        "PHONE" => "phone_number"
+        "EMAIL" => "email_address"
+        "POSTAL_CODE" => "location_zip"
+        "ADDRESS" => "location_address"
+        "DATE_OF_BIRTH" => "dob"
+        "NAME" => "name"
+        _ => "numerical_pii"
+    }
+}
+
+/// Replaces each hit with `[LABEL]`, or with `<redaction type="..."/>` when tags is on.
+pub fn apply(s: str, hits: Vec<Hit>, tags: bool) -> str {
+    let out: str = ""
+    let at: u64 = 0
+    for h in hits {
+        out.push(s[at..h.lo].clone())
+        out.push(if tags { "<redaction type=\"" } else { "[" })
+        out.push(if tags { tag_type(h.label) } else { h.label.clone() })
+        out.push(if tags { "\"/>" } else { "]" })
+        at = h.hi
+    }
+    out.push(s[at..s.len()].clone())
+    out
+}
+
+/// Masks one line of transcript text.
+pub fn redact_line(s: str, p: Patterns, opts: Options) -> str {
+    apply(s, find_hits(s, p, opts), opts.tags)
+}

@@ -1,0 +1,195 @@
+namespace redact
+
+test "clue in the previous turn and a number split over two turns" {
+    let p: Patterns = Patterns.build([])?
+    let t: Transcript = Transcript { turns: [
+        Turn { speaker: "agent", text: "Can I get your UCI?" },
+        Turn { speaker: "caller", text: "Sure, it is 11-2233" },
+        Turn { speaker: "caller", text: "4455, got it?" },
+        Turn { speaker: "agent", text: "Yes. 2 more questions." },
+    ] }
+    let r: Report = redact_transcript(t, p, Options {})
+    assert r.turns[0].text == "Can I get your UCI?"
+    assert r.turns[1].text == "Sure, it is [UCI]"
+    assert r.turns[2].text == "[UCI], got it?"
+    assert r.turns[3].text == "Yes. 2 more questions."
+    assert r.counts.len() == 1
+    assert r.counts[0].count == 1
+    assert r.redactions.len() == 2
+}
+
+test "numbers never join across speakers" {
+    let p: Patterns = Patterns.build([])?
+    let t: Transcript = Transcript { turns: [
+        Turn { speaker: "agent", text: "Is it 416 555" },
+        Turn { speaker: "caller", text: "0123 is the last part" },
+    ] }
+    let r: Report = redact_transcript(t, p, Options {})
+    assert r.turns[0].text == "Is it 416 555"
+    assert r.turns[1].text == "0123 is the last part"
+}
+
+test "json round trip keeps no values" {
+    let p: Patterns = Patterns.build([])?
+    let t: Transcript = std.json.decode<Transcript>("{\"turns\":[{\"speaker\":\"caller\",\"text\":\"SIN 046 454 286\"}]}")?
+    let out: str = std.json.encode<Report>(redact_transcript(t, p, Options {}))
+    assert !out.contains("454")
+    assert out.contains("[SIN]")
+}
+
+test "names can come inside the transcript" {
+    let t: Transcript = std.json.decode<Transcript>("{\"turns\":[{\"speaker\":\"caller\",\"text\":\"This is John Doe\"}],\"names\":[\"John Doe\"]}")?
+    let p: Patterns = Patterns.build(t.names)?
+    let r: Report = redact_transcript(t, p, Options {})
+    assert r.turns[0].text == "This is [NAME]"
+}
+
+test "names field is optional" {
+    let t: Transcript = std.json.decode<Transcript>("{\"turns\":[]}")?
+    assert t.names.len() == 0
+}
+
+test "keep options can come inside the transcript" {
+    let t: Transcript = std.json.decode<Transcript>("{\"turns\":[{\"speaker\":\"caller\",\"text\":\"Call 416 555 0123 or mail john@example.com\"}],\"keep\":[\"phones\"]}")?
+    let p: Patterns = Patterns.build(t.names)?
+    let o: Options = Options {
+        mask_phones: !t.keep.contains("phones")
+        mask_emails: !t.keep.contains("emails")
+    }
+    let r: Report = redact_transcript(t, p, o)
+    assert r.turns[0].text == "Call 416 555 0123 or mail [EMAIL]"
+}
+
+test "a short reply between the groups of a number does not break it" {
+    let p: Patterns = Patterns.build([])?
+    let t: Transcript = Transcript { turns: [
+        Turn { speaker: "agent", text: "Your card number?" },
+        Turn { speaker: "caller", text: "four one one one one one one one" },
+        Turn { speaker: "agent", text: "Okay." },
+        Turn { speaker: "caller", text: "one one one one one one one one" },
+    ] }
+    let r: Report = redact_transcript(t, p, Options {})
+    assert r.turns[1].text == "[CARD]"
+    assert r.turns[2].text == "Okay."
+    assert r.turns[3].text == "[CARD]"
+    assert r.counts.len() == 1
+    assert r.counts[0].count == 1
+}
+
+test "a SIN in three groups with okay between them" {
+    let p: Patterns = Patterns.build([])?
+    let t: Transcript = Transcript { turns: [
+        Turn { speaker: "agent", text: "What is your SIN?" },
+        Turn { speaker: "caller", text: "zero four six" },
+        Turn { speaker: "agent", text: "ok" },
+        Turn { speaker: "caller", text: "four five four" },
+        Turn { speaker: "agent", text: "Got it, go ahead." },
+        Turn { speaker: "caller", text: "two eight six" },
+    ] }
+    let r: Report = redact_transcript(t, p, Options {})
+    assert r.turns[1].text == "[SIN]"
+    assert r.turns[3].text == "[SIN]"
+    assert r.turns[5].text == "[SIN]"
+    assert r.turns[4].text == "Got it, go ahead."
+}
+
+test "a reply with words of its own still keeps speakers apart" {
+    let p: Patterns = Patterns.build([])?
+    let t: Transcript = Transcript { turns: [
+        Turn { speaker: "caller", text: "Is it 416 555" },
+        Turn { speaker: "agent", text: "Sorry, I missed that" },
+        Turn { speaker: "caller", text: "0123 is the last part" },
+    ] }
+    let r: Report = redact_transcript(t, p, Options {})
+    assert r.turns[0].text == "Is it 416 555"
+}
+
+test "the agent reads a group back or asks for the next" {
+    let p: Patterns = Patterns.build([])?
+    let t: Transcript = Transcript { turns: [
+        Turn { speaker: "agent", text: "What is your SIN?" },
+        Turn { speaker: "caller", text: "zero four six" },
+        Turn { speaker: "agent", text: "Okay, zero four six. Next?" },
+        Turn { speaker: "caller", text: "four five four" },
+        Turn { speaker: "agent", text: "And the last three?" },
+        Turn { speaker: "caller", text: "two eight six" },
+    ] }
+    let r: Report = redact_transcript(t, p, Options {})
+    assert r.turns[1].text == "[SIN]"
+    assert r.turns[2].text == "Okay, [SIN]. Next?"
+    assert r.turns[3].text == "[SIN]"
+    assert r.turns[4].text == "And the last three?"
+    assert r.turns[5].text == "[SIN]"
+    assert r.counts.len() == 1
+    assert r.counts[0].count == 1
+}
+
+test "a reply joins nothing when no number was asked for" {
+    let p: Patterns = Patterns.build([])?
+    let t: Transcript = Transcript { turns: [
+        Turn { speaker: "caller", text: "We opened in 2019" },
+        Turn { speaker: "agent", text: "Okay." },
+        Turn { speaker: "caller", text: "2020 was slow, 2021 better" },
+    ] }
+    let r: Report = redact_transcript(t, p, Options {})
+    assert r.turns[0].text == "We opened in 2019"
+    assert r.turns[2].text == "2020 was slow, 2021 better"
+}
+
+test "the agent repeats every group, and a card in four groups" {
+    let p: Patterns = Patterns.build([])?
+    let t: Transcript = Transcript { turns: [
+        Turn { speaker: "agent", text: "your SIN?" },
+        Turn { speaker: "caller", text: "zero four six" },
+        Turn { speaker: "agent", text: "zero four six" },
+        Turn { speaker: "caller", text: "four five four" },
+        Turn { speaker: "agent", text: "four five four" },
+        Turn { speaker: "caller", text: "two eight six" },
+    ] }
+    let r: Report = redact_transcript(t, p, Options {})
+    for k in 1..6 { assert r.turns[k].text == "[SIN]" }
+    let c: Transcript = Transcript { turns: [
+        Turn { speaker: "agent", text: "your card number?" },
+        Turn { speaker: "caller", text: "4111" },
+        Turn { speaker: "agent", text: "okay" },
+        Turn { speaker: "caller", text: "1111" },
+        Turn { speaker: "agent", text: "okay" },
+        Turn { speaker: "caller", text: "1111" },
+        Turn { speaker: "agent", text: "okay" },
+        Turn { speaker: "caller", text: "1111" },
+    ] }
+    let q: Report = redact_transcript(c, p, Options {})
+    assert q.turns[7].text == "[CARD]"
+    assert q.turns[6].text == "okay"
+}
+
+test "the caller takes ten turns to find the number" {
+    let p: Patterns = Patterns.build([])?
+    let t: Transcript = Transcript { turns: [Turn { speaker: "agent", text: "your SIN?" }] }
+    for _ in 0..5 {
+        t.turns.push(Turn { speaker: "caller", text: "let me look" })
+        t.turns.push(Turn { speaker: "agent", text: "sure" })
+    }
+    t.turns.push(Turn { speaker: "caller", text: "zero four six" })
+    t.turns.push(Turn { speaker: "agent", text: "ok" })
+    t.turns.push(Turn { speaker: "caller", text: "four five four" })
+    t.turns.push(Turn { speaker: "agent", text: "ok" })
+    t.turns.push(Turn { speaker: "caller", text: "two eight six" })
+    let r: Report = redact_transcript(t, p, Options {})
+    assert r.turns[11].text == "[SIN]"
+    assert r.turns[13].text == "[SIN]"
+    assert r.turns[15].text == "[SIN]"
+    assert r.turns[10].text == "sure"
+}
+
+test "an empty turn inside a number gets no redaction" {
+    let p: Patterns = Patterns.build([])?
+    let t: Transcript = Transcript { turns: [
+        Turn { speaker: "agent", text: "card 4111 1111" },
+        Turn { speaker: "agent", text: "" },
+        Turn { speaker: "agent", text: "1111 1111" },
+    ] }
+    let r: Report = redact_transcript(t, p, Options {})
+    assert r.turns[1].text == ""
+    for x in r.redactions { assert x.turn != 1 }
+}

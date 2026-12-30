@@ -72,6 +72,42 @@ jobs:
       - name: Pytest
         run: uv run --no-sync --with pytest==9.1.1 pytest -q tests/sdk
 
+  # The transcript redactor: Blood tests and checks it, builds the WebAssembly
+  # module from source and fails if it differs from the one in the wheel, then
+  # the Python side runs that module in wasmtime.
+  redact:
+    name: redact (blood, wasm, pytest)
+    runs-on: ubuntu-24.04
+    env:
+      BLOOD_VERSION: "0.0.26"
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: astral-sh/setup-uv@v6.8.0
+      - name: Install Blood
+        run: |
+          sudo apt-get update && sudo apt-get install -y clang
+          curl -fsSL "https://raw.githubusercontent.com/anomalyco/blood/v${BLOOD_VERSION}/tools/install/install.sh" -o /tmp/install-blood.sh
+          sh /tmp/install-blood.sh --version "${BLOOD_VERSION}"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Blood test, check and lint
+        working-directory: redact
+        run: blood test && blood check && blood lint
+      - name: The shipped module matches its source
+        working-directory: redact
+        run: |
+          blood build --target wasm32-wasi -o /tmp/redact.wasm
+          cmp /tmp/redact.wasm ../src/shipvoice/redact/redact.wasm
+      - name: Sync with the redact extra
+        run: uv sync --locked --extra redact --extra livekit
+      - name: Pytest
+        run: uv run --no-sync --with pytest==9.1.1 pytest -q tests/redact
+      - name: A clean install of the wheel redacts a transcript
+        run: |
+          uv build --wheel -o /tmp/dist
+          uv venv /tmp/clean
+          uv pip install -p /tmp/clean/bin/python "$(ls /tmp/dist/*.whl)[redact]"
+          /tmp/clean/bin/python -c 'import asyncio; from shipvoice.redact import Turn; from shipvoice.redact.local import LocalRedactor; d = asyncio.run(LocalRedactor().redact([Turn("caller", "my SIN is 046 454 286")])); assert d.turns[0].text == "my SIN is [SIN]", d'
+
   # The npm package integrations build their console page on.
   sdk-ui:
     name: sdk-ui (tsc, prettier, vitest, build)

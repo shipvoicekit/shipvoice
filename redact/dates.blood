@@ -1,0 +1,281 @@
+namespace redact
+
+// Dates as people say and write them: "January 5th, 1984", "the fifth of March nineteen
+// eighty four", "05/12/1984", "August the ninth, seventy nine".
+
+/// Where a date ends and what it says, in a form that is the same however it was spoken.
+pub struct DateRun {
+    pub last: u64
+    /// The month's number, or 0 when the date is only digits.
+    pub month: u64
+    /// Every digit said except the month's name: "January 5th 1984" is "51984".
+    pub d: str
+}
+
+/// The month a word names, or 0.
+pub fn month_number(w: str) -> u64 {
+    match w {
+        "january" | "jan" => 1
+        "february" | "feb" => 2
+        "march" | "mar" => 3
+        "april" | "apr" => 4
+        "may" => 5
+        "june" | "jun" => 6
+        "july" | "jul" => 7
+        "august" | "aug" => 8
+        "september" | "sept" | "sep" => 9
+        "october" | "oct" => 10
+        "november" | "nov" => 11
+        "december" | "dec" => 12
+        _ => 0
+    }
+}
+
+/// The day an ordinal names ("fifth", "5th" -> "5"), or "".
+pub fn ordinal(w: str) -> str {
+    let spoken: str = match w {
+        "first" => "1"
+        "second" => "2"
+        "third" => "3"
+        "fourth" => "4"
+        "fifth" => "5"
+        "sixth" => "6"
+        "seventh" => "7"
+        "eighth" => "8"
+        "ninth" => "9"
+        "tenth" => "10"
+        "eleventh" => "11"
+        "twelfth" => "12"
+        "thirteenth" => "13"
+        "fourteenth" => "14"
+        "fifteenth" => "15"
+        "sixteenth" => "16"
+        "seventeenth" => "17"
+        "eighteenth" => "18"
+        "nineteenth" => "19"
+        "twentieth" => "20"
+        "thirtieth" => "30"
+        _ => ""
+    }
+    if !spoken.is_empty() { return spoken }
+    let n: u64 = w.len()
+    if n < 3 || n > 4 || !(w.ends_with("st") || w.ends_with("nd") || w.ends_with("rd") || w.ends_with("th")) { return "" }
+    for k in 0..n - 2 {
+        if w.byte(k) < '0' || w.byte(k) > '9' { return "" }
+    }
+    w[0..n - 2].clone()
+}
+
+/// Sounds people make inside a date: "January uh fifth".
+priv fn is_hesitation(t: Token) -> bool {
+    t.word == "uh" || t.word == "um" || t.word == "umm" || t.word == "er" || t.word == "erm" || t.word == "ah"
+}
+
+/// The two digits of a year written "'84" or "’84", or "".
+priv fn short_year(w: str) -> str {
+    let y: str = if w.starts_with("'") { w[1..w.len()].clone() } else if w.starts_with("’") { w["’".len()..w.len()].clone() } else { "" }
+    if y.len() == 2 && y.byte(0) >= '0' && y.byte(0) <= '9' && y.byte(1) >= '0' && y.byte(1) <= '9' { return y }
+    ""
+}
+
+/// The days and years from token i on: numbers, ordinals, "the", "of" and "two thousand and
+/// one", up to six digits. Its last is i - 1 when there are none.
+priv fn numbers_from(ts: Vec<Token>, i: u64) -> DateRun {
+    let out: DateRun = DateRun { last: i - 1, month: 0, d: "" }
+    let k: u64 = i
+    while k < ts.len() && k < i + 14 {
+        let t: Token = ts[k].clone()
+        let o: str = ordinal(t.word)
+        if t.kind == TokenKind.Number {
+            if out.d.len() + t.digits.len() > 6 { break }
+            // "twenty first" is one day
+            let next: str = if k + 1 < ts.len() { ordinal(ts[k + 1].word) } else { "" }
+            if t.digits.len() == 2 && t.digits.byte(1) == '0' && next.len() == 1 {
+                out.d.push(t.digits[0..1])
+                out.d.push(next)
+                k += 1
+            } else if t.digits == "2" && k + 1 < ts.len() && ts[k + 1].word == "thousand" {
+                // "two thousand one", "two thousand and twelve"
+                let y: u64 = k + 2
+                if y < ts.len() && ts[y].word == "and" { y += 1 }
+                if y < ts.len() && ts[y].kind == TokenKind.Number && ts[y].digits.len() <= 2 {
+                    out.d.push(if ts[y].digits.len() == 1 { "200" } else { "20" })
+                    out.d.push(ts[y].digits)
+                    k = y
+                } else {
+                    out.d.push("2000")
+                    k += 1
+                }
+            } else {
+                out.d.push(t.digits)
+            }
+            out.last = k
+        } else if !o.is_empty() {
+            if out.d.len() + o.len() > 6 { break }
+            out.d.push(o)
+            out.last = k
+        } else if !out.d.is_empty() && out.d.len() <= 2 && !short_year(t.word).is_empty() {
+            // "January 5th, '84"
+            out.d.push(short_year(t.word))
+            out.last = k
+            break
+        } else if !(t.kind == TokenKind.Separator || is_hesitation(t) || t.word == "the" || t.word == "of" || t.word == "in") {
+            break
+        }
+        k += 1
+    }
+    out
+}
+
+/// The date that starts at token i with a month's name in it, if there is one.
+pub fn named_date(ts: Vec<Token>, i: u64) -> Option<DateRun> {
+    let m: u64 = month_number(ts[i].word)
+    if m > 0 {
+        let r: DateRun = numbers_from(ts, i + 1)
+        if r.d.is_empty() { return .None }
+        return .Some(DateRun { last: r.last, month: m, d: r.d.clone() })
+    }
+    // "1984 January 5", "nineteen eighty four January fifth"
+    if ts[i].kind == TokenKind.Number {
+        let y: Run = scan_run(ts, i, false)
+        let m2: u64 = if y.last + 1 < ts.len() { month_number(ts[y.last + 1].word) } else { 0 }
+        if m2 > 0 && is_year(y.d) {
+            let r: DateRun = numbers_from(ts, y.last + 2)
+            if r.d.len() == 1 || r.d.len() == 2 {
+                let d: str = r.d.clone()
+                d.push(y.d)
+                return .Some(DateRun { last: r.last, month: m2, d })
+            }
+        }
+    }
+    // "the fifth of March", "12 June 2019", "twenty first of October"
+    let k: u64 = i
+    let day: str = ordinal(ts[k].word)
+    if ts[k].kind == TokenKind.Number {
+        if ts[k].digits.len() > 2 { return .None }
+        day = ts[k].digits.clone()
+        let next: str = if k + 1 < ts.len() { ordinal(ts[k + 1].word) } else { "" }
+        if day.len() == 2 && day.byte(1) == '0' && next.len() == 1 {
+            day = day[0..1].clone()
+            day.push(next)
+            k += 1
+        }
+    }
+    if day.is_empty() { return .None }
+    k += 1
+    while k < ts.len() && (ts[k].kind == TokenKind.Separator || ts[k].word == "of" || is_hesitation(ts[k])) { k += 1 }
+    if k >= ts.len() { return .None }
+    let month: u64 = month_number(ts[k].word)
+    if month == 0 { return .None }
+    let r: DateRun = numbers_from(ts, k + 1)
+    let d: str = day.clone()
+    d.push(r.d)
+    .Some(DateRun { last: std.num.max(r.last, k), month, d })
+}
+
+/// A date in digits only: "05/12/1984", "1984 05 12", "five twelve eighty four", or a lone
+/// year. Its month is 0. One token such as "58213" is never a date.
+pub fn digit_date(ts: Vec<Token>, i: u64) -> Option<DateRun> {
+    if ts[i].kind != TokenKind.Number { return .None }
+    let r: Run = scan_run(ts, i, false)
+    let n: u64 = r.d.len()
+    // "two thousand four" is a year too
+    let y: DateRun = numbers_from(ts, i)
+    if y.last > r.last && y.d.len() >= 4 { return .Some(y) }
+    if n < 4 || n > 8 { return .None }
+    let day: DateRun = DateRun { last: r.last, month: 0, d: r.d.clone() }
+    if is_year(r.d) { return .Some(day) }
+    let parts: u64 = 0
+    for k in i..r.last + 1 {
+        if ts[k].kind == TokenKind.Number { parts += 1 }
+    }
+    // "5/1/84" has three parts; "2 30 15" cannot be a date
+    if n == 4 && parts < 3 { return .None }
+    if n % 2 == 1 && parts < 2 { return .None }
+    if readings(day).is_empty() { return .None }
+    .Some(day)
+}
+
+pub fn is_year(d: str) -> bool { d.len() == 4 && (d.starts_with("19") || d.starts_with("20")) }
+
+/// One way to read a date. A month or day of 0, or a year of 100, was not said.
+@derive(Copy)
+priv struct Reading {
+    year: u64
+    month: u64
+    day: u64
+}
+
+priv fn number_at(d: str, from: u64, len: u64) -> u64 {
+    let v: u64 = 0
+    for k in from..from + len { v = v * 10 + (d.byte(k) - '0').to_u64() }
+    v
+}
+
+/// Every way to read a date: "05/01/84" may be January or May, year first or last.
+priv fn readings(x: DateRun) -> Vec<Reading> {
+    let out: Vec<Reading> = []
+    let n: u64 = x.d.len()
+    if x.month > 0 {
+        if n >= 1 && n <= 2 { out.push(Reading { year: 100, month: x.month, day: number_at(x.d, 0, n) }) }
+        // "May 2019"
+        if is_year(x.d) { out.push(Reading { year: number_at(x.d, 2, 2), month: x.month, day: 0 }) }
+        if n == 3 || n == 4 { out.push(Reading { year: number_at(x.d, n - 2, 2), month: x.month, day: number_at(x.d, 0, n - 2) }) }
+        if n == 5 || n == 6 { out.push(Reading { year: number_at(x.d, n - 2, 2), month: x.month, day: number_at(x.d, 0, n - 4) }) }
+        return out
+    }
+    if is_year(x.d) { out.push(Reading { year: number_at(x.d, 2, 2), month: 0, day: 0 }) }
+    for y in [2u64, 4] {
+        for a in [1u64, 2] {
+            if n < y + a + 1 || n > y + a + 2 { continue }
+            let b: u64 = n - y - a
+            // year last, as "5 1 1984"
+            let century: bool = y == 2 || is_year(x.d[a + b..n])
+            let p: u64 = number_at(x.d, 0, a)
+            let q: u64 = number_at(x.d, a, b)
+            let last: u64 = number_at(x.d, n - 2, 2)
+            if century && p >= 1 && p <= 12 && q >= 1 && q <= 31 { out.push(Reading { year: last, month: p, day: q }) }
+            if century && q >= 1 && q <= 12 && p >= 1 && p <= 31 { out.push(Reading { year: last, month: q, day: p }) }
+            // year first, as "1984 05 12"
+            let first: bool = y == 2 || is_year(x.d[0..4])
+            let m: u64 = number_at(x.d, y, a)
+            let d: u64 = number_at(x.d, y + a, b)
+            if first && m >= 1 && m <= 12 && d >= 1 && d <= 31 { out.push(Reading { year: number_at(x.d, y - 2, 2), month: m, day: d }) }
+        }
+    }
+    out
+}
+
+/// Can a and b be the same date, however each was said? With partial, a part only one of them
+/// has does not count: "January 5th" is the same as "January 5 1984".
+pub fn same_date(a: DateRun, b: DateRun, partial: bool) -> bool {
+    if a.month == b.month && a.d == b.d { return true }
+    for x in readings(a) {
+        for y in readings(b) {
+            let whole: bool = x.year < 100 && y.year < 100 && x.month > 0 && y.month > 0 && x.day > 0 && y.day > 0
+            let year: bool = x.year == y.year || x.year == 100 || y.year == 100
+            let month: bool = x.month == y.month || x.month == 0 || y.month == 0
+            let day: bool = x.day == y.day || x.day == 0 || y.day == 0
+            // "2019" says nothing about "January 5th"
+            let shared: bool = (x.year == y.year && x.year < 100) || (x.month == y.month && x.day == y.day && x.day > 0)
+            if year && month && day && (whole || (partial && shared)) { return true }
+        }
+    }
+    false
+}
+
+/// Can a and b be the same card expiry: "12 27" and "December 2027"?
+pub fn same_expiry(a: DateRun, b: DateRun) -> bool {
+    let x: u64 = expiry_number(a)
+    x > 0 && x == expiry_number(b)
+}
+
+/// A card expiry as month * 100 + year, or 0.
+priv fn expiry_number(x: DateRun) -> u64 {
+    let n: u64 = x.d.len()
+    if n < 2 { return 0 }
+    let year: u64 = number_at(x.d, n - 2, 2)
+    if x.month > 0 { return x.month * 100 + year }
+    if n < 3 || n > 6 { return 0 }
+    number_at(x.d, 0, if n % 2 == 1 { 1 } else { 2 }) * 100 + year
+}

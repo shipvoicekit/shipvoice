@@ -1,0 +1,121 @@
+namespace redact
+
+priv fn r(s: str) -> str fails { regex.Refused } {
+    let p: Patterns = Patterns.build(["John Doe"])?
+    redact_line(s, p, Options {})
+}
+
+test "written SIN with clue" {
+    assert r("My SIN is 046 454 286, thanks")? == "My SIN is [SIN], thanks"
+}
+
+test "spoken SIN" {
+    assert r("my social insurance number is one three zero six nine two five four four")? == "my social insurance number is [SIN]"
+}
+
+test "SIN without clue passes Luhn" {
+    // 999 999 998 passes the checksum; a real SIN never starts with 0 or 8
+    assert r("it's 999-999-998")? == "it's [SIN]"
+    assert r("it's 046-454-286")? == "it's [NUMBER]"
+}
+
+test "spoken phone with double" {
+    assert r("you can reach me at four one six, five double five, oh one two three")? == "you can reach me at [PHONE]"
+}
+
+test "written phone" {
+    assert r("Call 1-416-555-0123 tomorrow")? == "Call [PHONE] tomorrow"
+}
+
+test "card" {
+    assert r("visa is 4111 1111 1111 1111 expiry 09 28")? == "visa is [CARD] expiry [CARD_EXPIRY]"
+}
+
+test "UCI" {
+    assert r("my UCI is 11-2233-4455")? == "my UCI is [UCI]"
+    assert r("IRCC client ID one two three four five six seven eight")? == "IRCC client ID [UCI]"
+}
+
+test "passport written and spoken" {
+    assert r("passport AB123456")? == "passport [PASSPORT]"
+    assert r("passport number is G K four five six seven eight nine")? == "passport number is [PASSPORT]"
+}
+
+test "health card" {
+    assert r("OHIP number 1234 567 890")? == "OHIP number [HEALTH_CARD]"
+}
+
+test "bank account" {
+    assert r("transit 12345 account 1234567")? == "transit [BANK_ACCOUNT] account [BANK_ACCOUNT]"
+}
+
+test "email written and spoken" {
+    assert r("send it to john.doe@example.com please")? == "send it to [EMAIL] please"
+    assert r("it's john dot doe at gmail dot com")? == "it's [EMAIL]"
+}
+
+test "names from the CRM" {
+    assert r("Hi, this is John Doe calling")? == "Hi, this is [NAME] calling"
+    assert r("doe here, john asked")? == "[NAME] here, [NAME] asked"
+}
+
+test "postal code" {
+    assert r("we're at M5H 2S6 downtown")? == "we're at [POSTAL_CODE] downtown"
+}
+
+test "everyday numbers stay" {
+    assert r("I have two kids and the hearing is on March 12 at 3 pm")? == "I have two kids and the hearing is on March 12 at 3 pm"
+    assert r("the fee was 999 dollars, about 1500 last year")? == "the fee was 999 dollars, about 1500 last year"
+    assert r("oh, one more thing")? == "oh, one more thing"
+}
+
+test "unknown long number" {
+    assert r("reference 99887766554433")? == "reference [NUMBER]"
+}
+
+test "luhn" {
+    assert luhn_ok("046454286")
+    assert !luhn_ok("046454287")
+    assert luhn_ok("4111111111111111")
+}
+
+test "fillers inside a spoken number" {
+    assert r("your SIN? zero four six, uh, four five four, um, two eight six")? == "your SIN? [SIN]"
+    assert r("card 4111 and then 1111 1111 1111")? == "card [CARD]"
+}
+
+test "names with accents, other scripts and hyphens" {
+    let p: Patterns = Patterns.build(["José García-López", "Zoë Renée", "முருகன்", "Kai O'Brien"])?
+    assert redact_line("José García-López here", p, Options {}) == "[NAME] here"
+    assert redact_line("Jose Garcia Lopez here", p, Options {}) == "[NAME] here"
+    assert redact_line("ask for García", p, Options {}) == "ask for [NAME]"
+    assert redact_line("Lopez called", p, Options {}) == "[NAME] called"
+    assert redact_line("ZOË RENEE", p, Options {}) == "[NAME]"
+    assert redact_line("நான் முருகன் பேசுகிறேன்", p, Options {}) == "நான் [NAME] பேசுகிறேன்"
+    assert redact_line("Kai O’Brien speaking", p, Options {}) == "[NAME] speaking"
+    assert redact_line("Joséphine", p, Options {}) == "Joséphine"
+    assert redact_line("Kaiser", p, Options {}) == "Kaiser"
+    assert redact_line("Kai OBrien and Kai's file", p, Options {}) == "[NAME] and [NAME]'s file"
+}
+
+test "years, hours, rooms and prices joined by and or then stay" {
+    assert r("In 2019 and 2020 and 2021 we grew")? == "In 2019 and 2020 and 2021 we grew"
+    assert r("open 9 to 5, then 10 to 4, and 11 to 3 okay")? == "open 9 to 5, then 10 to 4, and 11 to 3 okay"
+    assert r("Rooms 201, 202 and 203 are free")? == "Rooms 201, 202 and 203 are free"
+    assert r("It is 100 then 200 then 300")? == "It is 100 then 200 then 300"
+}
+
+test "accents stored as separate marks" {
+    let p: Patterns = Patterns.build(["José"])?
+    let decomposed: str = "Hi Jose"
+    std.text.push_char(mut decomposed, std.text.Char(0x301))
+    decomposed.push(" here")
+    assert redact_line(decomposed, p, Options {}) == "Hi [NAME] here"
+    let q: Patterns = Patterns.build([decomposed[3..9].clone()])?
+    assert redact_line("Hi José here", q, Options {}) == "Hi [NAME] here"
+}
+
+test "names in scripts written without spaces" {
+    let p: Patterns = Patterns.build(["王小明"])?
+    assert redact_line("我是王小明", p, Options {}) == "我是[NAME]"
+}

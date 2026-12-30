@@ -1,0 +1,9 @@
+Package {
+    name: "redact"
+    version: "0.1.0"
+    entry: "redact.main"
+    // Only standard input/output and arguments. No .Fs, no .Net: the compiler refuses
+    // any code in this package that reads files or opens a socket.
+    caps: [.Stdio, .Env]
+    deps: [Dep { name: "regex", source: .Blood }]
+}
