@@ -13,7 +13,7 @@ from livekit.agents import llm as lk
 from shipvoice.redact import Turn
 
 Status = Literal["unanswered", "open", "approved", "rejected"]
-Reason = Literal["known", "one_time", "out_of_scope", "no_quote"]
+Reason = Literal["answered", "known", "one_time", "out_of_scope", "no_quote"]
 
 #: At most this many earlier suggestions go to the model, newest first, so the
 #: prompt stays small however many there are.
@@ -57,8 +57,8 @@ class Suggestion:
 @dataclass(frozen=True)
 class LeftOut:
     """A question that is not worth learning, and why:
-    the agent already ``known`` it, it was a ``one_time`` favour, it is
-    ``out_of_scope``, or the words it rests on were never said (``no_quote``)."""
+    the agent ``answered`` it, its instructions say it (``known``), the answer
+    only fits this caller (``one_time``), it is ``out_of_scope``, or the words it rests on were never said (``no_quote``)."""
 
     question: str
     reason: Reason
@@ -78,30 +78,31 @@ class Learned:
 PROMPT = """\
 You read one finished phone call between a caller and a business's AI agent. A teammate \
 from the business may have joined to help. List every question or request the caller \
-made, one entry each, and fill in every field:
+made. One question said over several lines is one entry. Fill in every field:
 
 - quote: the caller's words that ask it, copied exactly from the caller's lines
 - question: the same question in general words, with no names or details of this caller
 - same_as: the id of the earlier question that asks the same thing, or null
-- answered_by: "teammate" if a teammate gave the answer. "agent" if the agent gave the \
-answer or carried out the request. "nobody" if they did not know, could not say, or \
-said someone would get back to the caller.
-- answer_quote: the teammate's words that give the answer, copied exactly from the \
-teammate's lines, or ""
-- in_scope: false if it has nothing to do with this business, or is outside the scope
+- answered: did the caller get what they asked for on this call? true if they were told \
+the answer, or the request was done. false if all they heard is that someone is not \
+sure, has no information, can't say, or will ask or call back. A reply is not an answer.
+- answer_quote: the words that gave the answer, copied exactly from one speaker, or ""
+- answer: the answer the agent should give the next caller who asks, or ""
+- in_scope: false only if it has nothing to do with this business, or is outside the \
+scope. Whether the business offers something is always about the business.
 - in_instructions: true only if the agent instructions themselves state the answer. \
 Earlier questions are not answers.
-- answer_is_for: "this caller" if the answer needs their own file, order, bill, visit, \
-booking or results, or if the teammate made a favour or an exception for them. \
-"every caller" if the business would tell any caller the same thing, even when it was \
-said to this one.
-- answer: if a teammate answered, the answer the agent should give next time, or ""
+- private: true only if somebody would have to look up this one caller's own case, \
+such as their file, order, bill, booking, visit, results or property. false if it asks \
+what the business offers, allows, charges or does, even when the caller says "I" or "my".
+- exception: true only if the answer was a favour or an exception for this caller, and \
+the next caller would not get it. A rule told to one caller is not an exception.
 
 Never guess a fact nobody said. Keep masks such as [ADDRESS] as they are.
 Reply with JSON only:
-{"questions": [{"quote": "", "question": "", "same_as": null, "answered_by": "", \
-"answer_quote": "", "in_scope": true, "in_instructions": false, "answer_is_for": "", \
-"answer": ""}]}"""
+{"questions": [{"quote": "", "question": "", "same_as": null, "answered": false, \
+"answer_quote": "", "answer": "", "in_scope": true, "in_instructions": false, \
+"private": false, "exception": false}]}"""
 
 
 def _tokens(text: str) -> list[tuple[str, int, int]]:
@@ -247,21 +248,26 @@ async def learn(
     rows = reply.get("questions")
     asked = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
     # Answered ones first, so a question asked twice is kept with its answer.
-    asked.sort(key=lambda r: said(r, "answered_by") != "teammate")
+    asked.sort(key=lambda r: r.get("answered") is not True)
     for item in asked:
-        question, by = said(item, "question"), said(item, "answered_by")
-        if not question or by not in ("teammate", "nobody"):
+        if not (question := said(item, "question")):
             continue
         # The model states facts about each question. What to keep is decided here.
+        answered = item.get("answered") is True
+        words = said(item, "answer_quote")
+        by_teammate = answered and quoted(words, turns) is not None
         reason: Reason | None = None
         if item.get("in_scope") is False:
             reason = "out_of_scope"
-        elif said(item, "answer_is_for") == "this caller":
+        elif item.get("private") is True or item.get("exception") is True:
             reason = "one_time"
         elif item.get("in_instructions") is True:
             reason = "known"
+        elif answered and not by_teammate:
+            made_up = words and quoted(words, turns, "agent") is None
+            reason = "no_quote" if made_up else "answered"
         if reason:
             learned.left_out.append(LeftOut(question, reason))
             continue
-        keep(item, question, said(item, "answer") if by == "teammate" else "")
+        keep(item, question, said(item, "answer") if by_teammate else "")
     return learned

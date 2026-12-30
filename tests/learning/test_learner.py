@@ -43,7 +43,7 @@ PARKING = json.dumps(
         "questions": [
             {
                 "question": "Is there parking?",
-                "answered_by": "teammate",
+                "answered": True,
                 "answer": "Free parking behind the building.",
                 "answer_quote": "free parking behind the building",
                 "same_as": None,
@@ -176,7 +176,7 @@ UNANSWERED = json.dumps(
         "questions": [
             {
                 "question": "Is there parking?",
-                "answered_by": "nobody",
+                "answered": False,
                 "quote": "is there parking",
             }
         ]

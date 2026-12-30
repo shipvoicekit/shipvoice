@@ -142,7 +142,7 @@ learned = await learn(
 )
 learned.new  # answered by a teammate, or still unanswered
 learned.repeats  # earlier ones heard again, with the new quote added
-learned.left_out  # each with a reason: known, one_time, out_of_scope or no_quote
+learned.left_out  # each with a reason: answered, known, one_time, out_of_scope or no_quote
 ```
 
 ## Limits
