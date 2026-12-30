@@ -26,17 +26,23 @@ CALL = [
 ]
 
 
-def reply(found=(), left_out=()):
+def reply(found=(), left_out=(), unanswered=()):
     return (
         "```json\n"
-        + json.dumps({"found": list(found), "left_out": list(left_out)})
+        + json.dumps(
+            {
+                "found": list(found),
+                "unanswered": list(unanswered),
+                "left_out": list(left_out),
+            }
+        )
         + "\n```"
     )
 
 
-async def test_a_call_with_no_teammate_costs_no_model_call():
+async def test_a_call_nobody_spoke_on_costs_no_model_call():
     model = Replies()
-    learned = await learn([Turn("caller", "Hi"), Turn("agent", "Hello")], llm=model)
+    learned = await learn([Turn("agent", "Hello?"), Turn("caller", " ")], llm=model)
     assert learned.new == [] and model.seen == []
 
 
@@ -237,3 +243,55 @@ def test_a_quote_can_run_over_a_teammates_turns_in_a_row():
     quote = "There's free parking behind the building. Use the Bay Street entrance."
     assert quoted(quote, turns) == quote.removesuffix(".")
     assert quoted("Bay Street entrance. You're welcome", turns) is None
+
+
+ALONE = [
+    Turn("caller", "Hi, is there parking near your office?"),
+    Turn("agent", "I'm not sure, sorry."),
+]
+PARKING = {
+    "question": "Is there parking?",
+    "quote": "is there parking near your office",
+    "same_as": None,
+}
+
+
+async def test_a_question_nobody_answered_is_kept_with_the_callers_words():
+    model = Replies(reply(unanswered=[PARKING]))
+    learned = await learn(ALONE, llm=model, call="AJ_1")
+    [s] = learned.new
+    assert (s.status, s.answer, s.needs_person) == ("unanswered", "", True)
+    assert s.quotes == (Quote("is there parking near your office", "AJ_1", "caller"),)
+
+
+async def test_a_question_the_caller_never_asked_is_left_out():
+    asked = {**PARKING, "quote": "I'm not sure"}  # the agent's words
+    learned = await learn(ALONE, llm=Replies(reply(unanswered=[asked])))
+    assert learned.new == []
+    assert learned.left_out == [LeftOut("Is there parking?", "no_quote")]
+
+
+async def test_a_teammates_answer_fills_in_a_question_nobody_had_answered():
+    past = [Suggestion("Is there parking?", "", id="7", status="unanswered")]
+    found = {
+        **PARKING,
+        "answer": "Free, behind the building.",
+        "quote": "free parking behind the building",
+        "same_as": "7",
+    }
+    learned = await learn(CALL, llm=Replies(reply(found=[found])), past=past)
+    [s] = learned.repeats
+    assert (s.id, s.status, s.answer) == ("7", "open", "Free, behind the building.")
+
+
+async def test_the_same_question_word_for_word_is_merged_when_the_model_misses_it():
+    past = [Suggestion("is there parking?", "", id="7", status="unanswered")]
+    learned = await learn(ALONE, llm=Replies(reply(unanswered=[PARKING])), past=past)
+    assert learned.new == [] and [s.id for s in learned.repeats] == ["7"]
+
+
+async def test_lists_the_model_got_wrong_are_ignored():
+    learned = await learn(
+        ALONE, llm=Replies('{"found": "none", "unanswered": [1], "left_out": null}')
+    )
+    assert learned.new == [] and learned.left_out == []

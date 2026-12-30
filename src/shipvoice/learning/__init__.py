@@ -1,4 +1,4 @@
-"""Learning: what your agent can pick up from your team.
+"""Learning: what your agent could not answer, and the answers your team approves.
 
     from shipvoice.learning import Learner
 
@@ -10,15 +10,15 @@
         await session.start(agent=..., room=ctx.room)
         learner.attach(ctx, session)
 
-When a teammate joins a call and answers what the agent could not, the
-question and their answer become a suggestion, with the teammate's exact words.
-Repeats are merged, and what the agent already knows or a one-time favour is
-left out. Nothing reaches the agent until a person approves it.
+Each question the agent could not answer is kept, once however often it is
+asked. If a teammate joined the call and answered it, their answer is kept with
+their exact words. Answer or approve them with `shipvoice-sdk learning`: from
+the next call, the agent has the approved ones. Nothing reaches it before that.
 
-`attach` hears the caller and the agent from your session, and each teammate who
-joins after the caller through a second session that only turns speech into
-text. `at_end` runs your own session end function first, then learns from the
-call with one model call, and only when a teammate spoke.
+`attach` adds the approved answers to the agent's instructions, and hears the
+caller, the agent and each teammate who joins after the caller. `at_end` runs
+your own session end function first, then learns from the call with one model
+call.
 
 This module needs LiveKit Agents: install `shipvoice[learning]`.
 """
@@ -38,18 +38,28 @@ from shipvoice.learning._learn import (  # noqa: E402
     learn,
     quoted,
 )
-from shipvoice.learning._learner import Learner  # noqa: E402
-from shipvoice.learning._store import SQLiteStore, Store  # noqa: E402
+from shipvoice.learning._learner import APPROVED_LIMIT, Learner  # noqa: E402
+from shipvoice.learning._review import review  # noqa: E402
+from shipvoice.learning._store import (  # noqa: E402
+    PostgresStore,
+    SQLiteStore,
+    Store,
+    open_store,
+)
 
 __all__ = [
+    "APPROVED_LIMIT",
     "PAST_LIMIT",
     "Learned",
     "Learner",
     "LeftOut",
+    "PostgresStore",
     "Quote",
     "SQLiteStore",
     "Store",
     "Suggestion",
     "learn",
+    "open_store",
     "quoted",
+    "review",
 ]

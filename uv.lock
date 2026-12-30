@@ -4783,6 +4783,7 @@ inworld = [
     { name = "livekit-plugins-inworld" },
 ]
 learning = [
+    { name = "asyncpg" },
     { name = "livekit-agents" },
 ]
 livekit = [
@@ -5011,6 +5012,7 @@ requires-dist = [
     { name = "aioice", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==0.15.1" },
     { name = "aiortc", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==1.17.2" },
     { name = "aiosipua", marker = "extra == 'sipline'", specifier = "==0.7.1" },
+    { name = "asyncpg", marker = "extra == 'learning'", specifier = "==0.31.0" },
     { name = "asyncpg", marker = "extra == 'pgvector'", specifier = "==0.31.0" },
     { name = "av", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==19.1.0" },
     { name = "azure-search-documents", marker = "extra == 'azure-search'", specifier = "==12.1.0" },

@@ -1,4 +1,5 @@
-"""The 'shipvoice-sdk' command: check a plugin package, start a new one, serve a queue."""
+"""The 'shipvoice-sdk' command: check a plugin package, start a new one, serve a queue,
+review what an agent could not answer."""
 
 from __future__ import annotations
 
@@ -56,7 +57,26 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="a site whose pages may read it, such as https://console.example.com",
     )
+    learning = commands.add_parser(
+        "learning", help="answer and approve what your agent could not"
+    )
+    learning.add_argument(
+        "--approved",
+        action="store_true",
+        help="change or remove answers the agent already has",
+    )
     args = parser.parse_args(argv)
+
+    if args.command == "learning":
+        try:
+            from shipvoice.learning._review import main as review
+
+            refused = review(approved=args.approved)
+        except MissingExtra as missing:
+            refused = str(missing)
+        if refused:
+            print(refused, file=sys.stderr)
+        return 1 if refused else 0
 
     if args.command == "queue":
         try:

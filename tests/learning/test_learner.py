@@ -3,6 +3,7 @@ LiveKit cannot send to the job's process."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import pickle
 import time
@@ -12,9 +13,14 @@ import pytest
 
 pytest.importorskip("livekit.agents")
 
+from livekit.agents import Agent
+from livekit.agents.llm import AgentHandoff
+from livekit.agents.llm.chat_context import Instructions
+
 from shipvoice.learning import (
     Learner,
     SQLiteStore,
+    Suggestion,
     _learner,
 )
 from shipvoice.redact import Redacted, Redactor, Turn
@@ -156,11 +162,114 @@ async def test_a_rejected_suggestion_heard_again_is_not_told_again(tmp_path):
     assert told == []
 
 
-async def test_a_call_without_a_teammate_makes_no_model_call(tmp_path):
+async def test_a_call_the_caller_never_spoke_on_makes_no_model_call(tmp_path):
     learner = Learner(store=str(tmp_path / "l.db"))
     model = Replies()
-    await learner.at_end()(call(learner, model, ("caller", "Hi"), ("agent", "Hello")))
+    await learner.at_end()(call(learner, model, ("agent", "Hello?")))
     assert model.seen == []
+
+
+UNANSWERED = json.dumps(
+    {"unanswered": [{"question": "Is there parking?", "quote": "is there parking"}]}
+)
+
+
+async def test_a_question_with_no_teammate_on_the_call_is_kept_and_told(tmp_path):
+    told = []
+    learner = Learner(
+        store=str(tmp_path / "l.db"), on_suggestion=lambda ctx, s: told.append(s)
+    )
+    turns = ("caller", "Is there parking?"), ("agent", "I'm not sure, sorry.")
+    await learner.at_end()(call(learner, Replies(UNANSWERED), *turns))
+    await learner.at_end()(call(learner, Replies(UNANSWERED), *turns))
+    [kept] = await learner.store.recent(10, "unanswered")
+    assert len(kept.quotes) == 2 and [s.id for s in told] == [kept.id, kept.id]
+
+    # Kai answers it on a later call.
+    turns = (
+        ("caller", "Is there parking?"),
+        ("teammate", "free parking behind the building"),
+    )
+    await learner.at_end()(call(learner, Replies(PARKING), *turns))
+    [kept] = await learner.store.recent(10)
+    assert (kept.status, kept.answer) == ("open", "Free parking behind the building.")
+
+
+class Room:
+    def __init__(self):
+        self.remote_participants = {}
+
+    def on(self, *_):
+        pass
+
+
+async def attached(learner, agent):
+    """A call on which the learner is attached to a session with this agent."""
+    from livekit import rtc
+
+    session = rtc.EventEmitter()
+    session.current_agent, session.room_io, session.llm = agent, None, Replies()
+    ctx = SimpleNamespace(
+        job=SimpleNamespace(id=f"AJ_{time.monotonic_ns()}"), room=Room()
+    )
+    learner.attach(ctx, session)
+    c = _learner._CALLS.pop(ctx.job.id)
+    while c.tasks:
+        await asyncio.sleep(0.01)
+    return session, c
+
+
+async def test_an_approved_answer_reaches_the_next_calls_agent_and_one_it_hands_off_to(
+    tmp_path,
+):
+    learner = Learner(store=str(tmp_path / "l.db"))
+    await learner.store.add(
+        Suggestion("Is there parking?", "Free, out back.", status="approved")
+    )
+    await learner.store.add(Suggestion("Fees?", "Ten dollars.", status="open"))
+    await learner.store.add(Suggestion("Where?", "[ADDRESS]", status="approved"))
+
+    first = Agent(instructions="Front desk.")
+    session, c = await attached(learner, first)
+    assert first.instructions.startswith("Front desk.")
+    assert "Is there parking?\n  Free, out back." in first.instructions
+    assert "Fees" not in first.instructions and "Where" not in first.instructions
+
+    billing = Agent(
+        instructions=Instructions("Billing.", audio="Be brief.", dynamic="Now")
+    )
+    session.current_agent = billing
+    for _ in range(2):  # handed back and forth: added once
+        session.emit(
+            "conversation_item_added",
+            SimpleNamespace(item=AgentHandoff(new_agent_id="billing")),
+        )
+        while c.tasks:
+            await asyncio.sleep(0.01)
+    assert billing.instructions.common.count("Free, out back.") == 1
+    assert (billing.instructions.audio, billing.instructions.dynamic) == (
+        "Be brief.",
+        "Now",
+    )
+
+
+async def test_with_nothing_approved_or_teach_off_the_instructions_are_left_alone(
+    tmp_path,
+):
+    agent = Agent(instructions="Front desk.")
+    await attached(Learner(store=str(tmp_path / "l.db")), agent)
+    off = Learner(store=str(tmp_path / "l.db"), teach=False)
+    await off.store.add(Suggestion("Parking?", "Out back.", status="approved"))
+    await attached(off, agent)
+    assert agent.instructions == "Front desk."
+
+
+async def test_a_store_that_is_down_never_stops_the_call(tmp_path, caplog):
+    learner = Learner(store="postgresql://kai:secret@127.0.0.1:1/none")
+    agent = Agent(instructions="Front desk.")
+    await attached(learner, agent)
+    assert agent.instructions == "Front desk."
+    assert "no approved answers" in caplog.text and "secret" not in caplog.text
 
 
 async def test_learning_still_runs_when_your_function_fails_and_your_error_reaches_livekit(

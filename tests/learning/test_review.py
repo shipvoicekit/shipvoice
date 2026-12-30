@@ -1,0 +1,74 @@
+"""'shipvoice-sdk learning': the review in a terminal."""
+
+from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("livekit.agents")
+
+from shipvoice.learning import Quote, SQLiteStore, Suggestion, review
+from shipvoice.sdk.cli import main
+
+
+async def run(store, *typed, **kwargs):
+    typed, said = list(typed), []
+    await review(store, ask=lambda _: typed.pop(0), say=said.append, **kwargs)
+    assert typed == []
+    return "\n".join(said)
+
+
+@pytest.fixture
+async def store(tmp_path):
+    kept = SQLiteStore(str(tmp_path / "learning.db"))
+    asked = Quote("is there parking", "AJ_1", "caller")
+    await kept.add(Suggestion("Parking?", "", (asked,), status="unanswered"))
+    await kept.add(Suggestion("Hours?", "Nine to five.", (Quote("nine to five"),)))
+    return kept
+
+
+async def test_an_answer_is_approved_and_a_missing_one_typed_in(store):
+    said = await run(store, "a", "Free, out back.")
+    assert 'Caller: "is there parking"' in said and "next call" in said
+    kept = await store.recent(10, "approved")
+    assert {s.question: s.answer for s in kept} == {
+        "Hours?": "Nine to five.",
+        "Parking?": "Free, out back.",
+    }
+
+
+async def test_edit_reject_skip_and_a_key_it_does_not_know(store):
+    await run(store, "x", "e", "Nine to six.", "")
+    [hours] = await store.recent(10, "approved")
+    assert hours.answer == "Nine to six."
+    await run(store, "r")  # the skipped one is asked again
+    assert [s.question for s in await store.recent(10, "rejected")] == ["Parking?"]
+    assert "Nothing is waiting" in await run(store)
+    await run(store, "e", "Nine to seven.", approved=True)
+    assert (await store.recent(10, "approved"))[0].answer == "Nine to seven."
+    await run(store, "r", approved=True)
+    assert await store.recent(10, "approved") == []
+
+
+async def test_q_stops_and_a_callers_words_cannot_drive_the_terminal(tmp_path):
+    kept = SQLiteStore(str(tmp_path / "learning.db"))
+    await kept.add(Suggestion("Hi\x1b[2J?", "Yes\r\nno", (Quote("\x1b]0;x\x07"),)))
+    said = await run(kept, "q")
+    assert "\x1b" not in said and "\x07" not in said and "Yes no" in said
+
+
+def test_the_command_says_where_to_look_when_there_is_no_file(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setenv("SHIPVOICE_LEARNING_URL", str(tmp_path / "none.db"))
+    assert main(["learning"]) == 1
+    assert "SHIPVOICE_LEARNING_URL" in capsys.readouterr().err
+    assert not (tmp_path / "none.db").exists()
+
+
+def test_a_database_that_is_down_does_not_print_its_url(monkeypatch, capsys):
+    monkeypatch.setenv(
+        "SHIPVOICE_LEARNING_URL", "postgresql://kai:secret@127.0.0.1:1/x"
+    )
+    assert main(["learning"]) == 1
+    said = capsys.readouterr()
+    assert "secret" not in said.err + said.out

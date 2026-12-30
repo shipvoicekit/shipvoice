@@ -1,11 +1,11 @@
-"""The Learner: hears the team in each call, then learns from it when the call ends."""
+"""The Learner: gives the agent its approved answers, hears each call, then learns from it."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -19,12 +19,23 @@ from livekit.agents import (
     room_io,
 )
 from livekit.agents import llm as lk
+from livekit.agents.llm.chat_context import Instructions
 
 from shipvoice.learning._learn import PAST_LIMIT, Suggestion, learn
-from shipvoice.learning._store import SQLiteStore, Store
+from shipvoice.learning._store import Store, open_store
 from shipvoice.redact import Redactor, Turn
 
 log = logging.getLogger("shipvoice.learning")
+
+#: At most this many approved answers go in the agent's instructions, the newest
+#: ones, so the prompt stays small. Past that, use a knowledge base.
+APPROVED_LIMIT = 100
+
+_APPROVED = """\
+
+Answers your team has approved. When a caller asks one of these, answer with it, \
+even where the instructions above say something else:
+"""
 
 SessionEnd = Callable[[JobContext], Awaitable[Any] | Any]
 OnSuggestion = Callable[[JobContext, Suggestion], Awaitable[Any] | Any]
@@ -44,6 +55,8 @@ class _Call:
     session: AgentSession[Any]
     model: lk.LLM[Any] | None
     known: str
+    #: The approved answers this call's agent was given, as instructions text.
+    answers: str = ""
     caller: str = ""
     caller_name: str = ""
     teammate_names: list[str] = field(default_factory=list)
@@ -96,24 +109,58 @@ _CALLS: dict[str, _Call] = {}
 
 def _instructions(session: AgentSession[Any]) -> str:
     try:
-        return str(session.current_agent.instructions or "")
+        instructions = session.current_agent.instructions
     except RuntimeError:  # no agent yet
         return ""
+    if isinstance(instructions, Instructions):
+        return instructions.render(modality="audio")
+    return instructions or ""
+
+
+def approved_answers(suggestions: Sequence[Suggestion]) -> str:
+    """The text that goes after the agent's instructions, or "" when there is
+    nothing to add. An answer that is empty or still holds a mask is left out."""
+    lines = [
+        f"- {' '.join(s.question.split())}\n  {' '.join(s.answer.split())}"
+        for s in suggestions
+        if s.status == "approved" and not s.needs_person
+    ]
+    return _APPROVED + "\n".join(lines) if lines else ""
+
+
+async def _teach(agent: Agent, answers: str) -> None:
+    now = agent.instructions
+    if isinstance(now, Instructions):
+        if answers in now.common:
+            return
+        await agent.update_instructions(
+            Instructions(  # type: ignore[arg-type]
+                now.common + answers,
+                audio=now.audio,
+                text=now.text,
+                dynamic=now.dynamic,
+            )
+        )
+    elif answers not in now:
+        await agent.update_instructions(now + answers)
 
 
 class Learner:
-    """Learns from your team: when a teammate joins a call and answers what the
-    agent could not, the question and their answer become a suggestion for a
-    person to approve. Nothing reaches the agent without that person.
+    """Learns what your agent could not answer. Each such question is kept, with
+    the answer if a teammate gave one on the call. A person answers or approves
+    it, and from the next call the agent has it. Nothing reaches the agent
+    without that person.
 
     Every argument is optional. ``llm`` defaults to the session's own model and
     ``known`` to the agent's instructions, so ``Learner()`` is enough. ``llm``
     can be a LiveKit LLM or a LiveKit Inference model name such as
     "openai/gpt-4.1-mini". ``scope`` says what is worth learning.
     ``redactor`` masks the call before the model and the store see it.
-    ``store`` keeps suggestions between calls (a SQLite file by default, see
-    ``SQLiteStore``). ``on_suggestion`` is told each new suggestion, and each
-    open one heard again.
+    ``store`` keeps suggestions between calls: a postgresql:// URL, a SQLite file
+    (the default) or your own ``Store``. ``on_suggestion`` is told each new
+    suggestion, and each one heard again that still waits for a person.
+    ``teach=False`` leaves the agent's instructions alone, for when approved
+    answers go to your knowledge base instead.
     """
 
     def __init__(
@@ -125,14 +172,16 @@ class Learner:
         redactor: Redactor | None = None,
         store: Store | str | None = None,
         on_suggestion: OnSuggestion | None = None,
+        teach: bool = True,
         timeout: float = 60.0,
     ) -> None:
         self._llm = llm
         self._known = known
         self._scope = scope
         self._redactor = redactor
-        self._store: Store = store if isinstance(store, Store) else SQLiteStore(store)
+        self._store: Store = store if isinstance(store, Store) else open_store(store)
         self._on_suggestion = on_suggestion
+        self._teach = teach
         self._timeout = timeout
 
     @property
@@ -148,8 +197,9 @@ class Learner:
         return session.llm if isinstance(session.llm, lk.LLM) else None
 
     def attach(self, ctx: JobContext, session: AgentSession[Any]) -> None:
-        """Start keeping this call's turns. Call it after ``session.start``, so
-        your session stays the job's main one."""
+        """Give the agent its approved answers and start keeping this call's
+        turns. Call it after ``session.start``, so your session stays the job's
+        main one."""
         known = self._known if self._known is not None else _instructions(session)
         call = _Call(self, session, self._model(session), known)
         _CALLS[ctx.job.id] = call
@@ -164,9 +214,16 @@ class Learner:
         # (StopResponse) never adds the caller's words to its history.
         on_heard = _keeper(call, "caller", caller)
 
+        def spawn(work: Awaitable[Any]) -> None:
+            task = asyncio.ensure_future(work)
+            call.tasks.add(task)
+            task.add_done_callback(call.tasks.discard)
+
         def on_item(ev: Any) -> None:
             item = ev.item
-            if isinstance(item, lk.ChatMessage) and item.role == "assistant":
+            if isinstance(item, lk.AgentHandoff) and call.answers:
+                spawn(self._give(call))
+            elif isinstance(item, lk.ChatMessage) and item.role == "assistant":
                 text = item.text_content or ""
                 if text.strip():
                     call.heard.append(_Heard(Turn("agent", text), item.created_at))
@@ -181,13 +238,30 @@ class Learner:
                 log.error("learning: could not listen (%s)", type(e).__name__)
 
         def on_joined(p: rtc.RemoteParticipant) -> None:
-            task = asyncio.create_task(listen(p))
-            call.tasks.add(task)
-            task.add_done_callback(call.tasks.discard)
+            spawn(listen(p))
 
         ctx.room.on("participant_connected", on_joined)
         for p in ctx.room.remote_participants.values():
             on_joined(p)
+        if self._teach:
+            spawn(self._load(call))
+
+    async def _load(self, call: _Call) -> None:
+        """Read the approved answers, for the agent now and any it hands off to."""
+        try:
+            kept = await self.store.recent(APPROVED_LIMIT, "approved")
+        except Exception as e:  # the call goes on without them
+            log.error("learning: no approved answers (%s)", type(e).__name__)
+            return
+        call.answers = approved_answers(kept)
+        if call.answers:
+            await self._give(call)
+
+    async def _give(self, call: _Call) -> None:
+        try:
+            await _teach(call.session.current_agent, call.answers)
+        except Exception as e:
+            log.error("learning: could not add the answers (%s)", type(e).__name__)
 
     async def _maybe_listen(
         self, ctx: JobContext, call: _Call, p: rtc.RemoteParticipant
@@ -252,7 +326,8 @@ class Learner:
     async def _learn(self, ctx: JobContext, call: _Call) -> None:
         heard = sorted(call.heard, key=lambda h: h.at)
         turns = [h.turn for h in heard]
-        if not any(t.speaker == "teammate" for t in turns):
+        spoke = {t.speaker for t in turns}
+        if "teammate" not in spoke and not {"caller", "agent"} <= spoke:
             return
         if call.model is None:
             log.warning("learning: no LLM to learn with; pass Learner(llm=...)")
@@ -264,7 +339,7 @@ class Learner:
         learned = await learn(
             turns,
             llm=call.model,
-            known=call.known,
+            known=call.known + call.answers,
             scope=self._scope,
             past=await store.recent(PAST_LIMIT),
             call=ctx.job.id,
@@ -273,8 +348,8 @@ class Learner:
         for s in learned.new:
             told.append(await store.add(s))
         for s in learned.repeats:
-            kept = await store.add_quote(s.id, s.quotes[-1])
-            if kept is not None and kept.status == "open":
+            kept = await store.add_quote(s.id, s.quotes[-1], s.answer)
+            if kept is not None and kept.status in ("open", "unanswered"):
                 told.append(kept)
         log.info(
             "learning: %d new, %d heard again, %d left out",

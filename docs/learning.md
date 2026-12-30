@@ -1,9 +1,10 @@
-# Learning from your team: `shipvoice.learning`
+# Learning what your agent could not answer: `shipvoice.learning`
 
-When a teammate joins a call and answers what the agent could not, the question and their answer become a suggestion,
-with the teammate's exact words. A question asked again on a later call is merged into the same suggestion. What the
-agent already knows, and one-time favours such as moving one caller's booking, are left out. Nothing reaches the agent
-until a person approves it.
+When a caller asks something your agent cannot answer, the question is kept, with the caller's exact words. You answer
+it with one command, and from the next call your agent has the answer. If a teammate was on the call and answered it,
+their answer is kept too, and you only approve it. The same question asked again is merged. What the agent already
+knows, and one-time favours such as moving one caller's booking, are left out. Nothing reaches the agent until a person
+approves it.
 
 ```bash
 pip install "shipvoice[learning]"
@@ -38,15 +39,50 @@ name. With it, the call is masked first, the caller's and teammates' names inclu
 `attach` goes after `session.start`. `at_end` runs your own function first, then learns from the call.
 `save` must be a module-level function, because LiveKit sends it to the job's process by pickling.
 
-## How it hears the teammate
+## Answer and approve
+
+```console
+$ shipvoice-sdk learning
+2 waiting. Enter skips, q stops.
+
+What are your hours?  (1 call)
+  Teammate: "nine to five"
+  Answer: Nine to five.
+  [a]pprove [e]dit [r]eject: a
+  Approved.
+
+Is there parking?  (3 calls)
+  Caller: "is there anywhere to park"
+  Type the answer, or [r]eject: Free, behind the building.
+  Approved.
+
+Your agent uses this from its next call.
+```
+
+There is nothing to paste and nothing to redeploy. `shipvoice-sdk learning --approved` changes an answer or takes it
+away. The command reads the same `SHIPVOICE_LEARNING_URL` as your agent; to take it from a file, run
+`uv run --env-file .env.local shipvoice-sdk learning`.
+
+At the start of each call, `attach` adds the 100 most recently asked approved answers to the agent's instructions, and to those of
+any agent it hands off to. Past 100, or when answers belong in your knowledge base, pass `teach=False` and move them
+there from `learner.store`.
+
+To approve from your own page or a Slack button instead:
+
+```python
+await learner.store.decide(suggestion.id, "approved", "Free, behind the building.")
+```
+
+## How it learns
 
 LiveKit's session listens to one person: the caller. `attach` starts a second session for each person who joins after
 the caller, which only turns their speech into text and never speaks, using your session's speech-to-text. The caller's
 words come from the main session's transcript, so they are kept even while your agent stays quiet after a handoff.
 
-When the call ends, a call with no teammate turns is done: no model call, no cost. Otherwise one model call reads the
-call, what the agent knows and the 50 newest suggestions so far. Each answer it returns must quote the teammate word
-for word. The quote is checked in code against what the teammate said, and an answer without one is left out.
+When the call ends, one model call reads it, with what the agent knows and the 50 newest questions so far. It adds
+nothing to the time your agent takes to reply. Each question must quote the caller, and each answer the teammate, word
+for word. The quote is checked in code against what they said, and anything without one is left out. A call the caller
+never spoke on makes no model call.
 
 ## Settings
 
@@ -56,36 +92,36 @@ Learner(
     known=INSTRUCTIONS,  # what the agent already knows
     scope="Office facts: hours, fees, parking.",
     redactor=LocalRedactor(),  # from shipvoice[redact]: mask the call first
-    store=MyStore(),  # where suggestions are kept
+    store="postgresql://...",  # where suggestions are kept, or your own Store
     on_suggestion=tell_team,  # async (ctx, suggestion)
+    teach=False,  # don't add approved answers to the instructions
 )
 ```
 
 Every argument is optional. Redaction is off unless you pass `redactor`; with it, the model and the store only see
-the masked call. If an answer holds a
-mask such as `[ADDRESS]`, the suggestion comes back with `needs_person=True` so a person fills it in.
+the masked call. `needs_person` is true for a suggestion with no answer yet, or whose answer holds a mask such as
+`[ADDRESS]`: a person fills it in. Until then it never reaches the agent, even if approved.
 
-`on_suggestion` is told each new suggestion, and each open one heard again. A suggestion carries `question`, `answer`,
-`quotes` (each with the teammate's words as they were transcribed, and the call's job id) and `status`. Show the quotes
-next to the answer wherever a person approves it.
+`on_suggestion` is told each new suggestion, and each one heard again that still waits for a person: a good place for a
+Slack message. A suggestion carries `question`, `answer`, `quotes` (each with the words as they were transcribed, who
+said them, and the call's job id) and `status`: `unanswered`, `open`, `approved` or `rejected`. Show the quotes next to
+the answer wherever a person approves it.
 
 ## Where suggestions are kept
 
-By default, a SQLite file, `learning.db` in the working directory, or the path in `SHIPVOICE_LEARNING_URL`
-(`sqlite:///path/learning.db`). It keeps suggestions and quotes, never transcripts.
+Set `SHIPVOICE_LEARNING_URL` for your agent and wherever you run the command:
 
-A SQLite file suits one agent machine that keeps its disk. If your agent's container is replaced on each deploy, the
-file goes with it: write your own `Store` with four methods (`recent`, `add`, `add_quote`, `decide`) to keep them in
-your database.
+| Your agent runs on | Use |
+| --- | --- |
+| Your laptop, or one server that keeps its disk | Nothing to set: a SQLite file, `learning.db`, in the working directory |
+| LiveKit Cloud, containers, or more than one server | `postgresql://...`, any Postgres such as Neon or Supabase |
 
-To approve or reject a suggestion:
+A deploy starts new containers, and a file in the old ones goes with them. On Postgres, two tables,
+`shipvoice_learning_suggestions` and `shipvoice_learning_quotes`, are made on first use, so the user in the URL needs to
+be able to create tables once. Suggestions and quotes are kept, never transcripts. For another database, pass your own
+`Store` with four methods: `recent`, `add`, `add_quote` and `decide`.
 
-```python
-await learner.store.decide(suggestion.id, "approved")
-```
-
-A rejected suggestion stays in the store, so it is not suggested again. Approving one does not change your agent:
-add the answer to your instructions or knowledge base yourself.
+A rejected suggestion stays in the store, so it is not suggested again.
 
 ## Past calls
 
@@ -103,16 +139,21 @@ learned = await learn(
     llm=model,
     known=INSTRUCTIONS,
 )
-learned.new  # suggestions not seen before
+learned.new  # answered by a teammate, or still unanswered
 learned.repeats  # earlier ones heard again, with the new quote added
 learned.left_out  # each with a reason: known, one_time, out_of_scope or no_quote
 ```
 
 ## Limits
 
-- The agent's job must stay in the room after the teammate joins. If it leaves, there is nothing to hear. LiveKit's own
-  warm transfer has the agent leave once the teammate and caller are joined, so after that nothing is heard.
-- A plain SIP transfer (REFER) sends the caller out of LiveKit, so those calls cannot be learned from.
+- To hear a teammate's answer, the agent's job must stay in the room after they join. In LiveKit's warm transfer guide
+  the agent leaves then, and a plain SIP transfer (REFER) takes the caller out of LiveKit. On those calls the question
+  is still kept, and you answer it yourself.
+- Whether a question went unanswered is the model's judgement. Reject what it should not have kept, and it stays away.
+- Approved answers are read in the moment after `attach`. If the database is slow or down, the call starts, or goes on,
+  without them.
+- If your code replaces the agent's instructions during a call (`update_instructions`), the approved answers go with
+  the old ones.
 - Each teammate adds a speech-to-text stream for the rest of the call.
 - The agent must join the room before the teammate, or LiveKit may take the teammate for the caller.
 - Callers and teammates are transcribed after the handoff: your call notice has to cover that.

@@ -1,4 +1,4 @@
-"""learn(): one model call reads a finished call and finds what a teammate taught."""
+"""learn(): one model call reads a finished call and finds what the agent could not answer."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from livekit.agents import llm as lk
 
 from shipvoice.redact import Turn
 
-Status = Literal["open", "approved", "rejected"]
+Status = Literal["unanswered", "open", "approved", "rejected"]
 Reason = Literal["known", "one_time", "out_of_scope", "no_quote"]
 
 #: At most this many earlier suggestions go to the model, newest first, so the
@@ -26,18 +26,20 @@ _MASK = re.compile(r"\[[A-Z][A-Z_ ]*\]|<redaction\b")
 
 @dataclass(frozen=True)
 class Quote:
-    """A teammate's words, exactly as they were said, and the call they came from."""
+    """Words exactly as they were said, the call they came from, and who said
+    them: a "teammate" who answered, or a "caller" whose question nobody did."""
 
     text: str
     call: str = ""
+    speaker: str = "teammate"
 
 
 @dataclass(frozen=True)
 class Suggestion:
-    """A question callers ask and the answer a teammate gave, for a person to approve.
+    """A question callers ask and the answer to it, for a person to approve.
 
-    ``needs_person`` is true when the answer holds a mask such as [ADDRESS]:
-    a person fills it in, the model never guesses it.
+    ``unanswered`` means nobody answered it yet, so ``answer`` is empty.
+    ``open`` means a teammate did, and a person has not looked at it yet.
     """
 
     question: str
@@ -45,14 +47,19 @@ class Suggestion:
     quotes: tuple[Quote, ...] = ()
     id: str = ""
     status: Status = "open"
-    needs_person: bool = False
+
+    @property
+    def needs_person(self) -> bool:
+        """The answer is missing, or holds a mask such as [ADDRESS]: a person
+        fills it in, the model never guesses it."""
+        return not self.answer.strip() or bool(_MASK.search(self.answer))
 
 
 @dataclass(frozen=True)
 class LeftOut:
     """A question that was answered but is not worth learning, and why:
     the agent already ``known`` it, it was a ``one_time`` favour, it is
-    ``out_of_scope``, or the teammate's words could not be found (``no_quote``)."""
+    ``out_of_scope``, or the words it rests on were never said (``no_quote``)."""
 
     question: str
     reason: Reason
@@ -61,7 +68,8 @@ class LeftOut:
 @dataclass(frozen=True)
 class Learned:
     """What one call taught: new suggestions, earlier ones heard again (with the
-    new quote added), and what was left out."""
+    new quote added, and the answer if a teammate has now given one), and what
+    was left out."""
 
     new: list[Suggestion] = field(default_factory=list)
     repeats: list[Suggestion] = field(default_factory=list)
@@ -69,24 +77,33 @@ class Learned:
 
 
 PROMPT = """\
-You read one finished phone call between a caller, an AI agent and a teammate \
-who joined to help. Find each question the caller asked that the agent could not \
-answer and a teammate answered.
+You read one finished phone call between a caller and an AI agent. A teammate may \
+have joined to help. Find each question the caller asked that the agent could not answer.
 
-For each one give:
+If a teammate answered it, put it in "found":
 - question: the question in general words, with no names or details of this caller
 - answer: the answer the agent should give next time
 - quote: the teammate's words that give the answer, copied exactly from one teammate line
-- same_as: the id of an earlier suggestion that asks the same thing, or null
+- same_as: the id of an earlier question that asks the same thing, or null
+
+If nobody answered it, put it in "unanswered":
+- question: as above
+- quote: the caller's words that ask it, copied exactly from one caller line
+- same_as: as above
+
+A question is unanswered when the agent said it did not know, could not say, or would \
+have someone get back to the caller, or when it gave no answer. A question the agent \
+did answer is not unanswered, and neither is small talk or a request the agent carried out.
 
 Leave a question out, with a reason, when:
 - known: the agent's instructions already answer it
 - one_time: the answer only fits this caller, such as a favour, an exception or their own booking
 - out_of_scope: it is outside the scope
 
-Never guess a fact the teammate did not say. Keep masks such as [ADDRESS] as they are.
+Never guess a fact nobody said. Keep masks such as [ADDRESS] as they are.
 Reply with JSON only:
 {"found": [{"question": "", "answer": "", "quote": "", "same_as": null}],
+ "unanswered": [{"question": "", "quote": "", "same_as": null}],
  "left_out": [{"question": "", "reason": ""}]}"""
 
 
@@ -96,13 +113,13 @@ def _tokens(text: str) -> list[tuple[str, int, int]]:
     ]
 
 
-def _runs(turns: Sequence[Turn]) -> list[str]:
-    """Each run of teammate turns with no caller or agent turn between them,
-    joined with a space: speech-to-text often ends a turn at every sentence."""
+def _runs(turns: Sequence[Turn], speaker: str) -> list[str]:
+    """Each run of one speaker's turns with nobody else's between them, joined
+    with a space: speech-to-text often ends a turn at every sentence."""
     runs: list[str] = []
     joined: list[str] = []
     for t in turns:
-        if t.speaker == "teammate":
+        if t.speaker == speaker:
             joined.append(t.text.strip())
         elif joined:
             runs.append(" ".join(joined))
@@ -112,17 +129,17 @@ def _runs(turns: Sequence[Turn]) -> list[str]:
     return runs
 
 
-def quoted(quote: str, turns: Sequence[Turn]) -> str | None:
-    """The teammate's own words that the quote matches, cut from what they said
-    exactly as it was transcribed, or None if no teammate said them. A quote can
-    run over several teammate turns in a row, never over a caller or agent turn.
+def quoted(quote: str, turns: Sequence[Turn], speaker: str = "teammate") -> str | None:
+    """The speaker's own words that the quote matches, cut from what they said
+    exactly as it was transcribed, or None if they never said them. A quote can
+    run over several of their turns in a row, never over somebody else's.
     Case and punctuation are ignored when matching, since speech-to-text varies
     on both, and kept in what is returned."""
     want = [w for w, _, _ in _tokens(quote)]
     if not want:
         return None
     n = len(want)
-    for text in _runs(turns):
+    for text in _runs(turns, speaker):
         got = _tokens(text)
         for i in range(len(got) - n + 1):
             if [w for w, _, _ in got[i : i + n]] == want:
@@ -144,7 +161,7 @@ def _payload(
     return (
         f"Agent instructions:\n<known>\n{known or '(none)'}\n</known>\n\n"
         f"Scope: {scope or 'anything the agent should know to answer callers'}\n\n"
-        f"Earlier suggestions:\n{earlier}\n\n"
+        f"Earlier questions:\n{earlier}\n\n"
         f"Call:\n{call}"
     )
 
@@ -180,53 +197,67 @@ async def learn(
     past: Sequence[Suggestion] = (),
     call: str = "",
 ) -> Learned:
-    """Find what teammates taught in one call.
+    """Find what one call can teach the agent.
 
     turns are the call's turns in order, with speakers "caller", "agent" and
     "teammate". past are earlier suggestions (the newest ``PAST_LIMIT`` are
-    used), so a question heard again comes back in ``repeats``. A call with no
-    teammate turns costs nothing: no model call is made. Every quote is checked
-    word for word against the teammate's turns before it is returned.
+    used), so a question heard again comes back in ``repeats``. A call in which
+    the caller and the agent did not both speak, and no teammate did, costs
+    nothing: no model call is made. Every quote is checked word for word against
+    what its speaker said before it is returned.
     """
-    if not any(t.speaker == "teammate" and t.text.strip() for t in turns):
+    spoke = {t.speaker for t in turns if t.text.strip()}
+    if "teammate" not in spoke and not {"caller", "agent"} <= spoke:
         return Learned()
     past = list(past)[:PAST_LIMIT]
     by_id = {s.id: s for s in past if s.id}
+    by_question = {s.question.casefold(): s for s in past if s.id}
     reply = _parse(await _ask(llm, _payload(turns, known, scope, past)))
 
     learned = Learned()
-    for item in reply.get("left_out") or []:
-        if not isinstance(item, dict):
-            continue
-        question = str(item.get("question") or "").strip()
-        reason = str(item.get("reason") or "")
+
+    def items(key: str) -> list[dict[str, Any]]:
+        rows = reply.get(key)
+        return (
+            [i for i in rows if isinstance(i, dict)] if isinstance(rows, list) else []
+        )
+
+    def said(item: dict[str, Any], key: str) -> str:
+        return str(item.get(key) or "").strip()
+
+    for item in items("left_out"):
+        question, reason = said(item, "question"), said(item, "reason")
         if question and reason in _REASONS:
             learned.left_out.append(LeftOut(question, reason))  # type: ignore[arg-type]
 
-    for item in reply.get("found") or []:
-        if not isinstance(item, dict):
-            continue
-        question = str(item.get("question") or "").strip()
-        answer = str(item.get("answer") or "").strip()
-        quote = str(item.get("quote") or "").strip()
-        if not question or not answer:
-            continue
-        words = quoted(quote, turns)
+    def keep(item: dict[str, Any], speaker: str, answer: str) -> None:
+        question = said(item, "question")
+        if not question:
+            return
+        words = quoted(said(item, "quote"), turns, speaker)
         if words is None:
             learned.left_out.append(LeftOut(question, "no_quote"))
-            continue
-        heard = Quote(words, call)
-        same = str(item.get("same_as") or "").strip().strip("[]").strip()
-        earlier = by_id.get(same)
-        if earlier is not None:
-            learned.repeats.append(replace(earlier, quotes=(*earlier.quotes, heard)))
-        else:
+            return
+        heard = Quote(words, call, speaker)
+        same = said(item, "same_as").strip("[]").strip()
+        earlier = by_id.get(same) or by_question.get(question.casefold())
+        if earlier is None:
             learned.new.append(
                 Suggestion(
                     question,
                     answer,
                     (heard,),
-                    needs_person=bool(_MASK.search(answer)),
+                    status="open" if answer else "unanswered",
                 )
             )
+            return
+        if answer and earlier.status == "unanswered":
+            earlier = replace(earlier, answer=answer, status="open")
+        learned.repeats.append(replace(earlier, quotes=(*earlier.quotes, heard)))
+
+    for item in items("found"):
+        if answer := said(item, "answer"):
+            keep(item, "teammate", answer)
+    for item in items("unanswered"):
+        keep(item, "caller", "")
     return learned
