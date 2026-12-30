@@ -255,6 +255,41 @@ async def test_a_question_the_agent_answered_is_not_kept(said):
     assert learned.left_out == [LeftOut("Is there parking?", "answered")]
 
 
+async def test_words_the_agent_said_too_are_not_the_teammates_answer():
+    turns = [
+        Turn("caller", "Is there parking near your office?"),
+        Turn("agent", "Yes."),
+        Turn("teammate", "Yes, it's Kai here."),
+    ]
+    asked = row(
+        PARKING,
+        answered=True,
+        quote=PARKING["quote"],
+        answer="Yes.",
+        answer_quote="Yes.",
+    )
+    learned = await learn(turns, llm=Replies(json.dumps({"questions": [asked]})))
+    assert learned.new == []
+    assert learned.left_out == [LeftOut("Is there parking?", "answered")]
+
+
+async def test_a_teammates_answer_without_their_words_is_left_out_as_no_quote():
+    asked = row(PARKING, answered=True, answer="Free.", answer_quote="")
+    learned = await learn(CALL, llm=Replies(json.dumps({"questions": [asked]})))
+    assert learned.left_out == [LeftOut("Is there parking?", "no_quote")]
+
+
+async def test_true_and_false_written_as_strings_count():
+    found = row(
+        PARKING, answered="true", answer="Free.", answer_quote="there's free parking"
+    )
+    off = {**found, "question": "Who won?", "in_scope": "False"}
+    model = Replies(json.dumps({"questions": [found, off]}))
+    learned = await learn(CALL, llm=model)
+    assert [(s.answer, s.status) for s in learned.new] == [("Free.", "open")]
+    assert learned.left_out == [LeftOut("Who won?", "out_of_scope")]
+
+
 async def test_a_broken_reply_is_asked_for_once_more():
     model = Replies('{"questions": [{\\"', reply(unanswered=[PARKING]))
     learned = await learn(ALONE, llm=model)

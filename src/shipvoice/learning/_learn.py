@@ -249,27 +249,32 @@ async def learn(
             earlier = replace(earlier, answer=answer, status="open")
         learned.repeats.append(replace(earlier, quotes=(*earlier.quotes, heard)))
 
+    def yes(item: dict[str, Any], key: str) -> bool:
+        return said(item, key).casefold() == "true"  # true, or "true" as a string
+
     rows = reply.get("questions")
     asked = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
     # Answered ones first, so a question asked twice is kept with its answer.
-    asked.sort(key=lambda r: r.get("answered") is not True)
+    asked.sort(key=lambda r: not yes(r, "answered"))
     for item in asked:
         if not (question := said(item, "question")):
             continue
         # The model states facts about each question. What to keep is decided here.
-        answered = item.get("answered") is True
+        answered = yes(item, "answered")
         words = said(item, "answer_quote")
-        by_teammate = answered and quoted(words, turns) is not None
+        by_agent = quoted(words, turns, "agent") is not None
+        # Words both of them said, such as "yes", do not show the teammate answered.
+        by_teammate = answered and not by_agent and quoted(words, turns) is not None
         reason: Reason | None = None
-        if item.get("in_scope") is False:
+        if str(item.get("in_scope")).casefold() == "false":
             reason = "out_of_scope"
-        elif item.get("private") is True or item.get("exception") is True:
+        elif yes(item, "private") or yes(item, "exception"):
             reason = "one_time"
-        elif item.get("in_instructions") is True:
+        elif yes(item, "in_instructions"):
             reason = "known"
         elif answered and not by_teammate:
-            made_up = words and quoted(words, turns, "agent") is None
-            reason = "no_quote" if made_up else "answered"
+            unproven = not by_agent and (words or "teammate" in spoke)
+            reason = "no_quote" if unproven else "answered"
         if reason:
             learned.left_out.append(LeftOut(question, reason))
             continue
