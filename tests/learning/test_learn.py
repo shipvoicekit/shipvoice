@@ -1,0 +1,190 @@
+"""learn() on made-up calls with a stand-in model."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+pytest.importorskip("livekit.agents")
+
+from shipvoice.learning import LeftOut, Quote, Suggestion, learn, said
+from shipvoice.redact import Turn
+from tests.learning.fakes import Replies
+
+CALL = [
+    Turn("caller", "Hi, is there parking near your office?"),
+    Turn("agent", "Let me get someone who knows."),
+    Turn(
+        "teammate",
+        "Hi John, yes, there's free parking behind the building, use the Bay Street entrance.",
+    ),
+    Turn("caller", "And can you move my booking to Friday?"),
+    Turn("teammate", "Sure, I've moved you to Friday at ten."),
+    Turn("caller", "What are your hours?"),
+    Turn("teammate", "We're open nine to five."),
+]
+
+
+def reply(found=(), left_out=()):
+    return (
+        "```json\n"
+        + json.dumps({"found": list(found), "left_out": list(left_out)})
+        + "\n```"
+    )
+
+
+async def test_a_call_with_no_teammate_costs_no_model_call():
+    model = Replies()
+    learned = await learn([Turn("caller", "Hi"), Turn("agent", "Hello")], llm=model)
+    assert learned.new == [] and model.seen == []
+
+
+async def test_a_question_a_teammate_answered_becomes_a_suggestion_with_their_words():
+    model = Replies(
+        reply(
+            found=[
+                {
+                    "question": "Is there parking near the office?",
+                    "answer": "Yes, free parking behind the building. Use the Bay Street entrance.",
+                    "quote": "there's free parking behind the building, use the Bay Street entrance",
+                    "same_as": None,
+                }
+            ],
+            left_out=[
+                {"question": "Can my booking move to Friday?", "reason": "one_time"},
+                {"question": "What are your hours?", "reason": "known"},
+            ],
+        )
+    )
+    learned = await learn(
+        CALL, llm=model, known="We are open nine to five.", call="AJ_1"
+    )
+    assert learned.new == [
+        Suggestion(
+            "Is there parking near the office?",
+            "Yes, free parking behind the building. Use the Bay Street entrance.",
+            (
+                Quote(
+                    "there's free parking behind the building, use the Bay Street entrance",
+                    "AJ_1",
+                ),
+            ),
+        )
+    ]
+    assert learned.left_out == [
+        LeftOut("Can my booking move to Friday?", "one_time"),
+        LeftOut("What are your hours?", "known"),
+    ]
+    sent = model.seen[0]
+    assert "We are open nine to five." in sent and "teammate: Hi John" in sent
+
+
+async def test_a_quote_the_teammate_never_said_is_left_out():
+    model = Replies(
+        reply(
+            found=[
+                {
+                    "question": "Do you validate parking?",
+                    "answer": "Yes, we validate.",
+                    "quote": "we validate parking",
+                    "same_as": None,
+                }
+            ]
+        )
+    )
+    learned = await learn(CALL, llm=model)
+    assert learned.new == []
+    assert learned.left_out == [LeftOut("Do you validate parking?", "no_quote")]
+
+
+async def test_words_only_the_caller_said_do_not_count_as_a_quote():
+    assert not said("is there parking near your office", CALL)
+    assert said("Free parking, behind the BUILDING", CALL)
+    assert not said("", CALL)
+
+
+async def test_a_question_heard_before_adds_a_quote_to_that_suggestion():
+    earlier = Suggestion(
+        "Is there parking?",
+        "Yes, behind the building.",
+        (Quote("parking out back", "AJ_0"),),
+        id="7",
+    )
+    model = Replies(
+        reply(
+            found=[
+                {
+                    "question": "Is there parking near the office?",
+                    "answer": "Yes.",
+                    "quote": "free parking behind the building",
+                    "same_as": "7",
+                }
+            ]
+        )
+    )
+    learned = await learn(CALL, llm=model, past=[earlier], call="AJ_1")
+    assert learned.new == []
+    assert learned.repeats == [
+        Suggestion(
+            "Is there parking?",
+            "Yes, behind the building.",
+            (
+                Quote("parking out back", "AJ_0"),
+                Quote("free parking behind the building", "AJ_1"),
+            ),
+            id="7",
+        )
+    ]
+    assert "[7] Is there parking?" in model.seen[0]
+
+
+async def test_an_unknown_earlier_id_is_a_new_suggestion():
+    model = Replies(
+        reply(
+            found=[
+                {
+                    "question": "Hours?",
+                    "answer": "Nine to five.",
+                    "quote": "nine to five",
+                    "same_as": "99",
+                }
+            ]
+        )
+    )
+    learned = await learn(CALL, llm=model)
+    assert [s.question for s in learned.new] == ["Hours?"]
+
+
+async def test_an_answer_with_a_mask_needs_a_person():
+    masked = [
+        Turn("caller", "Where are you?"),
+        Turn("teammate", "We're at [ADDRESS], second floor."),
+    ]
+    model = Replies(
+        reply(
+            found=[
+                {
+                    "question": "Where is the office?",
+                    "answer": "At [ADDRESS], second floor.",
+                    "quote": "at [ADDRESS], second floor",
+                    "same_as": None,
+                }
+            ]
+        )
+    )
+    learned = await learn(masked, llm=model)
+    assert learned.new[0].needs_person
+
+
+async def test_left_out_reasons_the_model_made_up_are_dropped():
+    model = Replies(
+        reply(left_out=[{"question": "Hours?", "reason": "boring"}, "nonsense"])
+    )
+    learned = await learn(CALL, llm=model)
+    assert learned.left_out == []
+
+
+async def test_a_reply_that_is_not_json_fails_loudly():
+    with pytest.raises(ValueError):
+        await learn(CALL, llm=Replies("I could not find anything."))

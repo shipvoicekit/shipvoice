@@ -38,6 +38,7 @@ agent and add only the parts you need.
 | | [SIP line](#sip-line) | Answers and places calls on a SIP login (a PBX extension) with your agent | `sipline` |
 | **Knowing** | [Memory](#memory) | Remembers each caller between calls | `mem0`, `zep` |
 | | [Knowledge](#knowledge) | Answers from your own documents | `notion`, `google-drive` |
+| | [Learning](#learning) | Turns what a teammate answered on a call into a suggestion to approve | `learning` |
 | | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector`, `pinecone`, `weaviate`, `turbopuffer`, `zilliz`, `mongodb`, `elastic`, `redis`, `azure-search`, `vectorize` |
 | **Keeping** | [Storage and cache](#storage-and-cache) | Keeps files in your bucket and answers in your cache | `s3`, `cache` |
 | | [Transcript redaction](#transcript-redaction) | Masks SINs, cards, phones and names before a transcript is kept | `redact` |
@@ -344,6 +345,30 @@ async def entrypoint(ctx): ...
 ```
 
 [Read about transcript redaction](https://docs.shipvoice.dev/redact).
+
+## Learning
+
+When a teammate joins a call and answers what the agent could not, the question and the answer become a suggestion,
+with the teammate's exact words, for a person to approve. Repeats are merged, and what the agent already knows or a
+one-time favour is left out. A call with no teammate costs nothing.
+
+```sh
+pip install "shipvoice[learning]"
+```
+
+```python
+from shipvoice.learning import Learner
+
+learner = Learner()  # your session's model, your agent's instructions
+
+
+@server.rtc_session(agent_name="front-desk", on_session_end=learner.at_end())
+async def entrypoint(ctx):
+    await session.start(agent=FrontDesk(), room=ctx.room)
+    learner.attach(ctx, session)
+```
+
+[Read about learning](https://docs.shipvoice.dev/learning).
 
 ## Plugins
 

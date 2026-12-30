@@ -4782,6 +4782,9 @@ groq = [
 inworld = [
     { name = "livekit-plugins-inworld" },
 ]
+learning = [
+    { name = "livekit-agents" },
+]
 livekit = [
     { name = "livekit-agents" },
 ]
@@ -5022,6 +5025,7 @@ requires-dist = [
     { name = "google-crc32c", marker = "python_full_version >= '3.12' and extra == 'cloudflare'", specifier = "==1.9.1" },
     { name = "httpx", specifier = ">=0.28.1,<1" },
     { name = "livekit-agents", marker = "extra == 'daily'", specifier = ">=1.9.2,<1.10" },
+    { name = "livekit-agents", marker = "extra == 'learning'", specifier = ">=1.9.1,<2" },
     { name = "livekit-agents", marker = "extra == 'livekit'", specifier = ">=1.9.1,<2" },
     { name = "livekit-agents", marker = "extra == 'queue'", specifier = ">=1.9.1,<2" },
     { name = "livekit-agents", marker = "extra == 'registers'", specifier = ">=1.9.1,<2" },
@@ -5126,7 +5130,7 @@ requires-dist = [
     { name = "shipvoice", extras = ["groq"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["instantly"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["inworld"], marker = "extra == 'models'" },
-    { name = "shipvoice", extras = ["livekit", "serve", "plugins", "models", "anysfu", "registers", "queue", "livekit-cloud", "sipline", "redact"], marker = "extra == 'all'" },
+    { name = "shipvoice", extras = ["livekit", "serve", "plugins", "models", "anysfu", "registers", "queue", "livekit-cloud", "sipline", "redact", "learning"], marker = "extra == 'all'" },
     { name = "shipvoice", extras = ["lmnt"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["mem0"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["meta"], marker = "extra == 'models'" },
@@ -5177,7 +5181,7 @@ requires-dist = [
     { name = "xdk", marker = "extra == 'x'", specifier = "==0.14.0" },
     { name = "zep-cloud", marker = "extra == 'zep'", specifier = "==4.2.0" },
 ]
-provides-extras = ["livekit", "serve", "attio", "bigin", "azure-search", "cache", "calcom", "discord", "elastic", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "mongodb", "pinecone", "turbopuffer", "weaviate", "zilliz", "qdrant", "redis", "s3", "setmore", "slack", "teams", "treg", "twilio", "vectorize", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "dispatch", "anysfu", "registers", "queue", "sipline", "redact", "all"]
+provides-extras = ["livekit", "serve", "attio", "bigin", "azure-search", "cache", "calcom", "discord", "elastic", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "mongodb", "pinecone", "turbopuffer", "weaviate", "zilliz", "qdrant", "redis", "s3", "setmore", "slack", "teams", "treg", "twilio", "vectorize", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "dispatch", "anysfu", "registers", "learning", "queue", "sipline", "redact", "all"]
 
 [[package]]
 name = "six"

@@ -127,7 +127,7 @@ anysfu = ["shipvoice[cloudflare,daily,dispatch]"]
 # Registers: a LiveKit agent that speaks in the register the caller, the topic and
 # the moment call for. LiveKit Agents 1.9.1 brings the decision models it can use.
 registers = ["livekit-agents>=1.9.1,<2"]
-# Learning from your team: hears teammates who join a call (shipvoice.learning).
+# Learning from your team: what a teammate answered on a call becomes a suggestion.
 learning = ["livekit-agents>=1.9.1,<2"]
 # The call queue: hold music and a place in line, one Redis for several servers, and
 # its JSON server.
@@ -138,7 +138,7 @@ queue = ["livekit-agents>=1.9.1,<2", "redis>=5.3.1,<9", "fastapi>=0.135.0,<1", "
 sipline = ["fastapi>=0.112.2,<1", "livekit-api>=2.0.1,<3", "aiosipua==0.7.1"]
 # Transcript redaction in this process: the WebAssembly redactor in wasmtime.
 redact = ["wasmtime==51.0.0"]
-all = ["shipvoice[livekit,serve,plugins,models,anysfu,registers,queue,livekit-cloud,sipline,redact]"]
+all = ["shipvoice[livekit,serve,plugins,models,anysfu,registers,queue,livekit-cloud,sipline,redact,learning]"]
 
 [project.urls]
 Repository = "https://github.com/shipvoicekit/shipvoice"
@@ -280,6 +280,7 @@ packages = [
     "shipvoice.isolation",
     "shipvoice.sipline",
     "shipvoice.redact",
+    "shipvoice.learning",
 ]
 mypy_path = "src"
 namespace_packages = true
