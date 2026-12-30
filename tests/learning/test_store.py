@@ -180,3 +180,23 @@ async def test_once_the_tables_exist_a_call_needs_no_lock_and_no_right_to_create
         await admin.execute(f"drop owned by {role}")
         await admin.execute(f"drop role {role}")
         await admin.close()
+
+
+async def test_another_answer_waits_beside_the_approved_one_until_a_person_decides(
+    store,
+):
+    kept = await store.add(Suggestion("Parking?", "Free."))
+    await store.decide(kept.id, "approved")
+    same = await store.add_quote(kept.id, Quote("free", "AJ_1"), "Free.")
+    assert not same.waits
+    again = await store.add_quote(kept.id, Quote("five now", "AJ_2"), "Five dollars.")
+    assert (again.status, again.answer) == ("approved", "Free.")
+    assert again.newer == "Five dollars." and again.waits
+    assert await store.recent(10, "approved") == [again]
+    later = await store.add_quote(kept.id, Quote("parking", "AJ_3", "caller"))
+    assert later.newer == "Five dollars."
+    old = await store.decide(kept.id, "approved")
+    assert (old.answer, old.newer) == ("Free.", "")
+    await store.add_quote(kept.id, Quote("five now", "AJ_4"), "Five dollars.")
+    new = await store.decide(kept.id, "approved", "Five dollars.")
+    assert (new.answer, new.newer, new.waits) == ("Five dollars.", "", False)

@@ -39,16 +39,18 @@ class Store(Protocol):
         self, id: str, quote: Quote, answer: str = ""
     ) -> Suggestion | None:
         """Add a quote to a kept suggestion and return it, or None if it is gone.
-        An answer fills in an ``unanswered`` one, which becomes ``open``; it
-        never replaces an answer that is already there."""
+        An answer fills in an ``unanswered`` one, which becomes ``open``. It
+        never replaces an answer that is already there: on an ``approved`` one, a
+        different answer is kept as ``newer`` until a person decides."""
         ...
 
     async def decide(
         self, id: str, status: Status, answer: str | None = None
     ) -> Suggestion | None:
         """Approve or reject a suggestion, with a person's own answer if given,
-        and return it, or None if it is gone. Raises ValueError, changing
-        nothing, when the answer to approve is missing or still holds a mask."""
+        and return it, or None if it is gone. ``newer`` is cleared: to take it,
+        pass it as the answer. Raises ValueError, changing nothing, when the
+        answer to approve is missing or still holds a mask."""
         ...
 
 
@@ -67,6 +69,7 @@ create table if not exists suggestions (
     question text not null,
     answer text not null,
     status text not null default 'open',
+    newer text not null default '',
     updated real not null
 );
 create table if not exists quotes (
@@ -114,7 +117,7 @@ class SQLiteStore:
 
     def _read(self, db: sqlite3.Connection, id: int) -> Suggestion | None:
         row = db.execute(
-            "select question, answer, status from suggestions where id = ?",
+            "select question, answer, status, newer from suggestions where id = ?",
             (id,),
         ).fetchone()
         if row is None:
@@ -126,7 +129,7 @@ class SQLiteStore:
                 (id,),
             )
         )
-        return Suggestion(row[0], row[1], quotes, str(id), row[2])
+        return Suggestion(row[0], row[1], quotes, str(id), row[2], row[3])
 
     def _recent(self, limit: int, status: Status | None) -> list[Suggestion]:
         with self._connect() as db:
@@ -183,6 +186,11 @@ class SQLiteStore:
                 " where id = ? and status = 'unanswered'",
                 (answer, id),
             )
+            db.execute(
+                "update suggestions set newer = ?"
+                " where id = ? and status = 'approved' and answer <> ?",
+                (answer, id, answer),
+            )
         return True
 
     def _add_quote(self, id: str, quote: Quote, answer: str) -> Suggestion | None:
@@ -193,7 +201,7 @@ class SQLiteStore:
     def _decide(self, id: str, status: Status, answer: str | None) -> Suggestion | None:
         with self._connect() as db:
             db.execute(
-                "update suggestions set status = ?, answer = coalesce(?, answer)"
+                "update suggestions set status = ?, answer = coalesce(?, answer), newer = ''"
                 " where id = ?",
                 (status, answer, int(id)),
             )
@@ -226,6 +234,7 @@ create table if not exists shipvoice_learning_suggestions (
     question text not null,
     answer text not null,
     status text not null default 'open',
+    newer text not null default '',
     updated timestamptz not null default clock_timestamp()
 );
 create table if not exists shipvoice_learning_quotes (
@@ -284,7 +293,8 @@ class PostgresStore:
 
     async def _read(self, db: Any, ids: list[int]) -> list[Suggestion]:
         rows = await db.fetch(
-            "select id, question, answer, status from shipvoice_learning_suggestions"
+            "select id, question, answer, status, newer"
+            " from shipvoice_learning_suggestions"
             " where id = any($1::bigint[])",
             ids,
         )
@@ -302,6 +312,7 @@ class PostgresStore:
                 tuple(quotes[r["id"]]),
                 str(r["id"]),
                 r["status"],
+                r["newer"],
             )
             for r in rows
         }
@@ -320,6 +331,12 @@ class PostgresStore:
             await db.execute(
                 "update shipvoice_learning_suggestions set answer = $2, status = 'open'"
                 " where id = $1 and status = 'unanswered'",
+                id,
+                answer,
+            )
+            await db.execute(
+                "update shipvoice_learning_suggestions set newer = $2"
+                " where id = $1 and status = 'approved' and answer <> $2",
                 id,
                 answer,
             )
@@ -392,7 +409,8 @@ class PostgresStore:
         async with self._connect() as db:
             await db.execute(
                 "update shipvoice_learning_suggestions"
-                " set status = $2, answer = coalesce($3::text, answer) where id = $1",
+                " set status = $2, answer = coalesce($3::text, answer), newer = ''"
+                " where id = $1",
                 int(id),
                 status,
                 answer,

@@ -71,6 +71,20 @@ At the start of each call, `attach` adds the 100 most recently asked approved an
 any agent it hands off to. Past 100, or when answers belong in your knowledge base, pass `teach=False` and move them
 there from `learner.store`.
 
+When a teammate later gives a different answer to an approved question, it comes back to you with both. Your agent
+keeps the old one until you decide:
+
+```console
+Is there parking?  (4 calls)
+  Teammate: "parking is five dollars now"
+  Your agent says: Free, behind the building.
+  New answer: Parking is five dollars.
+  [a]pprove the new one [k]eep the old [e]dit [r]eject both: a
+  Approved.
+```
+
+If you keep the old one, it comes back the next time a teammate says otherwise.
+
 To approve from your own page or a Slack button instead:
 
 ```python
@@ -84,8 +98,9 @@ the caller, which only turns their speech into text and never speaks, using your
 words come from the main session's transcript, so they are kept even while your agent stays quiet after a handoff.
 
 When the call ends, one model call reads it, with what the agent knows and the 50 newest questions so far. It adds
-nothing to the time your agent takes to reply, but it is one model call for every call both sides spoke on (a second if the reply is not valid JSON). Each question must quote the caller, and each answer the teammate, word
-for word. The quote is checked in code against what they said, and anything without one is left out. A call the caller
+nothing to the time your agent takes to reply, but it is one model call for every call both sides spoke on (a second if
+the reply is not valid JSON, and a small one for each approved question a teammate answers again). Each question must
+quote the caller, and each answer the teammate, word for word. The quote is checked in code against what they said, and anything without one is left out. A call the caller
 never spoke on makes no model call.
 
 ## Settings
@@ -108,7 +123,8 @@ the masked call. `needs_person` is true for a suggestion with no answer yet, or 
 
 `on_suggestion` is told each new suggestion, and each one heard again that still waits for a person: a good place for a
 Slack message. A suggestion carries `question`, `answer`, `quotes` (each with the words as they were transcribed, who
-said them, and the call's job id) and `status`: `unanswered`, `open`, `approved` or `rejected`. Show the quotes next to
+said them, and the call's job id) and `status`: `unanswered`, `open`, `approved` or `rejected`. An `approved` one
+with a `newer` answer is waiting too: pass the one you choose to `decide`. Show the quotes next to
 the answer wherever a person approves it.
 
 ## Where suggestions are kept
@@ -155,8 +171,10 @@ learned.left_out  # each with a reason: answered, known, one_time, out_of_scope 
   the agent leaves then, and a plain SIP transfer (REFER) takes the caller out of LiveKit. On those calls the question
   is still kept, and you answer it yourself.
 - Whether a question went unanswered is the model's judgement. Reject what it should not have kept, and it stays away.
-- When a teammate gives a new answer to a question you already approved, the old answer stays and nobody is told. Change
-  it with `shipvoice-sdk learning --approved`.
+- Whether a teammate's answer goes against an approved one is the model's judgement too. For a question that 50 newer
+  ones have pushed back there is no such check, so the same answer in other words can come back to you as a new one.
+- With a redactor, a changed address or phone number is not noticed, because the model only sees a mask. Change it with
+  `shipvoice-sdk learning --approved`.
 - Approved answers are read in the moment after `attach`. If the database is slow or down, the call starts, or goes on,
   without them.
 - If your code replaces the agent's instructions during a call (`update_instructions`), the approved answers go with

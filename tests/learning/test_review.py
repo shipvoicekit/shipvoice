@@ -83,3 +83,24 @@ async def test_a_mask_typed_back_is_not_approved_and_rejecting_teaches_nothing(s
     said = await run(store, "r", "At [ADDRESS].")
     assert "Not approved" in said and "next call" not in said
     assert await store.recent(10, "approved") == []
+
+
+@pytest.mark.parametrize(
+    "typed, status, answer",
+    [
+        (["a"], "approved", "Five dollars."),
+        (["k"], "approved", "Free."),
+        (["e", "Six dollars."], "approved", "Six dollars."),
+        (["r"], "rejected", "Free."),
+    ],
+)
+async def test_a_changed_answer_comes_back_with_both(tmp_path, typed, status, answer):
+    kept = SQLiteStore(str(tmp_path / "learning.db"))
+    one = await kept.add(Suggestion("Parking?", "Free."))
+    await kept.decide(one.id, "approved")
+    await kept.add_quote(one.id, Quote("five now", "AJ_2"), "Five dollars.")
+    said = await run(kept, *typed)
+    assert "Your agent says: Free." in said and "New answer: Five dollars." in said
+    [now] = await kept.recent(10)
+    assert (now.status, now.answer, now.newer) == (status, answer, "")
+    assert "Nothing is waiting" in await run(kept)
