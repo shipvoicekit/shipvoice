@@ -180,8 +180,12 @@ export function Connector({ logo }: ConnectorProps) {
                               checked={box.read_only ?? false}
                               onCheckedChange={(on) =>
                                 void change(
-                                  boxes.setReadOnly!(box.id, on),
-                                  set(box, { read_only: on, can_send: !on }),
+                                  boxes.setReadOnly!(box.id, on)
+                                    .then(() => boxes.list())
+                                    .then((list) =>
+                                      setMine(list.filter((b) => b.mine)),
+                                    ),
+                                  (list) => list,
                                 )
                               }
                             >
