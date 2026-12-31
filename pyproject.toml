@@ -238,6 +238,10 @@ shipvoice-sdk = "shipvoice.sdk.cli:main"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# The model engine's own way to find a model family (shipvoice.decisions).
+[project.entry-points."vllm_srun.families"]
+mobius_fused = "shipvoice.decisions.kernels:MobiusFused"
+
 [tool.hatch.build.targets.wheel]
 # No __init__.py in shipvoice/, shipvoice/plugins/, shipvoice/models/,
 # shipvoice/anysfu/ or shipvoice/anysfu/transports/: other

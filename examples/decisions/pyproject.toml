@@ -8,8 +8,11 @@ dependencies = [
     "shipvoice[mobius]",
     "python-dotenv>=1.0",
     # The model's engine: not on PyPI yet, so it comes from its repository.
-    "vllm-srun",
+    # multimodal: it imports its media readers even for text.
+    "vllm-srun[multimodal]",
     "torch==2.14.1",
+    "triton==3.8.0",
+    "fla-core==0.5.2",
 ]
 
 [tool.uv]

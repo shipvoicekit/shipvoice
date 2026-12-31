@@ -87,3 +87,30 @@ def test_the_environment_picks_the_model(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("SHIPVOICE_DECISION_MODEL", "small@abc")
     monkeypatch.setenv("SHIPVOICE_DECISION_DEVICE", "cpu")
     assert mobius._settings() == ("small@abc", "cpu")
+
+
+def test_the_engine_finds_the_fused_family_and_only_flash_changes() -> None:
+    from dataclasses import dataclass, field
+    from importlib.metadata import entry_points
+
+    pytest.importorskip("vllm_srun")
+    (found,) = entry_points(group="vllm_srun.families", name="mobius_fused")
+    family = found.load()
+    from shipvoice.decisions.kernels import FUSED, fused_spec
+
+    @dataclass(frozen=True)
+    class DType:
+        approximate_kernels: frozenset[str] = frozenset()
+        approximate_accelerators: frozenset[str] = frozenset({"rocm"})
+
+    @dataclass(frozen=True)
+    class Spec:
+        kernel_variants: dict[str, str] = field(default_factory=dict)
+        dtype: DType = DType()
+
+    assert family.name == "mobius_fused"
+    pinned = {"causal_conv1d": "fp64_naive", "gdn_prep": "fp64_naive", "other": "x"}
+    fused = fused_spec(Spec(pinned))
+    assert fused.kernel_variants == {"other": "x"}
+    assert fused.dtype == DType(FUSED, frozenset({"cuda"}))
+    assert fused_spec(Spec()) == Spec()

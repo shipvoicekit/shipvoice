@@ -22,6 +22,8 @@ from livekit.agents import (
 from livekit.agents.inference_runner import _InferenceRunner
 from livekit.agents.llm import _systemone as wire
 
+from shipvoice.registers.engine import MODEL_MOMENTS
+
 DEFAULT_MODEL = "vllm-sr/mobius-1-flash-FP8@1605cd405eba4a812ff7204cc465950428260278"
 _ENGINE = "the decision engine is missing: install vllm-srun as examples/decisions/README.md says"
 
@@ -52,8 +54,17 @@ class _Runner(_InferenceRunner):
 
         name, device = _settings()
         model, _, revision = name.partition("@")
-        config = ModelConfig(model=model, revision=revision or None, device=device)
-        runtime = Runtime(ServeConfig(models=(config,)))
+        fused = device.startswith("cuda") and model.startswith("vllm-sr/mobius-1-flash")
+        config = ModelConfig(
+            model=model,
+            revision=revision or None,
+            device=device,
+            family="mobius_fused" if fused else None,
+        )
+        # Text questions about one turn: no media workers, and no answer is asked for twice.
+        runtime = Runtime(
+            ServeConfig(models=(config,), result_cache_entries=0, media_workers=0)
+        )
         runtime.start(background=False)
         loop = asyncio.new_event_loop()
         threading.Thread(target=loop.run_forever, daemon=True).start()
@@ -61,17 +72,19 @@ class _Runner(_InferenceRunner):
         self._warm_up()
 
     def _warm_up(self) -> None:
-        """The first request of each new size compiles on a GPU, so ask a few sizes now."""
-        for turns in (1, 20):
-            for count in (1, 2, 4):
-                said = "user: Can I book a cleaning for Tuesday?\n" * turns
-                asked = {
-                    f"q{n}": _question("The caller asks to speak with a person.")
-                    for n in range(count)
+        """The first request of each new size compiles on a GPU, so ask those sizes now:
+        what shipvoice.registers asks, and one to four questions on a short and a long text."""
+        turn = "agent: How can I help you today?\ncaller: I need to move my cleaning.\n"
+        asked = {
+            f"moment_{key}": _question(text) for key, text in MODEL_MOMENTS.items()
+        }
+        for said in ("user: hi", turn, turn * 6):
+            for count in range(1, len(asked) + 1):
+                request = {
+                    "state": said,
+                    "questions": dict(list(asked.items())[:count]),
                 }
-                reply = json.loads(
-                    self.run(json.dumps({"state": said, "questions": asked}).encode())
-                )
+                reply = json.loads(self.run(json.dumps(request).encode()))
                 if reply["status"] != 200:
                     raise RuntimeError(f"the decision model did not answer: {reply}")
 

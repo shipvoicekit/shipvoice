@@ -1,0 +1,14 @@
+shipvoice.decisions holds no model weights and no code copied from the projects below,
+all licensed under the Apache License, Version 2.0. It uses them as follows.
+
+MOBIUS-1 Flash (https://huggingface.co/vllm-sr/mobius-1-flash, FP8 weights at
+https://huggingface.co/vllm-sr/mobius-1-flash-FP8), Copyright 2026 The MOBIUS Team. Its
+weights are downloaded from their own repository, under their own LICENSE and NOTICE, which
+credit Qwen3.5-9B (Copyright 2026 Alibaba Cloud).
+
+vllm-srun, the model runtime of vLLM Semantic Router
+(https://github.com/vllm-project/semantic-router), runs the model. kernels.py subclasses
+its MobiusFamily and names its kernel slots.
+
+LiveKit Agents (https://github.com/livekit/agents), Copyright LiveKit, Inc., is the
+framework this module plugs into.
