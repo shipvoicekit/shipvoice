@@ -10,8 +10,8 @@ Each collection is one Moss index. Moss embeds the text itself, with the
 index's own model (`moss-minilm` unless you pass `model=`), so this database
 needs no OpenAI key and ignores `embed=`. Writes go to Moss's cloud. The first
 search of a collection downloads its index into the worker's memory, and from
-then on a search runs there, with no network call: a few milliseconds instead
-of an embedding call plus a database round trip. A loaded index checks the
+then on a search runs there, with no network call: no embedding call and no
+database round trip. A loaded index checks the
 cloud for a newer version every `refresh` seconds, and a write from this
 process loads the new version before the next search.
 
@@ -201,7 +201,7 @@ class Moss(VectorDB):
 
     async def load(self, collection: str) -> None:
         """Download the collection's index into memory now, so the first
-        search doesn't wait for it (about 1.4 s in our test). A collection
+        search doesn't wait for it. A collection
         not made yet is skipped."""
         await self._loaded_now(collection)
 

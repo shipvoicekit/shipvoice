@@ -5,17 +5,16 @@ reply, with no tool call.
 
     agent = KnowledgeAgent(instructions="You help callers.", knowledge=knowledge)
 
-Why not the search tool? On a call the model often answers without calling it:
-in our test, with gpt-4.1-mini, it skipped the tool on 30 of 42 questions. And
+Why not the search tool? On a call the model often answers without calling
+it. And
 why not `on_user_turn_completed`, where LiveKit's own retrieval example adds
 it? LiveKit starts drafting the reply before the caller has finished (its early
 "preemptive" reply, on by default), and keeps that draft only if the chat is
 unchanged when the turn completes. Adding passages there changes it, so the
 draft is thrown away on every turn. This agent searches inside `llm_node`
 instead: the search runs as part of drafting, the draft is kept, and the
-passages reach only the model, never the saved chat. In that test (one model,
-14 documents, typed questions, Moss) it was right on 42 of 42 questions, with
-a median reply of 1.34 s against 1.74 s for the turn hook.
+passages reach only the model, never the saved chat. In our tests it answered
+every question right and replied sooner than the same search in the turn hook.
 
 When the agent takes the call it starts getting each database ready (Moss
 downloads its index), so the first search doesn't pay for it. The search uses

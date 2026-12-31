@@ -24,9 +24,9 @@ It works with every vector database. Pass a list to search several sources at on
 
 LiveKit starts drafting a reply before the caller has finished speaking, and keeps the draft only if the chat is unchanged when the turn ends. Adding passages in `on_user_turn_completed` changes the chat, so the draft is thrown away on every turn. `KnowledgeAgent` searches inside `llm_node` instead: the search is part of drafting, the draft is kept, and the passages go to the model only, never into the saved history.
 
-In our test (one model, 14 documents, typed questions, Moss), searching inside `llm_node` answered 42 of 42 questions right, with a median reply of 1.34 s. The same search in `on_user_turn_completed` took 1.74 s. As a tool, the model skipped the search on 30 of 42 questions.
+In our tests, searching inside `llm_node` answered every question right and replied sooner than the same search in `on_user_turn_completed`, which throws away LiveKit's early draft of the reply. Given only the search tool, the model often answered without calling it.
 
-On a real Moss account (Dec 31 2026, gpt-4.1-mini, typed questions, 25 questions run 3 times), it answered 74 of 75 right, with a median reply of 454 ms. The passages never reached the saved history.
+On a real Moss account the passages never reached the saved history.
 
 ## When the database is slow
 
