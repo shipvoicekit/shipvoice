@@ -145,3 +145,25 @@ def test_a_call_with_next_to_nothing_said_keeps_nothing(monkeypatch, service: Se
 
     asyncio.run(call())
     assert service.made("POST", f"{A}/remember/extract") == []
+
+
+def test_a_long_call_sends_its_last_turns_where_the_agreements_are(
+    monkeypatch, service: Service
+):
+    import shipvoice.memory.memanto.agent as ma
+
+    a_known_caller(service)
+    service.on("POST", f"{A}/remember/extract", {"candidates": []})
+    monkeypatch.setattr(ma, "TURNS", 4)
+    agent = agent_on(monkeypatch, service)
+
+    async def call():
+        await agent.on_enter()
+        for i in range(6):
+            await turn(agent, f"Turn number {i} of a long call")
+        await agent.on_exit()
+
+    asyncio.run(call())
+    (extract,) = service.made("POST", f"{A}/remember/extract")
+    said = [m["content"] for m in extract.body["messages"] if m["role"] == "user"]
+    assert said == [f"Turn number {i} of a long call" for i in (2, 3, 4, 5)]

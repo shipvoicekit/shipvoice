@@ -16,6 +16,7 @@ Memanto's own voice integration uses it.
 from __future__ import annotations
 
 import asyncio
+import collections
 import uuid
 from typing import Any
 
@@ -31,7 +32,8 @@ RECALLED = 10
 NOTES_CHARS = 2000
 #: How many memories a per-turn search adds.
 PER_TURN = 5
-# The most turns, and characters per turn, sent to Memanto to read at the end.
+# The most turns, and characters per turn, sent to Memanto to read at the end:
+# the last ones, as the end of a call holds what was agreed.
 TURNS = 60
 TURN_CHARS = 2000
 # A call where the caller said fewer characters than this keeps nothing.
@@ -62,15 +64,14 @@ class MemantoAgent(MemoryAgent):
     def __init__(self, *, memory_per_turn: bool = False, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._per_turn = memory_per_turn
-        self._said: list[dict[str, str]] = []
+        self._said: collections.deque[dict[str, str]] = collections.deque(maxlen=TURNS)
         self._known: list[MemoryRecord] = []
         self._start: asyncio.Task[str | None] | None = None
         self._learned = False
         self.call_id = uuid.uuid4().hex[:16]
 
     def _heard(self, role: str, text: str) -> None:
-        if len(self._said) < TURNS:
-            self._said.append({"role": role, "content": text[:TURN_CHARS]})
+        self._said.append({"role": role, "content": text[:TURN_CHARS]})
 
     async def on_enter(self) -> None:
         user = self.memory_user()
