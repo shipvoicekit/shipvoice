@@ -1,19 +1,36 @@
 """Mem0Agent: a LiveKit `Agent` that keeps each caller's turns in Mem0 and
 brings back what it knows about them before every reply.
 
-It follows Mem0's own LiveKit guide (https://docs.mem0.ai/integrations/livekit):
-each caller turn is searched against and added to Mem0. Here the user id is the
-caller's own number, the add runs in the background, and only the search holds
-up the reply.
+Each caller turn is added to Mem0 in the background, as Mem0's own LiveKit
+guide (https://docs.mem0.ai/integrations/livekit) does. What Mem0 knows about
+the caller is read once when the call starts (their profile, open issues and
+commitments, and their latest memories), so replies do not wait on it; with
+`memory_per_turn=True` each turn is also searched, as in Mem0's guide. The user
+id is the caller's own number.
 """
 
 from __future__ import annotations
 
+import asyncio
+
+from shipvoice.memory import MemoryRecord
 from shipvoice.memory.agent import MemoryAgent
 from shipvoice.memory.mem0 import plugin
 
-# How many memories come back before a reply.
+#: What the call-start search asks for, before the caller has said anything.
+START_QUERY = "caller profile, preferences, open issues and commitments"
+#: How many memories the call starts with, from each of the two lookups.
+LOADED = 10
+# How many memories a per-turn search brings back.
 RECALLED = 5
+
+
+def _lines(records: list[MemoryRecord]) -> str | None:
+    seen: dict[str, str] = {}
+    for record in records:
+        if record.text:
+            seen.setdefault(record.id or record.text, f"- {record.text}")
+    return "\n".join(seen.values()) or None
 
 
 class Mem0Agent(MemoryAgent):
@@ -27,8 +44,15 @@ class Mem0Agent(MemoryAgent):
     plugin = plugin
     service = "Mem0"
 
-    async def _turn(self, user: str, text: str) -> str | None:
-        self._later(self.store.add(user, text))
-        hits = await self.store.search(user, text, limit=RECALLED)
-        lines = [f"- {hit.text}" for hit in hits if hit.text]
-        return "\n".join(lines) or None
+    async def _load(self, user: str) -> str | None:
+        matching, latest = await asyncio.gather(
+            self.store.search(user, START_QUERY, limit=LOADED),
+            self.store.get_all(user, limit=LOADED),
+        )
+        return _lines([*matching, *latest])
+
+    async def _save(self, user: str, text: str) -> None:
+        await self.store.add(user, text)
+
+    async def _search(self, user: str, text: str) -> str | None:
+        return _lines(await self.store.search(user, text, limit=RECALLED))

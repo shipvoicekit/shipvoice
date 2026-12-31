@@ -1,10 +1,12 @@
 """ZepAgent: a LiveKit `Agent` that keeps each call as a Zep thread and brings
 back Zep's context about the caller before every reply.
 
-It follows Zep's own LiveKit guide on the plain zep-cloud v4 client: each caller
-turn goes to the call's thread with `return_context=True`, and the agent's own
-replies are added as they are spoken. One thread per call, on the caller's own
-Zep user.
+Each caller turn and each of the agent's replies goes to the call's thread in
+the background, as Zep's own LiveKit guide does (one thread per call, on the
+caller's own Zep user). What Zep knows about the caller is read once when the
+call starts, as facts from their graph, so replies do not wait on it. With
+`memory_per_turn=True` each turn instead waits for Zep's context, as in Zep's
+guide: the turn goes to the thread with `return_context=True`.
 """
 
 from __future__ import annotations
@@ -14,6 +16,11 @@ from typing import Any
 
 from shipvoice.memory.agent import MemoryAgent
 from shipvoice.memory.zep import MESSAGE_CHARS, plugin
+
+#: What the call-start search asks Zep's graph, before the caller says anything.
+START_QUERY = "caller profile, preferences, open issues and commitments"
+#: How many facts the call starts with.
+LOADED = 10
 
 
 class ZepAgent(MemoryAgent):
@@ -54,7 +61,20 @@ class ZepAgent(MemoryAgent):
                 **extra,
             )
 
-    async def _turn(self, user: str, text: str) -> str | None:
+    async def _load(self, user: str) -> str | None:
+        person = await self.store.person(user, user_uuid=self._user_uuid)
+        page = await self.store.client.graph.search_edges(
+            person.graph_uuid, query=START_QUERY, page_size=LOADED
+        )
+        facts = [self.store._to_record(e) for e in (page.items or [])]
+        lines = [f"- {fact.text}" for fact in facts if fact.text]
+        return "\n".join(lines) or None
+
+    async def _save(self, user: str, text: str) -> None:
+        if not self._per_turn:  # per turn, _search saves it with its context
+            await self._add(user, "user", text, context=False)
+
+    async def _search(self, user: str, text: str) -> str | None:
         result = await self._add(user, "user", text, context=True)
         return getattr(result, "context", None) or None
 

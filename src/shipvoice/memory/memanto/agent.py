@@ -20,6 +20,8 @@ import collections
 import uuid
 from typing import Any
 
+from livekit.agents import llm
+
 from shipvoice.memory import MemoryRecord
 from shipvoice.memory.agent import MemoryAgent
 from shipvoice.memory.memanto import plugin
@@ -61,28 +63,15 @@ class MemantoAgent(MemoryAgent):
     plugin = plugin
     service = "Memanto"
 
-    def __init__(self, *, memory_per_turn: bool = False, **kwargs: Any) -> None:
+    def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        self._per_turn = memory_per_turn
         self._said: collections.deque[dict[str, str]] = collections.deque(maxlen=TURNS)
         self._known: list[MemoryRecord] = []
-        self._start: asyncio.Task[str | None] | None = None
         self._learned = False
         self.call_id = uuid.uuid4().hex[:16]
 
     def _heard(self, role: str, text: str) -> None:
         self._said.append({"role": role, "content": text[:TURN_CHARS]})
-
-    async def on_enter(self) -> None:
-        user = self.memory_user()
-        if user is not None:
-            self._begin(user)
-        await super().on_enter()
-
-    def _begin(self, user: str) -> asyncio.Task[str | None]:
-        if self._start is None:
-            self._start = self._later(self._load(user))
-        return self._start
 
     async def _load(self, user: str) -> str | None:
         """The caller's notes for the whole call, loaded once."""
@@ -108,15 +97,18 @@ class MemantoAgent(MemoryAgent):
             room -= len(line) + 1
         return "\n".join(lines) or None
 
-    async def _turn(self, user: str, text: str) -> str | None:
-        self._heard("user", text)
-        notes = await asyncio.shield(self._begin(user))
-        if not self._per_turn:
-            return notes
+    async def on_user_turn_completed(
+        self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
+    ) -> None:
+        # Turns are not saved one by one: Memanto reads the call at the end.
+        if new_message.text_content:
+            self._heard("user", new_message.text_content)
+        await super().on_user_turn_completed(turn_ctx, new_message)
+
+    async def _search(self, user: str, text: str) -> str | None:
         known = {r.id for r in self._known}
         hits = await self.store.search(user, text, PER_TURN)
-        more = [_line(h) for h in hits if h.text and h.id not in known]
-        return "\n".join(filter(None, [notes, *more])) or None
+        return "\n".join(_line(h) for h in hits if h.text and h.id not in known)
 
     async def _reply(self, user: str, text: str) -> None:
         self._heard("assistant", text)

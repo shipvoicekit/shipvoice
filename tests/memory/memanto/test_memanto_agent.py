@@ -29,11 +29,13 @@ def agent_on(monkeypatch, service: Service, caller="+1 416 555 0142", **kw):
 
 
 async def turn(agent, text):
+    """One caller turn; returns the notes the reply's llm_node adds."""
     ctx = llm.ChatContext()
-    await agent.on_user_turn_completed(
-        ctx, llm.ChatMessage(role="user", content=[text])
-    )
-    return list(ctx.messages())
+    message = llm.ChatMessage(role="user", content=[text])
+    await agent.on_user_turn_completed(ctx.copy(), message)
+    ctx.items.append(message)
+    built = await agent._with_notes(ctx)
+    return [m for m in built.items if m not in ctx.items]
 
 
 def a_known_caller(service: Service) -> None:
