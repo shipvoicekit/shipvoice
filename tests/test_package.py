@@ -175,5 +175,5 @@ def test_the_wheels_metadata_is_one_package_with_no_old_ones(wheel):
     assert "[console_scripts]\nshipvoice-sdk = shipvoice.sdk.cli:main" in text
     assert "\nshipvoice =" not in text
     assert (
-        text.count(" = shipvoice.") == 69
+        text.count(" = shipvoice.") == 70
     )  # 69 entry points and the shipvoice-sdk script
