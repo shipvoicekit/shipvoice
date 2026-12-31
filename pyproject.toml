@@ -57,6 +57,9 @@ photon = ["photonhq-api==0.10.0"]
 mongodb = ["pymongo==4.20.3", "openai==3.57.0"]
 # Your own Pinecone index; the text is embedded with OpenAI by default.
 pinecone = ["pinecone==11.1.0", "openai==3.57.0"]
+# Moss for Knowledge. Not in `plugins` or `all`: the moss SDK is under the
+# PolyForm Shield licence, so it is installed only when asked for by name.
+moss = ["moss==1.30.0"]
 turbopuffer = ["turbopuffer==3.5.1", "openai==3.57.0"]
 weaviate = ["weaviate-client==4.25.1", "openai==3.57.0"]
 zilliz = ["pymilvus==3.0.7", "openai==3.57.0"]
@@ -176,6 +179,7 @@ shipvoice-sdk = "shipvoice.sdk.cli:main"
 "integration.x" = "shipvoice.plugins.x:plugin"
 "knowledge.pgvector" = "shipvoice.vectordb.pgvector:plugin"
 "knowledge.pinecone" = "shipvoice.vectordb.pinecone:plugin"
+"knowledge.moss" = "shipvoice.vectordb.moss:plugin"
 "knowledge.weaviate" = "shipvoice.vectordb.weaviate:plugin"
 "knowledge.vectorize" = "shipvoice.vectordb.vectorize:plugin"
 "knowledge.turbopuffer" = "shipvoice.vectordb.turbopuffer:plugin"
