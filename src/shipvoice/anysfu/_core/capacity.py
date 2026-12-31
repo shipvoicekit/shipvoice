@@ -62,6 +62,16 @@ class Reservation:
         self._capacity._reservations.discard(self)
         self._capacity._changed()
 
+    @property
+    def live(self) -> bool:
+        """Still held: not expired, not released, and the box is not draining."""
+        c = self._capacity
+        return (
+            not c.draining
+            and self in c._reservations
+            and self.expires >= time.monotonic()
+        )
+
 
 class Capacity:
     """One box's call cap, readiness and drain. ``CallRunner.capacity`` holds it."""
@@ -161,6 +171,15 @@ class Capacity:
     async def reserve(self) -> Reservation:
         """Hold a place for a new call, or raise ``Full``."""
         reason = await self.reason_full()
+        # reason_full can wait for the load; check again with nothing in between
+        if reason is None and self.draining:
+            reason = "draining"
+        if (
+            reason is None
+            and self.max_calls is not None
+            and self.active >= self.max_calls
+        ):
+            reason = "max_calls"
         if reason is not None:
             self.refused[reason] += 1
             logger.warning("refusing a call: %s (%d live)", reason, self.active)

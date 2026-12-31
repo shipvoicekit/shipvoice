@@ -316,10 +316,12 @@ async def test_a_full_box_refuses_new_browser_calls_and_counts_live_ones(env):
     assert capacity.running == 1 and capacity.active == 1
     assert (await client.get("/readyz")).status == 503
 
+    # a full box opens no new Cloudflare session either
     r = await client.post("/api/publish", json={"sdp": "v=0 offer", "mid": "0"})
-    session_id = (await r.json())["sessionId"]
-    r = await client.post("/api/call", json={"sessionId": session_id})
     assert r.status == 503 and r.headers["Retry-After"] == "10"
+    assert (await r.json())["error"] == "not taking calls: max_calls"
+    r = await client.post("/api/call", json={"sessionId": "s-other"})
+    assert r.status == 503
     assert (await r.json())["error"] == "not taking calls: max_calls"
 
     await client.post("/api/hangup", json={"callId": call_id})
@@ -347,7 +349,54 @@ async def test_a_draining_box_refuses_new_calls(env):
     client, *_ = env
     await client.server.app[CAPACITY].drain()
     r = await client.post("/api/publish", json={"sdp": "v=0 offer", "mid": "0"})
-    session_id = (await r.json())["sessionId"]
-    r = await client.post("/api/call", json={"sessionId": session_id})
+    assert r.status == 503 and (await r.json())["error"] == "not taking calls: draining"
+    r = await client.post("/api/call", json={"sessionId": "s-other"})
     assert r.status == 503 and (await r.json())["error"] == "not taking calls: draining"
     assert (await client.get("/healthz")).status == 200
+
+
+async def _held_call(client: TestClient) -> tuple[str, str]:
+    r = await client.post("/api/publish", json={"sdp": "v=0 offer", "mid": "0"})
+    session_id = (await r.json())["sessionId"]
+    r = await client.post("/api/call", json={"sessionId": session_id})
+    return session_id, (await r.json())["callId"]
+
+
+async def test_a_call_whose_place_lapsed_is_not_started(env, monkeypatch):
+    from shipvoice.anysfu._core.serve import CAPACITY
+
+    client, _sfu, jobs = env
+    capacity = client.server.app[CAPACITY]
+    _, call_id = await _held_call(client)
+    (held,) = capacity._reservations
+    monkeypatch.setattr(held, "expires", 0.0)
+    r = await client.post("/api/answer", json={"callId": call_id, "sdp": "v=0"})
+    assert r.status == 503 and (await r.json())["error"] == "not taking calls: expired"
+    assert call_id not in jobs.sessions and capacity.running == 0
+    # the call is gone, not waiting to be answered later
+    r = await client.post("/api/answer", json={"callId": call_id, "sdp": "v=0"})
+    assert r.status == 404
+
+
+async def test_a_call_held_before_a_drain_is_not_started_after_it(env):
+    from shipvoice.anysfu._core.serve import CAPACITY
+
+    client, _sfu, jobs = env
+    capacity = client.server.app[CAPACITY]
+    _, call_id = await _held_call(client)
+    await capacity.drain()
+    r = await client.post("/api/answer", json={"callId": call_id, "sdp": "v=0"})
+    assert r.status == 503 and (await r.json())["error"] == "not taking calls: draining"
+    assert call_id not in jobs.sessions and capacity.running == 0
+
+
+async def test_a_call_never_answered_is_closed_when_its_place_lapses(env, monkeypatch):
+    from shipvoice.anysfu.transports.cloudflare import server as cf_server
+
+    monkeypatch.setattr(cf_server, "RESERVE_TTL_S", 0.05)
+    client, *_ = env
+    st = client.server.app[cf_server._STATE]
+    _, call_id = await _held_call(client)
+    _, t = st.calls[call_id]
+    await wait_for(lambda: call_id not in st.calls)
+    assert call_id not in st.held and t.closed.is_set()

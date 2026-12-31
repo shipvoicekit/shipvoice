@@ -520,6 +520,9 @@ async def _index(_: web.Request) -> web.Response:
 
 async def _publish(request: web.Request) -> web.Response:
     st = _state(request)
+    full = await st.runner.capacity.reason_full()
+    if full is not None:
+        return st.runner.capacity.full_response(full)
     body = await request.json()
     session_id = await st.sfu.new_session()
     answer = await st.sfu.publish_tracks(
@@ -549,6 +552,7 @@ async def _call(request: web.Request) -> web.Response:
         raise
     st.calls[t.id] = (browser_session, t)
     st.held[t.id] = held
+    _keep_task(_close_if_unanswered(st, t.id))
     # with many servers, the rest of this call (answer, stats, hang-up) must reach this one
     box = st.box_url if st.own_url else ""
     if st.dispatch is not None:
@@ -567,6 +571,14 @@ async def _answer(request: web.Request) -> web.Response:
     if entry is None:
         raise web.HTTPNotFound()
     browser_session, t = entry
+    if call_id not in st.started:
+        held = st.held.get(call_id)
+        if held is None or not held.live:
+            await _forget(st, call_id)
+            capacity = st.runner.capacity
+            return capacity.full_response(
+                "draining" if capacity.draining else "expired"
+            )
     await st.sfu.renegotiate(browser_session, body["sdp"])
     if call_id not in st.started:
         st.started.add(call_id)
@@ -574,6 +586,22 @@ async def _answer(request: web.Request) -> web.Response:
         task = st.runner.spawn_call(call_id, t)
         task.add_done_callback(lambda _: _ended(st, call_id))
     return web.json_response({"ok": True})
+
+
+async def _forget(st: _State, call_id: str) -> None:
+    """Close and drop a call that never started."""
+    entry = st.calls.pop(call_id, None)
+    _release(st, call_id)
+    if entry is not None:
+        await entry[1].aclose()
+
+
+async def _close_if_unanswered(st: _State, call_id: str) -> None:
+    """A call not answered while its place is held is closed, freeing its adapters."""
+    await asyncio.sleep(RESERVE_TTL_S)
+    if call_id in st.calls and call_id not in st.started:
+        logger.info("call %s: not answered in %g s, closed", call_id, RESERVE_TTL_S)
+        await _forget(st, call_id)
 
 
 def _release(st: _State, call_id: str) -> None:
