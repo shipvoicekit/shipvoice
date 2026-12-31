@@ -304,7 +304,7 @@ class PostgresStore(Store):
 
         self._pool = AsyncConnectionPool(
             url, min_size=1, max_size=10, open=False, timeout=5,
-            kwargs={"row_factory": dict_row, "autocommit": False},
+            kwargs={"row_factory": dict_row, "autocommit": False, "client_encoding": "utf8"},
         )  # fmt: skip
 
     @contextlib.asynccontextmanager
