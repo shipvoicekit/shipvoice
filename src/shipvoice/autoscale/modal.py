@@ -72,7 +72,11 @@ def serve(
     child_env = dict(os.environ, **(env or {}))
     child_env["SHIPVOICE_AUTOSCALE_ID"] = worker_id
     child_env.setdefault("PYTHONUNBUFFERED", "1")
-    proc = subprocess.Popen([sys.executable, script, *args], env=child_env)
+    # Its own session: a container stop signals the whole process group, and a second
+    # SIGTERM (ours, forwarded) would tell LiveKit's CLI to stop at once, not drain.
+    proc = subprocess.Popen(
+        [sys.executable, script, *args], env=child_env, start_new_session=True
+    )
 
     def forward(signum: int, _frame: Any) -> None:
         proc.send_signal(signum)
