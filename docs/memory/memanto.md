@@ -6,7 +6,7 @@ Long-term caller memory in [Memanto](https://memanto.ai), for a LiveKit Agents a
 
 Or, for chosen notes only, `tools(plugin)` from `shipvoice.sdk.livekit`, with `from shipvoice.memory.memanto import plugin`, gives two tools: `memanto_remember` keeps one short note for the caller's next call, and `memanto_recall` finds what was kept. Without a key there are no tools.
 
-The key is `SHIPVOICE_MEMANTO_KEY`, a Memanto Cloud key (`mk_...`). One Memanto agent holds a business's callers: `SHIPVOICE_MEMANTO_AGENT` names it (`shipvoice` unless you set it), and it is made on first use, which needs an account admin's key. `SHIPVOICE_MEMANTO_SCOPE` keeps two businesses on one Memanto agent apart, and `SHIPVOICE_MEMANTO_URL` points elsewhere than `https://api.memanto.ai`.
+The key is `SHIPVOICE_MEMANTO_KEY`, a Memanto Cloud key (`mk_...`). One Memanto agent holds a business's callers: `SHIPVOICE_MEMANTO_AGENT` names it (`shipvoice` unless you set it), and it is made the first time a call finds it missing, which needs an account admin's key. `SHIPVOICE_MEMANTO_SCOPE` keeps two businesses on one Memanto agent apart, and `SHIPVOICE_MEMANTO_URL` points elsewhere than `https://api.memanto.ai`.
 
 The memory belongs to the caller's phone number. Each caller's memories carry a tag made from a hash of it, so the number itself never reaches Memanto, and every read keeps only memories with that caller's tag. With no number or a withheld one, memory is off for the call. A number can be faked, so never use memory to prove who someone is.
 

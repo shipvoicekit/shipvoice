@@ -1,9 +1,10 @@
 """The Memanto adapter for Memory, on Memanto Cloud's HTTPS API.
 
 Memanto keeps memories in agents: one agent is one memory namespace. Every
-caller of one business shares that agent (`SHIPVOICE_MEMANTO_AGENT`, made on
-first use), and each caller's memories carry a tag of their own, made from a
-hash of our id for them, so the phone number is never stored. Every read
+caller of one business shares that agent (`SHIPVOICE_MEMANTO_AGENT`, made the
+first time a call finds it missing), and each caller's memories carry a tag of
+their own, made from a hash of our id for them, so the phone number is never
+stored. Every read
 filters on that tag and keeps only memories that carry it, and delete reads the
 memory first and refuses one that is not the caller's.
 
@@ -74,6 +75,7 @@ class MemantoMemory(Memory):
             )
         self._client_obj: httpx.AsyncClient | None = None
         self._ready = False
+        self._tried = False
         self._making = asyncio.Lock()
 
     @property
@@ -87,41 +89,48 @@ class MemantoMemory(Memory):
         return self._client_obj
 
     async def _call(self, method: str, path: str, body: Any = None) -> Any:
-        answer = await self.client.request(
-            method, f"/agents/{self.agent}{path}", json=body
-        )
+        answer = await self._send(method, path, body)
+        if answer.status_code in (403, 404) and not self._ready and not self._tried:
+            # No agent by this name yet (Memanto answers 404 on reads and 403 on
+            # writes for that): make it once, then retry.
+            await self.ready()
+            answer = await self._send(method, path, body)
         answer.raise_for_status()
+        self._ready = True
         return answer.json() if answer.content else {}
 
+    async def _send(self, method: str, path: str, body: Any) -> httpx.Response:
+        return await self.client.request(
+            method, f"/agents/{self.agent}{path}", json=body
+        )
+
     async def ready(self) -> None:
-        """Make the shared Memanto agent if the account has none by that name."""
+        """Make the shared Memanto agent; one that already exists is fine.
+
+        Calls do not wait for this: the first one that finds no agent makes it,
+        so a call to an agent that exists costs one request, not two.
+        """
         if self._ready:
             return
         async with self._making:
             if self._ready:
                 return
-            found = await self.client.get(
-                f"/agents/{self.agent}", params={"include_counts": "false"}
+            self._tried = True
+            made = await self.client.post(
+                "/agents",
+                json={
+                    "agent_id": self.agent,
+                    "pattern": "support",
+                    "description": "Caller memory for a ShipVoice voice agent",
+                },
             )
-            if found.status_code == 404:
-                made = await self.client.post(
-                    "/agents",
-                    json={
-                        "agent_id": self.agent,
-                        "pattern": "support",
-                        "description": "Caller memory for a ShipVoice voice agent",
-                    },
-                )
-                if made.status_code != 409:  # 409: another worker made it
-                    made.raise_for_status()
-            else:
-                found.raise_for_status()
+            if made.status_code != 409:  # 409: it exists already
+                made.raise_for_status()
             self._ready = True
 
     async def add(
         self, user_id: str, text: str, metadata: dict[str, Any] | None = None
     ) -> str:
-        await self.ready()
         kept = await self._call(
             "POST",
             "/remember",
@@ -140,7 +149,6 @@ class MemantoMemory(Memory):
         Memanto kept."""
         if not memories:
             return 0
-        await self.ready()
         tag = caller_tag(user_id)
         items = [
             {
@@ -164,7 +172,6 @@ class MemantoMemory(Memory):
     async def extract(self, messages: list[dict[str, str]]) -> list[dict[str, Any]]:
         """Memanto's reading of a conversation as typed memories, not stored:
         the caller's tag is added when they are."""
-        await self.ready()
         found = await self._call(
             "POST", "/remember/extract", {"messages": messages, "dry_run": True}
         )
@@ -173,7 +180,6 @@ class MemantoMemory(Memory):
     async def search(
         self, user_id: str, query: str, limit: int = 5
     ) -> list[MemoryRecord]:
-        await self.ready()
         tag = caller_tag(user_id)
         found = await self._call(
             "POST",
@@ -183,7 +189,6 @@ class MemantoMemory(Memory):
         return self._records(found, tag)[:limit]
 
     async def get_all(self, user_id: str, limit: int = 50) -> list[MemoryRecord]:
-        await self.ready()
         tag = caller_tag(user_id)
         found = await self._call(
             "POST",
@@ -193,7 +198,6 @@ class MemantoMemory(Memory):
         return self._records(found, tag)[:limit]
 
     async def delete(self, user_id: str, memory_id: str) -> None:
-        await self.ready()
         found = await self._call("POST", "/memories/get", {"ids": [memory_id]})
         items = found.get("items") or []
         if not any(caller_tag(user_id) in (i.get("tags") or []) for i in items):

@@ -35,7 +35,6 @@ def memory(id_: str, text: str, who: str, score: float | None = None) -> dict:
 
 @pytest.fixture
 def mem(service: Service) -> MemantoMemory:
-    service.on("GET", A, {"agent_id": AGENT, "status": "ready"})
     return MemantoMemory(SimpleNamespace(key="mk_test", url=service.url))
 
 
@@ -61,27 +60,66 @@ def test_a_card_reads_back_as_its_own_text():
     assert _plain("plain text") == "plain text"
 
 
+def missing_until_made(service: Service, path: str, answer: dict, status=403):
+    """Answer as Memanto does for a missing agent (404 on reads, 403 on
+    writes) at `path` until the agent has been made."""
+
+    def reply(_call):
+        made = service.made("POST", "/agents")
+        return (200, answer) if made else (status, {"message": "not found"})
+
+    service.on("POST", path, reply)
+
+
+def test_an_existing_agent_costs_no_extra_request(mem, service: Service):
+    service.on("POST", f"{A}/remember", {"memory_id": "m-1"})
+
+    asyncio.run(mem.add(KAI, "likes mornings"))
+
+    assert [c.path for c in service.calls] == [f"{A}/remember"]
+
+
 def test_the_shared_agent_is_made_once_when_missing(service: Service):
-    service.on("GET", A, {"detail": "not found"}, status=404)
     service.on("POST", "/agents", {"agent_id": AGENT, "status": "ready"})
-    service.on("POST", f"{A}/remember", {"memory_id": "m-1", "status": "queued"})
+    missing_until_made(service, f"{A}/remember", {"memory_id": "m-1"})
     mem = MemantoMemory(SimpleNamespace(key="mk_test", url=service.url))
 
     async def two():
-        await mem.add(KAI, "likes mornings")
-        await mem.add(KAI, "has a dog")
+        return [await mem.add(KAI, "likes mornings"), await mem.add(KAI, "a dog")]
 
-    asyncio.run(two())
+    assert asyncio.run(two()) == ["m-1", "m-1"]
 
     (made,) = service.made("POST", "/agents")
     assert made.body["agent_id"] == AGENT
-    assert len(service.made("GET", A)) == 1
+    assert len(service.made("POST", f"{A}/remember")) == 3  # 404, retry, second
+
+
+def test_a_read_from_a_missing_agent_makes_it_too(service: Service):
+    service.on("POST", "/agents", {"agent_id": AGENT})
+    missing_until_made(service, f"{A}/recall", {"memories": []}, status=404)
+    mem = MemantoMemory(SimpleNamespace(key="mk_test", url=service.url))
+
+    assert asyncio.run(mem.search(KAI, "anything")) == []
+    assert len(service.made("POST", "/agents")) == 1
+
+
+def test_a_key_that_cannot_make_agents_is_tried_once(service: Service):
+    service.on("POST", "/agents", {"detail": "admins only"}, status=403)
+    service.on("POST", f"{A}/remember", {"message": "not found"}, status=403)
+    mem = MemantoMemory(SimpleNamespace(key="mk_test", url=service.url))
+
+    async def twice():
+        for _ in range(2):
+            with pytest.raises(Exception, match="403"):
+                await mem.add(KAI, "likes mornings")
+
+    asyncio.run(twice())
+    assert len(service.made("POST", "/agents")) == 1
 
 
 def test_an_agent_another_worker_just_made_is_fine(service: Service):
-    service.on("GET", A, {"detail": "not found"}, status=404)
     service.on("POST", "/agents", {"detail": "exists"}, status=409)
-    service.on("POST", f"{A}/remember", {"memory_id": "m-1"})
+    missing_until_made(service, f"{A}/remember", {"memory_id": "m-1"})
     mem = MemantoMemory(SimpleNamespace(key="mk_test", url=service.url))
 
     assert asyncio.run(mem.add(KAI, "likes mornings")) == "m-1"

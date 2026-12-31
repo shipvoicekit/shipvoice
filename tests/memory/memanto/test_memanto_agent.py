@@ -11,7 +11,7 @@ pytest.importorskip("livekit.agents")
 
 from livekit.agents import llm
 
-from shipvoice.memory.memanto import AGENT, caller_tag
+from shipvoice.memory.memanto import caller_tag
 from shipvoice.memory.memanto.agent import MemantoAgent
 from tests.memory.memanto.test_memanto import KAI, A, memory
 from tests.plugins.service import Service
@@ -39,7 +39,6 @@ async def turn(agent, text):
 def test_the_agent_recalls_before_the_reply_and_learns_when_the_call_ends(
     monkeypatch, service: Service
 ):
-    service.on("GET", A, {"agent_id": AGENT})
     service.on(
         "POST", f"{A}/recall", {"memories": [memory("m-1", "Prefers email", KAI)]}
     )
