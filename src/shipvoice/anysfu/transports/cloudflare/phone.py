@@ -1178,10 +1178,17 @@ class PhoneLine:
             state = await self.sfu.sip_call(call_id)
 
     def stats(self) -> dict[str, Any]:
-        return {
-            cid: {"setup_ms": t.setup_ms(), "law": t.law, **t.stats.as_dict()}
-            for cid, t in self.calls.items()
-        }
+        """Live numbers for each call. Never what was said: the text of each turn is left out."""
+        out: dict[str, Any] = {}
+        for cid, t in self.calls.items():
+            data = t.stats.as_dict()
+            turns = data.get("turns", {})
+            turns["turns"] = [
+                {k: v for k, v in turn.items() if k != "text"}
+                for turn in turns.get("turns", [])
+            ]
+            out[cid] = {"setup_ms": t.setup_ms(), "law": t.law, **data}
+        return out
 
     async def drop_dials(self) -> None:
         """Hang up every outbound call (the server is stopping): on Twilio, so no phone

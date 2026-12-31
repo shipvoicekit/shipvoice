@@ -92,10 +92,12 @@ async def _session_call(client: httpx.AsyncClient, token: str, tool: str | None)
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
 
-    client.headers.update({"Authorization": f"Bearer {token}"})
+    from shipvoice.sdk.plugins.lent import own_client
+
     try:
         async with (
-            streamable_http_client(MCP, http_client=client) as (read, write, _),
+            own_client(client, headers={"Authorization": f"Bearer {token}"}) as own,
+            streamable_http_client(MCP, http_client=own) as (read, write, _),
             ClientSession(read, write) as session,
         ):
             await session.initialize()

@@ -313,8 +313,14 @@ def _run(
             server.session_manager.run(),
             httpx.AsyncClient(transport=ToNotion()) as client,
         ):
+            timeout = client.timeout
             s = await DOCS.open(client, {"access_token": TOKEN, "server": NOTION_URL})
-            return await body(client, s)
+            out = await body(client, s)
+            # The sign-in went on these calls only: the lent client is as it was, and open.
+            assert "authorization" not in client.headers
+            assert client.timeout == timeout
+            assert not client.is_closed
+            return out
 
     return asyncio.run(go())
 
