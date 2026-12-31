@@ -163,6 +163,7 @@ def test_the_loop_starts_workers_and_the_routes_report(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     monkeypatch.setattr(_server, "STEP_S", 0.02)
+    monkeypatch.setattr(_server, "WARMUP_S", 0.0)
     spawns = Spawns()
     c, _ = client(tmp_path, spawns)
     with c:
@@ -198,3 +199,25 @@ async def test_a_failed_start_forgets_the_worker(tmp_path: Path) -> None:
     await scaler.store.open()
     assert await scaler.store.workers() == []
     await scaler.store.aclose()
+
+
+def test_a_restarted_backend_waits_for_reports_first(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    # two live workers, a backend that just started with no rows: it must not start two more
+    monkeypatch.setattr(_server, "STEP_S", 0.02)
+    monkeypatch.setattr(_server, "WARMUP_S", 0.3)
+    spawns = Spawns()
+    c, _ = client(tmp_path, spawns)
+    with c:
+        import time
+
+        for _ in range(10):
+            for w in ("live-1", "live-2"):
+                c.post(
+                    f"/autoscale/workers/{w}/beat",
+                    json={"seats": 4, "active": 0},
+                    headers=AUTH,
+                )
+            time.sleep(0.05)
+        assert spawns.ids == []

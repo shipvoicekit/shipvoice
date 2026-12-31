@@ -38,6 +38,9 @@ if TYPE_CHECKING:
 
 TOKEN_ENV = "SHIPVOICE_AUTOSCALE_TOKEN"
 STEP_S = 1.0
+# After a start, let live workers report before the first decision: a backend that lost
+# its rows would otherwise see no worker and start a whole new minimum.
+WARMUP_S = 3.0
 
 log = logging.getLogger("shipvoice.autoscale")
 
@@ -148,6 +151,7 @@ class Autoscale:
             )
 
         async def loop() -> None:
+            await asyncio.sleep(WARMUP_S)
             while True:
                 try:
                     await self.step()
