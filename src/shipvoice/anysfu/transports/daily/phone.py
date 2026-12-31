@@ -97,8 +97,9 @@ class PhoneConfig:
     - ``TWILIO_ACCOUNT_SID`` (with the auth token, or ``TWILIO_API_KEY`` and
       ``TWILIO_API_SECRET``) and ``TWILIO_PHONE_NUMBER``: calling out, and moving a call
       when a transfer can't go by SIP REFER
-    - ``DAILY_PHONE_ALLOW``: comma-separated number prefixes (``+1,+44``) that calls and
-      transfers may go to; unset allows any
+    - ``DAILY_PHONE_ALLOW``: comma-separated prefixes (``+1,+44``) that calls and
+      transfers may go to; a SIP transfer needs its own, such as
+      ``sip:desk@pbx.example.com``; unset allows any
     - ``DAILY_PHONE_MAX_CALL_S``: the longest call, in seconds (default 3600)
     """
 
@@ -529,7 +530,7 @@ class PhoneLine:
     async def transfer(self, call: PhoneCall, to: str) -> None:
         """Hand the caller to ``to`` and take the agent off the call."""
         target = transfer_target(to)
-        if not target.startswith("sip:") and not self.config.allows(target):
+        if not self.config.allows(target):
             raise PermissionError(f"{target} is not in DAILY_PHONE_ALLOW")
         call.transfer_to = target
         refer_to = target if target.startswith("sip:") else f"sip:{target}@{self._host}"
@@ -579,13 +580,8 @@ class PhoneLine:
             target = transfer_target(target)
         except ValueError:
             target = ""
-        # a REFER only comes from Daily for a transfer a job asked for; for any other call,
-        # an allow list also rules out SIP addresses
-        allowed = (
-            bool(call and target == call.transfer_to)
-            or (target.startswith("sip:") and not self.config.allow)
-            or (not target.startswith("sip:") and self.config.allows(target))
-        )
+        # numbers and SIP addresses alike must be in the allow list, when one is set
+        allowed = self.config.allows(target)
         if not target or not allowed:
             logger.warning("phone: refused a transfer to %r", target)
             return web.Response(text=_SORRY, content_type="text/xml")

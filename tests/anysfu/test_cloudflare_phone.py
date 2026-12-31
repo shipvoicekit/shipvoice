@@ -567,6 +567,9 @@ async def test_phone_setup_reuses_existing(tmp_path):
         api, env_path=env_file, environ=environ, rotate=True, out=printed.append
     )
     assert api.log == [("rotate", "cfg-1")] and "CF_SIP_PASSWORD" in saved
+    # and a new TwiML token, since the old one hands out the new password
+    assert saved["CF_SIP_TWIML_TOKEN"] not in ("", "t")
+    assert any("New CF_SIP_TWIML_TOKEN" in p for p in printed)
 
 
 def test_update_env_file(tmp_path):

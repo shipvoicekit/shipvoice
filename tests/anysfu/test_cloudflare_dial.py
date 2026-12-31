@@ -444,6 +444,8 @@ async def test_transfer_follows_the_allow_list(env):
     control = DialControl(line(client), line(client).dials[dial_id])
     with pytest.raises(PermissionError):
         await control.transfer("+445550100003")
+    with pytest.raises(PermissionError):
+        await control.transfer("sip:desk@pbx.example.com")
     with pytest.raises(ValueError):
         await control.transfer("call my boss")
     assert tw.updates == []

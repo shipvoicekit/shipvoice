@@ -26,16 +26,23 @@ from .stats import InboundStats
 
 logger = logging.getLogger("shipvoice.anysfu.video")
 
+# The largest caller frame decoded, in pixels (1920x1080); larger frames are dropped.
+MAX_VIDEO_PIXELS = 1920 * 1080
+
 
 def decode_jpeg(data: bytes) -> rtc.VideoFrame:
-    """A JPEG image as an RGBA ``rtc.VideoFrame``."""
+    """A JPEG image as an RGBA ``rtc.VideoFrame``. Raises ValueError for another format
+    or a frame over MAX_VIDEO_PIXELS, before decoding it."""
     try:
         from PIL import Image
     except ImportError as e:  # pragma: no cover - depends on the install
         raise RuntimeError(
             'video needs Pillow: pip install "shipvoice[cloudflare]"'
         ) from e
-    with Image.open(_io.BytesIO(data)) as img:
+    with Image.open(_io.BytesIO(data), formats=["JPEG"]) as img:
+        width, height = img.size
+        if width * height > MAX_VIDEO_PIXELS:
+            raise ValueError(f"video frame {width}x{height} is over the size limit")
         rgba = img.convert("RGBA")
         return rtc.VideoFrame(
             rgba.width, rgba.height, rtc.VideoBufferType.RGBA, rgba.tobytes()

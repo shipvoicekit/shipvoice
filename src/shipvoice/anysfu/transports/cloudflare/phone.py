@@ -388,8 +388,9 @@ class DialConfig:
     """Outbound calls through Twilio, the same settings as Daily's. ``from_env`` reads
     ``TWILIO_ACCOUNT_SID`` and ``TWILIO_AUTH_TOKEN`` (the token also checks every Twilio
     request's signature), ``TWILIO_PHONE_NUMBER`` (calls go out from it),
-    ``CF_PHONE_ALLOW`` (comma-separated number prefixes, ``+1,+44``, that calls and
-    transfers may go to; unset allows any) and ``CF_PHONE_MAX_CALL_S`` (the longest call,
+    ``CF_PHONE_ALLOW`` (comma-separated prefixes, ``+1,+44``, that calls and transfers
+    may go to; a SIP transfer needs its own, such as ``sip:desk@pbx.example.com``;
+    unset allows any) and ``CF_PHONE_MAX_CALL_S`` (the longest call,
     default 3600)."""
 
     account_sid: str
@@ -474,7 +475,7 @@ class DialControl:
         up the Cloudflare leg, so the agent's call ends) and Twilio dials ``to``."""
         target = transfer_target(to)
         cfg = self.line.dial_config
-        if not target.startswith("sip:") and (cfg is None or not cfg.allows(target)):
+        if cfg is None or not cfg.allows(target):
             raise PermissionError(f"{target} is not in CF_PHONE_ALLOW")
         if not self.d.customer_sid:
             raise RuntimeError("the customer has not answered yet")
@@ -1348,8 +1349,13 @@ async def phone_setup(
                 "password"
             ]
             out("Cloudflare SIP dial-in: new SIP password (the old one stops working)")
-    if not env.get("CF_SIP_TWIML_TOKEN"):
+    if rotate or not env.get("CF_SIP_TWIML_TOKEN"):
         saved["CF_SIP_TWIML_TOKEN"] = secrets.token_urlsafe(24)
+        if rotate and env.get("CF_SIP_TWIML_TOKEN"):
+            out(
+                "New CF_SIP_TWIML_TOKEN: set the new TwiML URL on the Twilio number"
+                " (the old one stops working)"
+            )
     saved |= {
         "CF_SIP_CONFIG_ID": cfg["id"],
         "CF_SIP_URI": cfg["sipUri"],

@@ -56,6 +56,30 @@ async def test_a_reservation_that_never_starts_lapses(monkeypatch):
     await c.reserve()
 
 
+async def test_calls_arriving_together_cannot_both_take_the_last_place():
+    # the load check yields to the loop; the cap is checked again after it
+    c = make(max_calls=1, load_threshold=0.9)
+    c.server.load_fnc = lambda: 0.1
+    got = await asyncio.gather(c.reserve(), c.reserve(), return_exceptions=True)
+    assert sum(isinstance(g, Full) for g in got) == 1 and c.active == 1
+
+
+async def test_a_reservation_is_live_until_it_lapses_is_released_or_the_box_drains(
+    monkeypatch,
+):
+    c = make()
+    a = await c.reserve()
+    assert a.live
+    monkeypatch.setattr(a, "expires", 0.0)
+    assert not a.live
+    b = await c.reserve()
+    b.release()
+    assert not b.live
+    d = await c.reserve()
+    await c.drain()
+    assert not d.live
+
+
 async def test_load_above_threshold_refuses():
     server = AgentServer(load_fnc=lambda s: 0.9, load_threshold=0.7)
     c = Capacity.from_env(server, {})

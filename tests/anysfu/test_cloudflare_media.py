@@ -305,6 +305,22 @@ def test_decode_jpeg_gives_rgba():
     assert pixels[..., 2].mean() > 200 and pixels[..., 3].min() == 255
 
 
+def test_frames_too_large_or_not_jpeg_are_dropped_before_decoding():
+    from shipvoice.anysfu._core.video import decode_jpeg
+
+    with pytest.raises(ValueError, match="size limit"):
+        decode_jpeg(jpeg(4000, 3000))
+    png = io.BytesIO()
+    Image.new("RGB", (8, 4)).save(png, format="PNG")
+    with pytest.raises(OSError):  # Pillow cannot identify it as a JPEG
+        decode_jpeg(png.getvalue())
+    video = JpegVideoInput()
+    video.push_jpeg(jpeg(4000, 3000))
+    assert video.latest is None and video.frames == 0
+    video.push_jpeg(jpeg(1920, 1080))
+    assert video.frames == 1
+
+
 async def test_video_adapter_waits_for_the_first_frames(monkeypatch):
     """A just-published track has no frames yet: Cloudflare says so, and we try again."""
     from shipvoice.anysfu.transports.cloudflare import transport as cf_transport

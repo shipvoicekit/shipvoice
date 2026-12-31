@@ -261,12 +261,22 @@ async def test_transfers_outside_the_allow_list_are_refused(line):
 
     with pytest.raises(api.TwirpError, match="DAILY_PHONE_ALLOW"):
         await on_job(jobs, transfer)
+
+    # a SIP address needs its own place in the list
+    async def to_sip(ctx: JobContext) -> None:
+        await ctx.transfer_sip_participant(
+            "sip_+15550001111", "sip:desk@pbx.example.com"
+        )
+
+    with pytest.raises(api.TwirpError, match="DAILY_PHONE_ALLOW"):
+        await on_job(jobs, to_sip)
     assert calls["refer"] == []
-    resp = await client.post(
-        f"{REFER_PATH}/{TOKEN}",
-        data={"CallSid": "x", "ReferTransferTarget": "<sip:+445551234567@h>"},
-    )
-    assert "<Hangup/>" in await resp.text()
+    for target in ("<sip:+445551234567@h>", "<sip:desk@pbx.example.com>"):
+        resp = await client.post(
+            f"{REFER_PATH}/{TOKEN}",
+            data={"CallSid": "x", "ReferTransferTarget": target},
+        )
+        assert "<Hangup/>" in await resp.text()
 
 
 # -- hang up and digits ---------------------------------------------------------------------
