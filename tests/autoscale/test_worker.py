@@ -121,3 +121,26 @@ async def test_stops_only_when_told_and_empty(monkeypatch: Any) -> None:
 def test_unknown_provider_is_refused() -> None:
     with pytest.raises(ValueError):
         _worker.provider_from_env({"SHIPVOICE_AUTOSCALE_PROVIDER": "nope"})
+
+
+def test_serve_runs_a_file_or_a_module(monkeypatch: Any) -> None:
+    from shipvoice.autoscale import modal as autoscale_modal
+
+    ran: list[list[str]] = []
+
+    class Proc:
+        def __init__(self, cmd: list[str], **_: Any) -> None:
+            ran.append(cmd)
+
+        def wait(self) -> int:
+            return 0
+
+        def send_signal(self, _: int) -> None:
+            return None
+
+    monkeypatch.setattr(autoscale_modal.subprocess, "Popen", Proc)
+    monkeypatch.setattr(autoscale_modal.signal, "signal", lambda *_: None)
+    assert autoscale_modal.serve("/root/agent.py", "w1", reuse_container=True) == 0
+    assert autoscale_modal.serve("app.agent", "w2", reuse_container=True) == 0
+    assert ran[0][1:] == ["/root/agent.py", "start"]
+    assert ran[1][1:] == ["-m", "app.agent", "start"]

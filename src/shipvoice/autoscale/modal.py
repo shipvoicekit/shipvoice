@@ -3,7 +3,7 @@
 Three pieces for your Modal app:
 
 - ``serve("agent.py", worker_id)`` inside the worker function: runs your agent as
-  ``python agent.py start`` with the id it was started with, and returns when the worker
+  ``python agent.py start`` (or ``python -m <module> start`` for a module) with the id it was started with, and returns when the worker
   stops itself. The container is not reused, so every worker boots clean.
 - ``ModalProvider``: how the scaler starts a worker, by spawning that function by name.
 - ``run_fallback()``, optional, on a schedule: one decision straight against the database,
@@ -58,7 +58,7 @@ class ModalProvider:
 
 
 def serve(
-    script: str,
+    agent: str,
     worker_id: str,
     *,
     args: Sequence[str] = ("start",),
@@ -67,6 +67,9 @@ def serve(
 ) -> int:
     """Run one worker to its end inside a Modal function; returns its exit code.
 
+    ``agent`` is your agent's file (``"/root/agent.py"``) or its module
+    (``"myapp.agent"``, run with ``python -m``).
+
     A SIGTERM to the container (a deploy, ``modal app stop``) is passed on, so the worker
     drains: it takes no new call and waits for the live ones."""
     child_env = dict(os.environ, **(env or {}))
@@ -74,8 +77,9 @@ def serve(
     child_env.setdefault("PYTHONUNBUFFERED", "1")
     # Its own session: a container stop signals the whole process group, and a second
     # SIGTERM (ours, forwarded) would tell LiveKit's CLI to stop at once, not drain.
+    target = [agent] if agent.endswith(".py") else ["-m", agent]
     proc = subprocess.Popen(
-        [sys.executable, script, *args], env=child_env, start_new_session=True
+        [sys.executable, *target, *args], env=child_env, start_new_session=True
     )
 
     def forward(signum: int, _frame: Any) -> None:
