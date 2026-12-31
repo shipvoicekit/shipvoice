@@ -37,7 +37,7 @@ agent and add only the parts you need.
 | | [Call queue](#call-queue) | Holds callers when every agent is busy | `queue` |
 | | [SIP line](#sip-line) | Answers and places calls on a SIP login (a PBX extension) with your agent | `sipline` |
 | | [Autoscale](#autoscale) | Keeps empty workers ready so no caller waits for a cold start, decided in your backend | `autoscale` |
-| **Knowing** | [Memory](#memory) | Remembers each caller between calls | `mem0`, `zep` |
+| **Knowing** | [Memory](#memory) | Remembers each caller between calls | `mem0`, `zep`, `memanto` |
 | | [Knowledge](#knowledge) | Answers from your own documents | `notion`, `google-drive` |
 | | [Learning](#learning) | Keeps what your agent could not answer, and gives it the answers you approve | `learning` |
 | | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector`, `pinecone`, `weaviate`, `turbopuffer`, `zilliz`, `mongodb`, `elastic`, `redis`, `azure-search`, `vectorize` |
@@ -278,7 +278,7 @@ app.include_router(autoscale.Autoscale("front-desk").router(), prefix="/autoscal
 ## Memory
 
 Your agent remembers each caller between calls: they prefer mornings, they're waiting on a quote. Swap
-LiveKit's `Agent` for `Mem0Agent` or `ZepAgent`:
+LiveKit's `Agent` for `Mem0Agent`, `ZepAgent` or `MemantoAgent`:
 
 ```sh
 pip install "shipvoice[livekit,mem0]"
@@ -291,7 +291,7 @@ agent = Mem0Agent(instructions="You help callers.")
 ```
 
 Set `SHIPVOICE_MEM0_KEY`. Memories belong to the caller's phone number, and a hidden number gets none.
-Read more: [Mem0](https://docs.shipvoice.dev/memory/mem0), [Zep](https://docs.shipvoice.dev/memory/zep).
+Read more: [Mem0](https://docs.shipvoice.dev/memory/mem0), [Zep](https://docs.shipvoice.dev/memory/zep), [Memanto](https://docs.shipvoice.dev/memory/memanto).
 
 ## Knowledge
 

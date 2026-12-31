@@ -1,7 +1,7 @@
 """Memory: what your agent remembers about each caller between calls.
 
 `Memory` is the base a memory service fills in: add, search, get_all and delete,
-always for one caller's id. `Mem0Agent` and `ZepAgent` are drop-ins for
+always for one caller's id. `Mem0Agent`, `ZepAgent` and `MemantoAgent` are drop-ins for
 LiveKit's `Agent` that use it before every reply; `MemoryAgent` is their shared
 base, for a service of your own.
 """

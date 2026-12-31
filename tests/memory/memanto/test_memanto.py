@@ -1,0 +1,202 @@
+"""Memanto against Memanto Cloud's API served on localhost: every call names the
+caller by their tag, reads keep only that caller's memories, and the agent
+recalls before each reply and has Memanto read the call when it ends."""
+
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from shipvoice.memory.memanto import AGENT, MemantoMemory, _plain, caller_tag
+from tests.plugins.service import Service
+
+KAI = "phone-14165550142"
+JOHN = "phone-14165550199"
+A = f"/agents/{AGENT}"
+
+
+def card(text: str, tags: list[str], kind: str = "FACT") -> str:
+    return f"[{kind}] {text[:20]}\n\n{text}\n\nTags: {', '.join(tags)}"
+
+
+def memory(id_: str, text: str, who: str, score: float | None = None) -> dict:
+    tags = [caller_tag(who)]
+    return {
+        "id": id_,
+        "type": "fact",
+        "title": text[:20],
+        "content": card(text, tags),
+        "tags": tags,
+        "score": score,
+    }
+
+
+@pytest.fixture
+def mem(service: Service) -> MemantoMemory:
+    service.on("GET", A, {"agent_id": AGENT, "status": "ready"})
+    return MemantoMemory(SimpleNamespace(key="mk_test", url=service.url))
+
+
+def test_blank_key_fails_fast():
+    with pytest.raises(ValueError, match=r"has no key\. Set it in the console, Memory"):
+        MemantoMemory(SimpleNamespace(key="", url=""))
+
+
+def test_a_bad_agent_name_is_refused(monkeypatch):
+    monkeypatch.setenv("SHIPVOICE_MEMANTO_AGENT", "two words")
+    with pytest.raises(ValueError, match="SHIPVOICE_MEMANTO_AGENT"):
+        MemantoMemory(SimpleNamespace(key="k", url=""))
+
+
+def test_the_tag_hides_the_number_and_is_the_same_every_call():
+    tag = caller_tag(KAI)
+    assert tag == caller_tag(KAI) != caller_tag(JOHN)
+    assert "14165550142" not in tag and len(tag) <= 64
+
+
+def test_a_card_reads_back_as_its_own_text():
+    assert _plain(card("Prefers email", ["caller-x"])) == "Prefers email"
+    assert _plain("plain text") == "plain text"
+
+
+def test_the_shared_agent_is_made_once_when_missing(service: Service):
+    service.on("GET", A, {"detail": "not found"}, status=404)
+    service.on("POST", "/agents", {"agent_id": AGENT, "status": "ready"})
+    service.on("POST", f"{A}/remember", {"memory_id": "m-1", "status": "queued"})
+    mem = MemantoMemory(SimpleNamespace(key="mk_test", url=service.url))
+
+    async def two():
+        await mem.add(KAI, "likes mornings")
+        await mem.add(KAI, "has a dog")
+
+    asyncio.run(two())
+
+    (made,) = service.made("POST", "/agents")
+    assert made.body["agent_id"] == AGENT
+    assert len(service.made("GET", A)) == 1
+
+
+def test_an_agent_another_worker_just_made_is_fine(service: Service):
+    service.on("GET", A, {"detail": "not found"}, status=404)
+    service.on("POST", "/agents", {"detail": "exists"}, status=409)
+    service.on("POST", f"{A}/remember", {"memory_id": "m-1"})
+    mem = MemantoMemory(SimpleNamespace(key="mk_test", url=service.url))
+
+    assert asyncio.run(mem.add(KAI, "likes mornings")) == "m-1"
+
+
+def test_add_keeps_the_text_as_the_callers_with_the_key(mem, service: Service):
+    service.on("POST", f"{A}/remember", {"memory_id": "m-1", "status": "queued"})
+
+    assert asyncio.run(mem.add(KAI, "prefers email", {"call": "c1"})) == "m-1"
+
+    (call,) = service.made("POST", f"{A}/remember")
+    assert call.headers["x-api-key"] == "mk_test"
+    assert call.body == {
+        "content": "prefers email",
+        "type": "fact",
+        "tags": [caller_tag(KAI)],
+        "source": "shipvoice",
+    }
+    assert "14165550142" not in str(call.body)
+
+
+def test_search_filters_on_the_callers_tag_and_drops_anyone_elses(
+    mem, service: Service
+):
+    service.on(
+        "POST",
+        f"{A}/recall",
+        {
+            "memories": [
+                memory("m-1", "Prefers email", KAI, 0.6),
+                memory("m-2", "John's secret", JOHN, 0.5),
+            ]
+        },
+    )
+
+    found = asyncio.run(mem.search(KAI, "how to reach me", limit=3))
+
+    assert [(r.id, r.text, r.score) for r in found] == [("m-1", "Prefers email", 0.6)]
+    (call,) = service.made("POST", f"{A}/recall")
+    assert call.body == {
+        "query": "how to reach me",
+        "limit": 3,
+        "tags": [caller_tag(KAI)],
+        "status": "active",
+    }
+
+
+def test_get_all_is_the_callers_newest_first(mem, service: Service):
+    service.on(
+        "POST", f"{A}/recall/recent", {"memories": [memory("m-2", "Has a dog", KAI)]}
+    )
+
+    assert [r.text for r in asyncio.run(mem.get_all(KAI, limit=500))] == ["Has a dog"]
+    (call,) = service.made("POST", f"{A}/recall/recent")
+    assert call.body["limit"] == 100 and call.body["tags"] == [caller_tag(KAI)]
+
+
+def test_delete_refuses_another_callers_memory(mem, service: Service):
+    service.on(
+        "POST",
+        f"{A}/memories/get",
+        {"items": [{"id": "m-2", "tags": [caller_tag(JOHN)]}]},
+    )
+
+    with pytest.raises(ValueError, match="not this caller's"):
+        asyncio.run(mem.delete(KAI, "m-2"))
+    assert service.made("DELETE", f"{A}/memories/m-2") == []
+
+
+def test_delete_removes_the_callers_own(mem, service: Service):
+    service.on(
+        "POST",
+        f"{A}/memories/get",
+        {"items": [{"id": "m-1", "tags": [caller_tag(KAI)]}]},
+    )
+    service.on("DELETE", f"{A}/memories/m-1", {"status": "deleted"})
+
+    asyncio.run(mem.delete(KAI, "m-1"))
+
+    assert len(service.made("DELETE", f"{A}/memories/m-1")) == 1
+
+
+def test_extracted_memories_are_stored_as_the_callers_own(mem, service: Service):
+    service.on(
+        "POST",
+        f"{A}/remember/extract",
+        {
+            "candidates": [
+                {"type": "preference", "title": "Email", "content": "Prefers email."}
+            ]
+        },
+    )
+    service.on("POST", f"{A}/batch-remember", {"successful": 1, "failed": 0})
+
+    async def run():
+        found = await mem.extract([{"role": "user", "content": "Email me, please."}])
+        return await mem.remember_many(KAI, found)
+
+    assert asyncio.run(run()) == 1
+    (extract,) = service.made("POST", f"{A}/remember/extract")
+    assert extract.body["dry_run"] is True
+    (batch,) = service.made("POST", f"{A}/batch-remember")
+    assert batch.body["memories"] == [
+        {
+            "type": "preference",
+            "title": "Email",
+            "content": "Prefers email.",
+            "tags": [caller_tag(KAI)],
+            "source": "shipvoice",
+        }
+    ]
+
+
+def test_a_refused_key_raises_for_the_caller_to_log(mem, service: Service):
+    service.on("POST", f"{A}/recall", {"detail": "invalid key"}, status=401)
+
+    with pytest.raises(Exception, match="401"):
+        asyncio.run(mem.search(KAI, "anything"))
