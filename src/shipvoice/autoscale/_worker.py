@@ -196,6 +196,20 @@ class Reporter:
             await self._http.close()
 
 
+def _idle_processes_for_seats(server: AgentServer, seats: int) -> None:
+    """Keep one warm process per seat, unless you chose a number yourself.
+
+    LiveKit's default is one per CPU: 1 on a one-core worker. On an empty worker it also
+    reads that number as how many calls fit, so it accepted one call at a time while it
+    started a process for the next, and a burst waited seconds for its second and third
+    calls. Development mode keeps LiveKit's 0."""
+    from livekit.agents import AgentServer as _Server
+    from livekit.agents.worker import ServerEnvOption
+
+    if server._num_idle_processes is _Server._default_num_idle_processes:
+        server._num_idle_processes = ServerEnvOption(dev_default=0, prod_default=seats)
+
+
 def enable(
     server: AgentServer,
     *,
@@ -204,13 +218,15 @@ def enable(
     token: str | None = None,
     free_at_hangup: bool = True,
 ) -> int:
-    """Turn on seat-based load, free-at-hang-up and, with a backend, the reports.
+    """Turn on seat-based load, one warm process per seat, free-at-hang-up and, with a
+    backend, the reports.
 
     ``api`` defaults to ``SHIPVOICE_AUTOSCALE_API`` and ``token`` to
     ``SHIPVOICE_AUTOSCALE_TOKEN``. Returns the seats per worker."""
     n = policy_from_env(seats).seats
     server.load_fnc = SeatLoad(n)
     server._load_threshold = threshold(n)
+    _idle_processes_for_seats(server, n)
     url = api if api is not None else os.environ.get(API_ENV, "")
     key = token if token is not None else os.environ.get(TOKEN_ENV, "")
     original_run = server.run
