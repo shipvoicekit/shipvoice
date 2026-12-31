@@ -4847,7 +4847,7 @@ wheels = [
 
 [[package]]
 name = "shipvoice"
-version = "0.30.1"
+version = "0.31.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -5400,6 +5400,7 @@ requires-dist = [
     { name = "shipvoice", extras = ["livekit", "serve", "plugins", "models", "anysfu", "registers", "queue", "livekit-cloud", "sipline", "redact", "learning"], marker = "extra == 'all'" },
     { name = "shipvoice", extras = ["lmnt"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["mem0"], marker = "extra == 'plugins'" },
+    { name = "shipvoice", extras = ["memanto"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["meta"], marker = "extra == 'models'" },
     { name = "shipvoice", extras = ["meta-leads"], marker = "extra == 'plugins'" },
     { name = "shipvoice", extras = ["minimax"], marker = "extra == 'models'" },
@@ -5448,7 +5449,7 @@ requires-dist = [
     { name = "xdk", marker = "extra == 'x'", specifier = "==0.14.0" },
     { name = "zep-cloud", marker = "extra == 'zep'", specifier = "==4.2.0" },
 ]
-provides-extras = ["livekit", "serve", "attio", "bigin", "azure-search", "cache", "calcom", "discord", "elastic", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "mongodb", "pinecone", "moss", "turbopuffer", "weaviate", "zilliz", "qdrant", "redis", "s3", "setmore", "slack", "teams", "treg", "twilio", "vectorize", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "dispatch", "anysfu", "registers", "learning", "queue", "autoscale", "sipline", "redact", "all"]
+provides-extras = ["livekit", "serve", "attio", "bigin", "azure-search", "cache", "calcom", "discord", "elastic", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "memanto", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "mongodb", "pinecone", "moss", "turbopuffer", "weaviate", "zilliz", "qdrant", "redis", "s3", "setmore", "slack", "teams", "treg", "twilio", "vectorize", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "dispatch", "anysfu", "registers", "learning", "queue", "autoscale", "sipline", "redact", "all"]
 
 [[package]]
 name = "six"

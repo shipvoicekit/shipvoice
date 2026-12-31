@@ -1,10 +1,13 @@
 """ZepAgent: a LiveKit `Agent` that keeps each call as a Zep thread and brings
-back Zep's context about the caller before every reply.
+back the facts Zep knows about the caller in every reply.
 
-It follows Zep's own LiveKit guide on the plain zep-cloud v4 client: each caller
-turn goes to the call's thread with `return_context=True`, and the agent's own
-replies are added as they are spoken. One thread per call, on the caller's own
-Zep user.
+Each caller turn and each of the agent's replies goes to the call's thread in
+the background, as Zep's own LiveKit guide does (one thread per call, on the
+caller's own Zep user). What Zep knows about the caller is read once when the
+call starts, as facts from their graph, so replies do not wait on it. With
+`memory_per_turn=True` each reply also searches the caller's graph by what they
+just said. That search only reads: a turn is written to the thread once it is
+confirmed, never from an early draft of the reply.
 """
 
 from __future__ import annotations
@@ -14,6 +17,14 @@ from typing import Any
 
 from shipvoice.memory.agent import MemoryAgent
 from shipvoice.memory.zep import MESSAGE_CHARS, plugin
+
+#: What the call-start search asks Zep's graph, before the caller says anything.
+START_QUERY = "caller profile, preferences, open issues and commitments"
+#: How many facts the call starts with.
+LOADED = 10
+#: How many facts a per-turn search brings back, and its longest query.
+RECALLED = 5
+QUERY_CHARS = 400
 
 
 class ZepAgent(MemoryAgent):
@@ -42,21 +53,35 @@ class ZepAgent(MemoryAgent):
             self._thread = str(thread.uuid_)
         return self._thread
 
-    async def _add(self, user: str, role: str, text: str, context: bool) -> Any:
+    async def _add(self, user: str, role: str, text: str) -> Any:
         from zep_cloud import AddMessage
 
         async with self._writing:
             thread = await self._thread_for(user)
-            extra = {"return_context": True} if context else {}
             return await self.store.client.thread.add_messages(
                 thread,
                 messages=[AddMessage(role=role, content=text[:MESSAGE_CHARS])],
-                **extra,
             )
 
-    async def _turn(self, user: str, text: str) -> str | None:
-        result = await self._add(user, "user", text, context=True)
-        return getattr(result, "context", None) or None
+    async def _load(self, user: str) -> str | None:
+        person = await self.store.person(user, user_uuid=self._user_uuid)
+        page = await self.store.client.graph.search_edges(
+            person.graph_uuid, query=START_QUERY, page_size=LOADED
+        )
+        facts = [self.store._to_record(e) for e in (page.items or [])]
+        lines = [f"- {fact.text}" for fact in facts if fact.text]
+        return "\n".join(lines) or None
+
+    async def _save(self, user: str, text: str) -> None:
+        await self._add(user, "user", text)
+
+    async def _search(self, user: str, text: str) -> str | None:
+        person = await self.store.person(user, user_uuid=self._user_uuid)
+        page = await self.store.client.graph.search_edges(
+            person.graph_uuid, query=text[:QUERY_CHARS], page_size=RECALLED
+        )
+        facts = [self.store._to_record(e) for e in (page.items or [])]
+        return "\n".join(f"- {fact.text}" for fact in facts if fact.text) or None
 
     async def _reply(self, user: str, text: str) -> None:
-        await self._add(user, "assistant", text, context=False)
+        await self._add(user, "assistant", text)
