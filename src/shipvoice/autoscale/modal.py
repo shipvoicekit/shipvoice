@@ -23,6 +23,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from collections.abc import Sequence
 from typing import Any
 
@@ -98,6 +99,8 @@ def serve(
     drains: it takes no new call and waits for the live ones."""
     child_env = dict(os.environ, **(env or {}))
     child_env["SHIPVOICE_AUTOSCALE_ID"] = worker_id
+    # Modal's run limit counts from here; the worker reports its age from the same moment
+    child_env["SHIPVOICE_AUTOSCALE_STARTED_AT"] = str(time.time())
     child_env.setdefault("PYTHONUNBUFFERED", "1")
     # Its own session: a container stop signals the whole process group, and a second
     # SIGTERM (ours, forwarded) would tell LiveKit's CLI to stop at once, not drain.

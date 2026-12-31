@@ -21,6 +21,7 @@ import logging
 import os
 import signal
 import socket
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -32,6 +33,9 @@ from ._fleet import Policy
 from ._provider import NoProvider, Provider
 
 logger = logging.getLogger("shipvoice.autoscale")
+STARTED_ENV = (
+    "SHIPVOICE_AUTOSCALE_STARTED_AT"  # wall clock when the host started the run
+)
 
 API_ENV = "SHIPVOICE_AUTOSCALE_API"
 TOKEN_ENV = "SHIPVOICE_AUTOSCALE_TOKEN"
@@ -103,6 +107,14 @@ def policy_from_env(seats: int | None = None, environ: Any = None, **kw: Any) ->
     return Policy(**values)
 
 
+def _started_at() -> float:
+    """When this worker's run began: the host's start time if it set one, else now."""
+    try:
+        return float(os.environ[STARTED_ENV])
+    except (KeyError, ValueError):
+        return time.time()
+
+
 class Reporter:
     """Sends this worker's seats to the backend every second; stops when told to."""
 
@@ -116,6 +128,7 @@ class Reporter:
         self._headers = {"Authorization": f"Bearer {token}"} if token else {}
         self.seen: set[str] = set()
         self.stopping = False
+        self.born = _started_at()
         self._task: asyncio.Task[None] | None = None
         self._http: aiohttp.ClientSession | None = None
 
@@ -144,6 +157,7 @@ class Reporter:
             "active": len(jobs),
             "draining": self.stopping or self.server.draining,
             "jobs": new,
+            "uptime": round(max(time.time() - self.born, 0.0), 1),
         }
 
     async def beat(self) -> bool:

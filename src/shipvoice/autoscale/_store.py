@@ -89,9 +89,12 @@ class Store:
         active: int,
         draining: bool,
         jobs: Sequence[str] = (),
+        uptime: float | None = None,
     ) -> str:
         """A worker's report. ``"stop"``: stop now (asked to, and no call); ``"retire"``:
-        drain now, finishing the live calls; ``""``: keep going."""
+        drain now, finishing the live calls; ``""``: keep going. ``uptime``, the worker's
+        own age in seconds, sets its start time, so a lost database does not make an old
+        worker young again."""
         async with self.tx() as tx:
             found = await tx.rows(
                 "SELECT idle_since, stop_asked FROM shipvoice_autoscale_workers"
@@ -99,6 +102,7 @@ class Store:
                 self.fleet, worker_id,
             )  # fmt: skip
             asked = int(found[0]["stop_asked"]) if found else 0
+            started = tx.now - uptime if uptime is not None else None
             if asked == RETIRE:
                 order = "retire"
             elif asked == STOP and active == 0:
@@ -118,18 +122,19 @@ class Store:
             if found:
                 await tx.run(
                     "UPDATE shipvoice_autoscale_workers SET seats = ?, active = ?,"
-                    " draining = ?, idle_since = ?, beat_at = ?, stop_asked = ?"
+                    " draining = ?, idle_since = ?, beat_at = ?, stop_asked = ?,"
+                    " started_at = COALESCE(?, started_at)"
                     " WHERE fleet = ? AND id = ?",
                     seats, active, int(draining or bool(order)), idle_since, tx.now,
-                    asked, self.fleet, worker_id,
+                    asked, started, self.fleet, worker_id,
                 )  # fmt: skip
             else:
                 await tx.run(
                     "INSERT INTO shipvoice_autoscale_workers (fleet, id, seats, active,"
                     " draining, started_at, idle_since, beat_at, stop_asked)"
                     " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
-                    self.fleet, worker_id, seats, active, int(draining), tx.now,
-                    idle_since, tx.now,
+                    self.fleet, worker_id, seats, active, int(draining),
+                    tx.now if started is None else started, idle_since, tx.now,
                 )  # fmt: skip
             for job in jobs:
                 await tx.run(

@@ -98,7 +98,8 @@ the stop is called off.
 A worker up `max_uptime_s` (20 hours) is retired before its host ends it (Modal caps one run
 at 24 hours): its seats stop counting, so a replacement starts first; once registered workers
 cover the rule without it, the old worker takes no new call, finishes its live ones and exits.
-One worker retires at a time.
+One worker retires at a time. Each worker reports its own age, so a backend that loses its
+database (a redeploy with the default SQLite file) still retires workers on time.
 
 Measured on Modal with one core per worker, LiveKit Inference models and 4 seats:
 
@@ -142,7 +143,6 @@ The backend reads these; arguments to `Autoscale` and `enable` win.
 | `SHIPVOICE_AUTOSCALE_PROVIDER`       | none      | `modal` to start workers on Modal               |
 | `SHIPVOICE_AUTOSCALE_MODAL_APP`      |           | The deployed Modal app                          |
 | `SHIPVOICE_AUTOSCALE_MODAL_FUNCTION` | `worker`  | Its worker function                             |
-| `SHIPVOICE_AUTOSCALE_MODAL_NONPREEMPTIBLE` | off | `1`: Modal never preempts workers (3x price) |
 
 ## On Modal
 
@@ -190,7 +190,8 @@ nothing.
 Modal may preempt a function: it sends the container a stop signal, gives it a short grace
 period and runs it again. For a worker that ends its live calls (the rerun boots a fresh
 worker). `worker_options()` adds `nonpreemptible=True` when
-`SHIPVOICE_AUTOSCALE_MODAL_NONPREEMPTIBLE=1` (or `worker_options(nonpreemptible=True)`);
+`SHIPVOICE_AUTOSCALE_MODAL_NONPREEMPTIBLE=1` is set in the shell where you run `modal deploy`
+(or with `worker_options(nonpreemptible=True)`); the backend never reads it.
 Modal then never preempts the workers, and bills their CPU and memory at 3x the list price.
 It is off by default.
 

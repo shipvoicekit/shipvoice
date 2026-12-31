@@ -50,6 +50,8 @@ class Beat(BaseModel):
     active: int = Field(ge=0, le=1000)
     draining: bool = False
     jobs: list[str] = Field(default_factory=list, max_length=1000)
+    # seconds since the worker started, so its age survives a lost database
+    uptime: float | None = Field(default=None, ge=0, le=30 * 24 * 3600)
 
 
 def _new_id() -> str:
@@ -187,6 +189,7 @@ class Autoscale:
                 active=b.active,
                 draining=b.draining,
                 jobs=b.jobs,
+                uptime=b.uptime,
             )
             return {"stop": bool(order), "retire": order == "retire"}
 

@@ -94,6 +94,7 @@ async def test_reports_seats_and_each_new_job_once() -> None:
     await r.beat()
     url, body = http.sent[0]
     assert url == "https://backend/autoscale/workers/w-1/beat"
+    assert body.pop("uptime") >= 0
     assert body == {"seats": 4, "active": 1, "draining": False, "jobs": ["job-a"]}
     assert http.sent[1][1]["jobs"] == []
 
@@ -174,3 +175,11 @@ def test_worker_options_preemption_is_off_unless_asked() -> None:
     on = {"SHIPVOICE_AUTOSCALE_MODAL_NONPREEMPTIBLE": "1"}
     assert worker_options(environ=on) == {"nonpreemptible": True}
     assert worker_options(nonpreemptible=False, environ=on) == {}
+
+
+def test_uptime_counts_from_the_hosts_start(monkeypatch: Any) -> None:
+    monkeypatch.setenv(
+        "SHIPVOICE_AUTOSCALE_STARTED_AT", str(_worker.time.time() - 3600)
+    )
+    r, _ = reporter(FakeServer())
+    assert 3599 <= r.body()["uptime"] <= 3602
