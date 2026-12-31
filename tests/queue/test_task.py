@@ -261,8 +261,8 @@ async def test_pressing_1_books_the_callback_and_ends_the_call(job, tmp_path):
     assert job.deleted
     (booked,) = await api.store.callbacks()
     assert booked.call.number == "+14165550134" and booked.state == "pending"
-    # The backend already moved the call on: no "left" from the agent.
-    assert api.gone == []
+    # One "left", after the goodbye: it is what lets the callback ring.
+    assert api.gone == ["job-1"]
 
 
 async def test_not_pressing_keeps_the_caller_waiting(job, tmp_path):
@@ -295,6 +295,7 @@ async def test_the_callback_the_backend_rang_gets_its_seat(monkeypatch, tmp_path
     await fill(api)
     await api.store.join(Call("b", number="+14165550134"), "token-b1")
     booked = (await api.store.book_callback("b", "token-b1")).callback_id
+    await api.store.leave("b", "token-b1")  # off the line: it may ring
     await api.store.leave("other", "token-other")
     (picked,) = await api.store.sweep()
     made = Job(metadata=json.dumps({"shipvoice_queue_callback": booked}))
@@ -441,3 +442,19 @@ async def test_a_lost_booking_reply_still_ends_with_goodbye(job, tmp_path):
     assert job.deleted  # said goodbye and hung up, no silence
     await job.shut_down()
     assert len(await store.callbacks()) == 1
+
+
+async def test_after_the_goodbye_the_agent_lets_the_callback_ring(job, tmp_path):
+    api = await backend(tmp_path, offer_callback_after=0)
+    await fill(api)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(api))
+        await until(lambda: Player.playing == 1)
+        await asyncio.sleep(0.1)
+        await press_keys(job, "11")
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        await until(lambda: api.gone == ["job-1"])  # said so right after the goodbye
+    await api.store.leave("other", "token-other")
+    (picked,) = await api.store.sweep()  # rings now, not a lease later
+    assert picked.call.number == "+14165550134"
+    await job.shut_down()

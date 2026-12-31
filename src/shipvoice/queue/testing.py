@@ -100,6 +100,7 @@ class StoreTests:
             offer = await store.join(Call("b", number="+15550000202"), "token-b1")
             assert offer.action == "offer_callback"
             booked = (await store.book_callback("b", "token-b1")).callback_id
+            await store.leave("b", "token-b1")  # off the line: it may ring
             assert booked is not None
             await store.join(Call("c", number="+15550000303"), "token-c1")
             assert (await store.beat("c", "token-c1")).position == 2
@@ -122,6 +123,7 @@ class StoreTests:
             await store.join(Call("a"), "token-a1")
             await store.join(Call("b", number="+15550000202"), "token-b1")
             assert await store.book_callback("b", "token-b1") is not None
+            await store.leave("b", "token-b1")  # off the line: it may ring
             await store.leave("a", "token-a1")
             for _ in range(2):
                 (picked,) = await store.sweep()
@@ -157,6 +159,7 @@ class StoreTests:
             # Still choosing: it waits, it is not turned away.
             assert (await store.beat("a", "token-a1")).action == "wait"
             booked = await store.book_callback("a", "token-a1")
+            await store.leave("a", "token-a1")  # off the line: it may ring
             assert booked.callback_id is not None
             assert await store.sweep() == []
             await store.change_rules(hours=None)
@@ -255,6 +258,7 @@ class StoreTests:
             await store.join(Call("a"), "token-a1")
             await store.join(Call("b", number="+14165550102"), "token-b1")
             await store.book_callback("b", "token-b1")
+            await store.leave("b", "token-b1")  # off the line: it may ring
             await store.join(Call("c"), "token-c1")
             await store.leave("a", "token-a1")
             (picked,) = await store.sweep()
@@ -321,6 +325,7 @@ class StoreTests:
         try:
             await store.join(Call("a", number="+14165550106"), "token-a1")
             await store.book_callback("a", "token-a1")
+            await store.leave("a", "token-a1")  # off the line: it may ring
             await store.change_rules(seats=1, blocked_numbers=("+1416555*",))
             assert await store.sweep() == []
             assert await store.callbacks() == []
@@ -402,3 +407,50 @@ class StoreTests:
         finally:
             await store.aclose()
             await other.aclose()
+
+    async def test_a_callback_waits_until_its_call_hangs_up(self) -> None:
+        store = await self._new(1, offer_callback_after=0)
+        try:
+            await store.join(Call("a"), "token-a1")
+            await store.join(Call("b", number="+14165550113"), "token-b1")
+            await store.book_callback(
+                "b", "token-b1"
+            )  # the 1: the read-back still plays
+            await store.leave("a", "token-a1")  # a seat is free
+            assert await store.sweep() == []  # not while b is still on the line
+            assert (await store.beat("b", "token-b1")).action == "end"  # still holds it
+            assert await store.sweep() == []
+            await store.leave("b", "token-b1")
+            (picked,) = await store.sweep()
+            assert picked.call.number == "+14165550113"
+        finally:
+            await store.aclose()
+
+    async def test_a_callback_whose_agent_died_rings_once_the_lease_is_gone(
+        self,
+    ) -> None:
+        store = await self._new(1, offer_callback_after=0, lease_s=0.2)
+        try:
+            await store.join(Call("a"), "token-a1")
+            await store.join(Call("b", number="+14165550114"), "token-b1")
+            await store.book_callback("b", "token-b1")
+            await store.leave("a", "token-a1")
+            assert await store.sweep() == []
+            await asyncio.sleep(0.3)  # no beat, no hang-up: the agent is gone
+            (picked,) = await store.sweep()
+            assert picked.call.number == "+14165550114"
+        finally:
+            await store.aclose()
+
+    async def test_a_room_that_closes_lets_its_callback_ring(self) -> None:
+        store = await self._new(1, offer_callback_after=0)
+        try:
+            await store.join(Call("a"), "token-a1")
+            await store.join(Call("b", "room-b", number="+14165550115"), "token-b1")
+            await store.book_callback("b", "token-b1")
+            await store.leave("a", "token-a1")
+            await store.room_closed("room-b")
+            (picked,) = await store.sweep()
+            assert picked.call.number == "+14165550115"
+        finally:
+            await store.aclose()

@@ -149,6 +149,7 @@ def test_a_callback_keeps_the_place_and_rings_when_a_seat_frees(tmp_path):
         offer = join(client, "b", room="room-b", name="John Doe", number="+14165550134")
         assert offer["action"] == "offer_callback" and "Press 1" in offer["text"]
         booked = act(client, "b", "callback", accepted=True)
+        act(client, "b", "left")  # off the line: it may ring
         assert booked["booked"] is True
         join(client, "c", number="+15550000303")
         (waiting,) = board(client)["callbacks"]
@@ -176,6 +177,7 @@ def test_a_callback_nobody_answers_is_tried_again_then_dropped(tmp_path):
         join(client, "a")
         join(client, "b", number="+14165550134")
         act(client, "b", "callback", accepted=True)
+        act(client, "b", "left")  # off the line: it may ring
         act(client, "a", "left")
         until(lambda: len(dialer.rang) == 2)
         until(lambda: board(client)["callbacks"] == [])
@@ -195,6 +197,7 @@ def test_callback_tries_1_rings_once_and_gives_up(tmp_path):
         join(client, "a")
         join(client, "b", number="+14165550134")
         act(client, "b", "callback", accepted=True)
+        act(client, "b", "left")  # off the line: it may ring
         act(client, "a", "left")
         until(lambda: board(client)["callbacks"] == [])
         time.sleep(0.3)
@@ -379,6 +382,7 @@ def test_closed_a_caller_is_offered_a_callback_that_rings_at_opening(tmp_path):
         offer = join(client, "a", number="+14165550134")
         assert offer["action"] == "offer_callback" and offer["reason"] == "closed"
         assert act(client, "a", "callback", accepted=True)["booked"] is True
+        act(client, "a", "left")  # off the line: it may ring
         time.sleep(0.2)
         assert dialer.rang == []  # closed: it waits
         client.patch("/queue-api/queue/rules", json={"hours": None}, headers=AUTH)
@@ -415,6 +419,7 @@ def test_a_slow_webhook_receiver_never_holds_up_a_callback(tmp_path, monkeypatch
         join(client, "a")
         join(client, "b", number="+14165550110")
         act(client, "b", "callback", accepted=True)
+        act(client, "b", "left")  # off the line: it may ring
         act(client, "a", "left")
         until(lambda: dialer.rang, s=1.5)
 

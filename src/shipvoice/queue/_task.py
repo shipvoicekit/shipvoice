@@ -90,6 +90,7 @@ class QueueTask(AgentTask[bool]):
             turn_handling={"turn_detection": "manual"},
         )
         self.outcome: Outcome = "hung_up"
+        self._line_held: _Line | None = None
         self.queue = queue
         self._api = api
         self._hold_audio = hold_audio
@@ -130,6 +131,7 @@ class QueueTask(AgentTask[bool]):
                     line = _line(
                         self.queue, self._api or shared_api(), ctx, self.session, caller
                     )
+                    self._line_held = line
                     self.outcome = await self._hold(line, ctx)
             result = self.outcome == "seated"
         except Exception as error:
@@ -139,6 +141,10 @@ class QueueTask(AgentTask[bool]):
         if self.outcome == "callback":
             with contextlib.suppress(Exception):
                 await get_job_context().delete_room()  # hangs up the phone too
+            if self._line_held is not None:
+                # Off the line now: the callback may ring. Without this word, it rings
+                # once the lease runs out, a few seconds later.
+                await self._line_held.hung_up()
         if not self.done():
             self.complete(result)
 
@@ -446,6 +452,10 @@ class _Line:
             self._beating.cancel()
         if self._first is not None and not self._stopped:
             self._leaving = asyncio.create_task(self._left())
+
+    async def hung_up(self) -> None:
+        """Say the call ended, even after stop(): a booked callback waits for this."""
+        await self._left()
 
     async def _left(self) -> None:
         try:

@@ -400,6 +400,8 @@ class Store:
                 return Answer("end", reason="gone")
             if row["token"] != token:
                 return Answer("end", reason="replaced")
+            if row["state"] == "gone" and row["outcome"] == "callback":
+                await self._hold_callback(tx, call_id, tx.now + rules.lease_s)
             if keyed and row["closed_at"] is not None and row["offered_at"] is not None:
                 await tx.run(
                     "UPDATE shipvoice_queue_calls SET offered_at = ? WHERE queue = ? AND id = ?",
@@ -569,10 +571,10 @@ class Store:
                 return Booking(int(same[0]["seq"]), "already", ring)
             (made,) = await tx.rows(
                 "INSERT INTO shipvoice_queue_callbacks (queue, call_id, room, identity,"
-                " name, number, first_arrived, state, tries, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?) RETURNING seq",
+                " name, number, first_arrived, state, tries, created_at, held_until)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?) RETURNING seq",
                 self.name, call.id, call.room, call.identity, call.name, ring,
-                row["joined_at"], tx.now,
+                row["joined_at"], tx.now, tx.now + rules.lease_s,
             )  # fmt: skip
             await self._end(tx, call, "callback")
             await self._emit(
@@ -641,10 +643,24 @@ class Store:
         )
         return Answer("seat")
 
+    async def _hold_callback(self, tx: Tx, call_id: str, until: float | None) -> None:
+        """A callback booked on a call that is still up does not ring until it hangs up:
+        the caller would hear it as call waiting, and lose the read-back of the number.
+        The call's beats keep it held; its hang-up, or a lease gone by, lets it ring."""
+        await tx.run(
+            "UPDATE shipvoice_queue_callbacks SET held_until = ? WHERE queue = ?"
+            " AND call_id = ? AND state = 'pending' AND held_until IS NOT NULL",
+            until, self.name, call_id,
+        )  # fmt: skip
+
     async def leave(self, call_id: str, token: str, reason: str = "hung_up") -> bool:
         """The call ended. A second leave for the same call changes nothing."""
         async with self.tx() as tx:
             row = await self._call_row(tx, call_id)
+            if row and row["token"] == token and row["outcome"] == "callback":
+                await self._hold_callback(
+                    tx, call_id, None
+                )  # off the line: it may ring
             if not row or row["state"] == "gone" or row["token"] != token:
                 return False
             await self._end(tx, _call(row), reason)
@@ -659,6 +675,11 @@ class Store:
             rows = await tx.rows(
                 "SELECT * FROM shipvoice_queue_calls WHERE queue = ? AND room = ?"
                 " AND state != 'gone'",
+                self.name, room,
+            )  # fmt: skip
+            await tx.run(
+                "UPDATE shipvoice_queue_callbacks SET held_until = NULL WHERE queue = ?"
+                " AND room = ? AND state = 'pending'",
                 self.name, room,
             )  # fmt: skip
             for row in rows:
@@ -693,8 +714,9 @@ class Store:
                 heads = await tx.rows(
                     "SELECT * FROM shipvoice_queue_callbacks WHERE queue = ?"
                     " AND state = 'pending' AND (retry_at IS NULL OR retry_at <= ?)"
+                    " AND (held_until IS NULL OR held_until <= ?)"
                     " ORDER BY first_arrived, seq LIMIT 1",
-                    self.name, tx.now,
+                    self.name, tx.now, tx.now,
                 )  # fmt: skip
                 if not heads:
                     break
@@ -935,7 +957,7 @@ CREATE TABLE IF NOT EXISTS shipvoice_queue_callbacks (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, queue TEXT NOT NULL, call_id TEXT NOT NULL,
     room TEXT, identity TEXT, name TEXT, number TEXT, first_arrived REAL NOT NULL,
     state TEXT NOT NULL, tries INTEGER NOT NULL, dial_started REAL, created_at REAL NOT NULL,
-    retry_at REAL);
+    retry_at REAL, held_until REAL);
 CREATE TABLE IF NOT EXISTS shipvoice_queue_outbox (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, queue TEXT NOT NULL, id TEXT NOT NULL,
     event TEXT NOT NULL, payload TEXT NOT NULL, at REAL NOT NULL, claimed_until REAL,
@@ -1026,7 +1048,8 @@ CREATE TABLE IF NOT EXISTS shipvoice_queue_callbacks (
     seq bigserial PRIMARY KEY, queue text NOT NULL, call_id text NOT NULL, room text,
     identity text, name text, number text, first_arrived double precision NOT NULL,
     state text NOT NULL, tries int NOT NULL, dial_started double precision,
-    created_at double precision NOT NULL, retry_at double precision);
+    created_at double precision NOT NULL, retry_at double precision,
+    held_until double precision);
 CREATE TABLE IF NOT EXISTS shipvoice_queue_outbox (
     seq bigserial PRIMARY KEY, queue text NOT NULL, id text NOT NULL, event text NOT NULL,
     payload text NOT NULL, at double precision NOT NULL, claimed_until double precision,
