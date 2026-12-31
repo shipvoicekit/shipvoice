@@ -159,6 +159,11 @@ class VectorDB(ABC):
             )
         return signature
 
+    async def load(self, collection: str) -> None:
+        """Get the collection ready to search, such as loading it into memory.
+        Most databases need nothing; a call is safe to repeat."""
+        return None
+
     async def check(self) -> None:
         """Raise if the database can't be reached with these credentials: the
         cheap call a settings page makes when the key is saved. It reads one

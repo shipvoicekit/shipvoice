@@ -37,10 +37,10 @@ agent and add only the parts you need.
 | | [Call queue](#call-queue) | Holds callers when every agent is busy | `queue` |
 | | [SIP line](#sip-line) | Answers and places calls on a SIP login (a PBX extension) with your agent | `sipline` |
 | | [Autoscale](#autoscale) | Keeps empty workers ready so no caller waits for a cold start, decided in your backend | `autoscale` |
-| **Knowing** | [Memory](#memory) | Remembers each caller between calls | `mem0`, `zep` |
+| **Knowing** | [Memory](#memory) | Remembers each caller between calls | `mem0`, `zep`, `memanto` |
 | | [Knowledge](#knowledge) | Answers from your own documents | `notion`, `google-drive` |
 | | [Learning](#learning) | Keeps what your agent could not answer, and gives it the answers you approve | `learning` |
-| | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector`, `pinecone`, `weaviate`, `turbopuffer`, `zilliz`, `mongodb`, `elastic`, `redis`, `azure-search`, `vectorize` |
+| | [Vector databases](#vector-databases) | Stores and searches those documents | `qdrant`, `pgvector`, `pinecone`, `moss`, `weaviate`, `turbopuffer`, `zilliz`, `mongodb`, `elastic`, `redis`, `azure-search`, `vectorize` |
 | **Keeping** | [Storage and cache](#storage-and-cache) | Keeps files in your bucket and answers in your cache | `s3`, `cache` |
 | | [Transcript redaction](#transcript-redaction) | Masks SINs, cards, phones and names before a transcript is kept | `redact` |
 | **Doing** | [Plugins](#plugins) | Books, texts, emails and updates your CRM | one per plugin |
@@ -278,7 +278,7 @@ app.include_router(autoscale.Autoscale("front-desk").router(), prefix="/autoscal
 ## Memory
 
 Your agent remembers each caller between calls: they prefer mornings, they're waiting on a quote. Swap
-LiveKit's `Agent` for `Mem0Agent` or `ZepAgent`:
+LiveKit's `Agent` for `Mem0Agent`, `ZepAgent` or `MemantoAgent`:
 
 ```sh
 pip install "shipvoice[livekit,mem0]"
@@ -291,7 +291,7 @@ agent = Mem0Agent(instructions="You help callers.")
 ```
 
 Set `SHIPVOICE_MEM0_KEY`. Memories belong to the caller's phone number, and a hidden number gets none.
-Read more: [Mem0](https://docs.shipvoice.dev/memory/mem0), [Zep](https://docs.shipvoice.dev/memory/zep).
+Read more: [Mem0](https://docs.shipvoice.dev/memory/mem0), [Zep](https://docs.shipvoice.dev/memory/zep), [Memanto](https://docs.shipvoice.dev/memory/memanto).
 
 ## Knowledge
 
@@ -316,12 +316,20 @@ await knowledge.sync()  # run it when your documents change
 agent = Agent(instructions="You help callers.", tools=knowledge.tools())
 ```
 
+On a call, prefer [searching before every reply](https://docs.shipvoice.dev/knowledge/agent): the model can't skip it, and LiveKit keeps its early draft reply.
+
+```python
+from shipvoice.knowledge.agent import KnowledgeAgent
+
+agent = KnowledgeAgent(instructions="You help callers.", knowledge=knowledge)
+```
+
 It reads only what you list, and a slow database never stops the call. Sources:
 [Notion](https://docs.shipvoice.dev/knowledge/notion), [Google Drive](https://docs.shipvoice.dev/knowledge/google-drive).
 
 ### Vector databases
 
-[Qdrant](https://docs.shipvoice.dev/vectordb/qdrant), [pgvector](https://docs.shipvoice.dev/vectordb/pgvector), [Pinecone](https://docs.shipvoice.dev/vectordb/pinecone), [Weaviate](https://docs.shipvoice.dev/vectordb/weaviate), [Turbopuffer](https://docs.shipvoice.dev/vectordb/turbopuffer), [Zilliz](https://docs.shipvoice.dev/vectordb/zilliz), [MongoDB Atlas](https://docs.shipvoice.dev/vectordb/mongodb), [Elastic](https://docs.shipvoice.dev/vectordb/elastic), [Redis](https://docs.shipvoice.dev/vectordb/redis), [Azure AI Search](https://docs.shipvoice.dev/vectordb/azure_search) and [Cloudflare Vectorize](https://docs.shipvoice.dev/vectordb/vectorize) work the same way in `Knowledge`,
+[Qdrant](https://docs.shipvoice.dev/vectordb/qdrant), [pgvector](https://docs.shipvoice.dev/vectordb/pgvector), [Pinecone](https://docs.shipvoice.dev/vectordb/pinecone), [Moss](https://docs.shipvoice.dev/vectordb/moss), [Weaviate](https://docs.shipvoice.dev/vectordb/weaviate), [Turbopuffer](https://docs.shipvoice.dev/vectordb/turbopuffer), [Zilliz](https://docs.shipvoice.dev/vectordb/zilliz), [MongoDB Atlas](https://docs.shipvoice.dev/vectordb/mongodb), [Elastic](https://docs.shipvoice.dev/vectordb/elastic), [Redis](https://docs.shipvoice.dev/vectordb/redis), [Azure AI Search](https://docs.shipvoice.dev/vectordb/azure_search) and [Cloudflare Vectorize](https://docs.shipvoice.dev/vectordb/vectorize) work the same way in `Knowledge`,
 so you can change one for another. To bring your own, write a `shipvoice.vectordb.VectorDB`.
 
 ## Storage and cache
