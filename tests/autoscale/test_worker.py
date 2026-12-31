@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -183,3 +184,37 @@ def test_uptime_counts_from_the_hosts_start(monkeypatch: Any) -> None:
     )
     r, _ = reporter(FakeServer())
     assert 3599 <= r.body()["uptime"] <= 3602
+
+
+def _empty_server(**options: Any) -> Any:
+    from livekit.agents import AgentServer
+
+    server = AgentServer(**options)
+    # what run() sets once the worker is up: production mode, open, nothing running yet
+    server._devmode, server._closed, server._draining = False, False, False
+    server._worker_load, server._reserved_slots = 0.0, 0
+    server._proc_pool = SimpleNamespace(processes=[])  # no process runs a call
+    return server
+
+
+def test_an_empty_worker_takes_a_burst_up_to_its_seats() -> None:
+    """LiveKit counts a reserved call on an empty worker as threshold / idle processes. With
+    its default (one per CPU, 1 here) the first reservation filled a 3-seat worker."""
+    from livekit.agents.worker import ServerEnvOption
+
+    server = _empty_server()
+    _worker.enable(server, seats=3)
+    assert ServerEnvOption.getvalue(server._num_idle_processes, False) == 3
+    # development mode keeps LiveKit's 0 idle processes
+    assert ServerEnvOption.getvalue(server._num_idle_processes, True) == 0
+    for reserved in range(3):
+        server._reserved_slots = reserved
+        assert server._is_available(), f"refused call {reserved + 1} of 3"
+    server._reserved_slots = 3
+    assert not server._is_available()  # the fourth goes to another worker
+
+
+def test_idle_processes_you_set_are_kept() -> None:
+    server = _empty_server(num_idle_processes=2)
+    _worker.enable(server, seats=4)
+    assert server._num_idle_processes == 2
