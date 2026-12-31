@@ -17,11 +17,13 @@ passages reach only the model, never the saved chat. In that test (one model,
 14 documents, typed questions, Moss) it was right on 42 of 42 questions, with
 a median reply of 1.34 s against 1.74 s for the turn hook.
 
-The search uses the caller's last words. It waits at most `knowledge_wait`
-seconds; a slower or failing database means that reply goes without
-knowledge, and the call carries on. A second pass of the model on the same
-turn, after a tool call, reuses the first search instead of searching again.
-Logs name a failure's type, never what the caller said.
+When the agent takes the call it starts getting each database ready (Moss
+downloads its index), so the first search doesn't pay for it. The search uses
+the caller's last words. It waits at most `knowledge_wait` seconds; a slower
+or failing database means that reply goes without knowledge, and the call
+carries on. A second pass of the model on the same turn, after a tool call,
+reuses the first search instead of searching again. Logs name a failure's
+type, never what the caller said.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ log = logging.getLogger("shipvoice.knowledge")
 
 #: How long a reply waits for the search, in seconds.
 WAIT = 1.5
+LOAD_WAIT = 10.0
 #: The most characters of the caller's words a search uses.
 QUERY_CHARS = 500
 
@@ -80,6 +83,14 @@ class KnowledgeAgent(Agent):
         )
         # The last search: the caller's words and what came back.
         self._last: tuple[str, str | None] | None = None
+        # Each knowledge's load, started when the agent takes the call.
+        self._loading: dict[int, asyncio.Task[None]] = {}
+
+    async def on_enter(self) -> None:
+        """Start getting every database ready, without holding up the
+        greeting: Moss downloads its index here."""
+        self._loading = {id(k): asyncio.create_task(k.load()) for k in self.knowledge}
+        await super().on_enter()
 
     async def reference(self, text: str) -> str | None:
         """What every knowledge finds for these words, as the model reads it,
@@ -95,8 +106,26 @@ class KnowledgeAgent(Agent):
         self._last = (text, notes)
         return notes
 
+    async def _loaded(self, knowledge: Knowledge) -> None:
+        """Wait for the load started in on_enter. It doesn't count against
+        `knowledge_wait`; if it fails or passes LOAD_WAIT, the search goes on
+        and loads by itself."""
+        loading = self._loading.get(id(knowledge))
+        if loading is None:
+            return
+        try:
+            await asyncio.wait_for(asyncio.shield(loading), LOAD_WAIT)
+        except Exception as error:
+            log.warning(
+                "%s knowledge did not load ahead (%s)",
+                knowledge.source.name,
+                type(error).__name__,
+            )
+        self._loading.pop(id(knowledge), None)
+
     async def _search(self, knowledge: Knowledge, text: str) -> list[Passage]:
         try:
+            await self._loaded(knowledge)
             return await asyncio.wait_for(knowledge.search(text), self._wait)
         except TimeoutError:
             log.warning(

@@ -178,7 +178,7 @@ class Moss(VectorDB):
         top_k: int = 5,
         where: Mapping[str, Any] | None = None,
     ) -> list[RetrievedChunk]:
-        if not await self._load(collection):
+        if not await self._loaded_now(collection):
             return []
         from moss import QueryOptions
 
@@ -197,7 +197,13 @@ class Moss(VectorDB):
             for d in result.docs
         ]
 
-    async def _load(self, collection: str) -> bool:
+    async def load(self, collection: str) -> None:
+        """Download the collection's index into memory now, so the first
+        search doesn't wait for it (about 1.4 s in our test). A collection
+        not made yet is skipped."""
+        await self._loaded_now(collection)
+
+    async def _loaded_now(self, collection: str) -> bool:
         """Bring the collection's index into memory, once. False when the
         project has no such index."""
         if collection in self._loaded:
@@ -249,6 +255,17 @@ class Moss(VectorDB):
                 return {}
             raise
         return {str(d.id): _metadata(d) for d in docs}
+
+    async def drop(self, collection: str) -> None:
+        """Delete the whole collection's index from your Moss project."""
+        if not await self._exists(collection):
+            return
+        if collection in self._loaded:
+            await self._client.unload_index(collection)
+            self._loaded.discard(collection)
+        await self._client.delete_index(collection)
+        assert self._indexes is not None
+        self._indexes.discard(collection)
 
     async def check(self) -> None:
         """Raise if Moss refuses the project id and key. Lists the project's

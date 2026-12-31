@@ -26,6 +26,10 @@ LiveKit starts drafting a reply before the caller has finished speaking, and kee
 
 In our test (one model, 14 documents, typed questions, Moss), searching inside `llm_node` answered 42 of 42 questions right, with a median reply of 1.34 s. The same search in `on_user_turn_completed` took 1.74 s. As a tool, the model skipped the search on 30 of 42 questions.
 
+On a real Moss account (Dec 31 2026, gpt-4.1-mini, typed questions, 25 questions run 3 times), it answered 74 of 75 right, with a median reply of 454 ms. The passages never reached the saved history.
+
 ## When the database is slow
+
+When a call starts, the agent starts loading each database (Moss downloads its index), without holding up the greeting. The first reply waits for that load, up to 10 seconds, and this wait does not count against `knowledge_wait`. If the load fails, the search loads by itself.
 
 Each reply waits at most `knowledge_wait` seconds (1.5 by default). Past that, or if the database fails, the reply goes without knowledge and the call carries on. A second pass of the model in the same turn, after a tool call, reuses the first search. Logs name the failure's type, never what the caller said.

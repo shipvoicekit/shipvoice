@@ -131,6 +131,71 @@ def test_a_failing_database_never_breaks_the_reply_or_logs_the_callers_words(
     assert "ConnectionError" in caplog.text and "secret" not in caplog.text
 
 
+def test_the_index_loads_when_the_call_starts_and_that_wait_is_not_the_search_wait(
+    monkeypatch,
+):
+    k = synced()
+    loads: list[str] = []
+
+    async def slow_load():
+        await asyncio.sleep(0.2)
+        loads.append("done")
+
+    monkeypatch.setattr(k, "load", slow_load)
+    agent = KnowledgeAgent(instructions="Help.", knowledge=k, knowledge_wait=0.05)
+    got: list[llm.ChatContext] = []
+
+    async def model(self, chat_ctx, tools, model_settings):
+        got.append(chat_ctx)
+        yield "Sure."
+
+    monkeypatch.setattr(Agent, "llm_node", model)
+    monkeypatch.setattr(Agent, "on_enter", lambda self: asyncio.sleep(0))
+
+    async def run():
+        await agent.on_enter()
+        return [
+            c
+            async for c in agent.llm_node(chat(("user", "When do you open?")), [], None)
+        ]
+
+    asyncio.run(run())
+
+    assert loads == ["done"]
+    assert "We open at nine" in texts(got[0])[-1][1]
+
+
+def test_a_load_that_fails_still_lets_the_search_run(monkeypatch, caplog):
+    k = synced()
+
+    async def broken():
+        raise ConnectionError("down")
+
+    monkeypatch.setattr(k, "load", broken)
+    agent = KnowledgeAgent(instructions="Help.", knowledge=k)
+    monkeypatch.setattr(Agent, "on_enter", lambda self: asyncio.sleep(0))
+    got: list[llm.ChatContext] = []
+
+    async def model(self, chat_ctx, tools, model_settings):
+        got.append(chat_ctx)
+        yield "Sure."
+
+    monkeypatch.setattr(Agent, "llm_node", model)
+
+    async def run():
+        await agent.on_enter()
+        return [
+            c
+            async for c in agent.llm_node(chat(("user", "When do you open?")), [], None)
+        ]
+
+    with caplog.at_level(logging.WARNING, "shipvoice.knowledge"):
+        asyncio.run(run())
+
+    assert "did not load ahead" in caplog.text
+    assert "We open at nine" in texts(got[0])[-1][1]
+
+
 def test_two_knowledges_are_searched_together(monkeypatch):
     hours = synced(Pages({"h": ("1", HOURS)}))
     prices = synced(Pages({"p": ("1", PRICES)}, key="prices"))

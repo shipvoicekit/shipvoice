@@ -164,6 +164,9 @@ class Knowledge:
         failed: set[str] = set()
         held = await self._held()
         offered = await self.source.items()  # raises: nothing is removed
+        # Read what changed first, then write it all in one call: a database
+        # such as Moss rebuilds its index on every write.
+        pending: list[tuple[SourceItem, dict[str, Any] | None, list[Document]]] = []
         for item in offered:
             before = held.get(item.id)
             was = before or {"whole": False, "changed": None, "hash": None}
@@ -173,25 +176,32 @@ class Knowledge:
                 continue
             try:
                 text = await self.source.read(item)
-                digest = hashlib.sha256(text.encode()).hexdigest()[:16]
-                if whole and was["hash"] == digest and was["changed"] == item.changed:
-                    report.unchanged += 1
-                    continue
-                new_ids = await self._copy(item, text, digest)
-                stale = sorted(before["ids"] - new_ids) if before else []
-                if stale:
-                    await self.db.delete(self.collection, stale)
             except Exception as error:
-                report.failed += 1
-                failed.add(item.id)
-                log.warning(
-                    "%s: an item failed to sync (%s)",
-                    self.source.name,
-                    type(error).__name__,
-                )
-                if isinstance(error, EmbeddingMismatch):
-                    raise
+                self._failed(report, failed, item, error)
                 continue
+            digest = hashlib.sha256(text.encode()).hexdigest()[:16]
+            if whole and was["hash"] == digest and was["changed"] == item.changed:
+                report.unchanged += 1
+                continue
+            pending.append((item, before, self._documents(item, text, digest)))
+        written = await self._write(pending, report, failed)
+        stale = [
+            i
+            for item, before, docs in written
+            if before
+            for i in sorted(before["ids"] - {d.id for d in docs})
+        ]
+        if stale:
+            try:
+                await self.db.delete(self.collection, stale)
+            except Exception as error:
+                # Their old chunks stay; the next sync sees them and writes
+                # these items again.
+                for item, before, _docs in written:
+                    if before and before["ids"] - {d.id for d in _docs}:
+                        self._failed(report, failed, item, error)
+                written = [w for w in written if w[0].id not in failed]
+        for _item, before, _docs in written:
             if before is None:
                 report.added += 1
             else:
@@ -207,10 +217,51 @@ class Knowledge:
             unsure |= under
             gone -= under
             grew = bool(under)
-        for item_id in sorted(gone):
-            await self.db.delete(self.collection, sorted(held[item_id]["ids"]))
-            report.removed += 1
+        if gone:
+            ids = [d for i in sorted(gone) for d in sorted(held[i]["ids"])]
+            await self.db.delete(self.collection, ids)
+            report.removed += len(gone)
         return report
+
+    def _failed(
+        self, report: SyncReport, failed: set[str], item: SourceItem, error: Exception
+    ) -> None:
+        report.failed += 1
+        failed.add(item.id)
+        log.warning(
+            "%s: an item failed to sync (%s)", self.source.name, type(error).__name__
+        )
+        if isinstance(error, EmbeddingMismatch):
+            raise error
+
+    async def _write(
+        self,
+        pending: list[tuple[SourceItem, dict[str, Any] | None, list[Document]]],
+        report: SyncReport,
+        failed: set[str],
+    ) -> list[tuple[SourceItem, dict[str, Any] | None, list[Document]]]:
+        """Store every pending item in one call; if that fails, one item at a
+        time, so one bad item fails alone. Returns the items stored."""
+        if not pending:
+            return []
+        try:
+            await self.db.index(
+                self.collection, [d for *_, docs in pending for d in docs]
+            )
+            return pending
+        except Exception as error:
+            if isinstance(error, EmbeddingMismatch) or len(pending) == 1:
+                self._failed(report, failed, pending[0][0], error)
+                return []
+        written = []
+        for entry in pending:
+            try:
+                await self.db.index(self.collection, entry[2])
+            except Exception as error:
+                self._failed(report, failed, entry[0], error)
+                continue
+            written.append(entry)
+        return written
 
     async def _held(self) -> dict[str, dict[str, Any]]:
         """This source's stored items: their chunk ids, and whether every
@@ -241,7 +292,7 @@ class Knowledge:
             )
         return held
 
-    async def _copy(self, item: SourceItem, text: str, digest: str) -> set[str]:
+    def _documents(self, item: SourceItem, text: str, digest: str) -> list[Document]:
         pieces = chunks(text, self._chunk_chars, self._overlap)
         docs = [
             Document(
@@ -261,8 +312,12 @@ class Knowledge:
             )
             for n, piece in enumerate(pieces)
         ]
-        await self.db.index(self.collection, docs)
-        return {d.id for d in docs}
+        return docs
+
+    async def load(self) -> None:
+        """Get the database ready to search, before the first caller asks.
+        Moss downloads its index here; most databases do nothing."""
+        await self.db.load(self.collection)
 
     async def search(self, query: str, limit: int | None = None) -> list[Passage]:
         """The passages closest in meaning to the query, best first."""

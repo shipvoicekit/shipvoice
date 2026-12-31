@@ -208,6 +208,34 @@ def test_an_item_that_fails_to_store_keeps_its_old_text():
     assert db.rows["shipvoice-pages"]["pages:h:0"][0].text == HOURS
 
 
+def test_changed_items_are_stored_in_one_write():
+    class Counts(MemoryDB):
+        writes = 0
+
+        async def upsert(self, collection, docs, vectors):
+            self.writes += 1
+            await super().upsert(collection, docs, vectors)
+
+    db = Counts(embed=letters)
+    report = asyncio.run(kb(Pages({"h": ("1", HOURS), "p": ("1", PRICES)}), db).sync())
+
+    assert (report.added, db.writes) == (2, 1)
+
+
+def test_when_the_one_write_fails_each_item_is_tried_alone():
+    class RefusesPrices(MemoryDB):
+        async def upsert(self, collection, docs, vectors):
+            if any("cleaning" in d.text for d in docs):
+                raise ConnectionError
+            await super().upsert(collection, docs, vectors)
+
+    db = RefusesPrices(embed=letters)
+    report = asyncio.run(kb(Pages({"h": ("1", HOURS), "p": ("1", PRICES)}), db).sync())
+
+    assert (report.added, report.failed) == (1, 1)
+    assert list(db.rows["shipvoice-pages"]) == ["pages:h:0"]
+
+
 def test_two_sources_sharing_one_collection_leave_each_other_alone():
     db = MemoryDB(embed=letters)
     one = kb(Pages({"h": ("1", HOURS)}, key="one"), db)

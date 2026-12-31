@@ -86,6 +86,14 @@ class FakeMoss:
         hits.sort(key=lambda h: -h.score)
         return SimpleNamespace(docs=hits[: options.top_k])
 
+    async def unload_index(self, name):
+        self.calls.append(("unload", name))
+        self.loaded.pop(name, None)
+
+    async def delete_index(self, name):
+        self.calls.append(("drop", name))
+        self.indexes.pop(name)
+
     async def close(self):
         self.calls.append(("close",))
 
@@ -212,6 +220,51 @@ def test_knowledge_syncs_into_moss_skips_what_did_not_change_and_searches(db, fa
 
     assert (first.added, second.unchanged) == (1, 1)
     assert [p.title for p in found] == ["Hours"]
+
+
+class ManyPages(KnowledgeSource):
+    name = "pages"
+
+    async def items(self):
+        return [
+            SourceItem(id=f"p{i}", title=f"Page {i}", changed="1") for i in range(14)
+        ]
+
+    async def read(self, item):
+        return f"{item.title} says we open at nine."
+
+
+def test_a_first_sync_of_many_pages_is_one_moss_write(db, fake):
+    """Moss rebuilds the index on every write (about 3 s each in our test on
+    a real account), so a sync writes every changed page at once."""
+    report = asyncio.run(Knowledge(source=ManyPages(), db=db).sync())
+
+    writes = [c for c in fake.calls if c[0] in ("create", "add")]
+    assert report.added == 14
+    assert writes == [("create", "shipvoice-pages", MODEL)]
+    assert len(fake.indexes["shipvoice-pages"]) == 14
+
+
+def test_load_brings_the_index_in_before_the_first_search(db, fake):
+    asyncio.run(db.index("c", [HOURS]))
+
+    asyncio.run(db.load("c"))
+    asyncio.run(db.query("c", "open"))
+    asyncio.run(db.load("missing"))
+
+    assert [c for c in fake.calls if c[0] == "load"] == [("load", "c", True, 300)]
+
+
+def test_drop_deletes_the_whole_index(db, fake):
+    asyncio.run(db.index("c", [HOURS]))
+    asyncio.run(db.query("c", "open"))
+
+    asyncio.run(db.drop("c"))
+    asyncio.run(db.drop("c"))
+
+    assert "c" not in fake.indexes and "c" not in fake.loaded
+    assert asyncio.run(db.query("c", "open")) == []
+    assert [c[0] for c in fake.calls].count("drop") == 1
 
 
 def test_moss_needs_its_project_id_and_key(monkeypatch):
