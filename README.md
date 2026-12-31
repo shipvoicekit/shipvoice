@@ -266,8 +266,11 @@ pip install "shipvoice[autoscale]"
 ```python
 from shipvoice import autoscale
 
-autoscale.enable(server, seats=4)  # on the worker
-app.include_router(autoscale.Autoscale("front-desk").router(), prefix="/autoscale")  # backend
+# on the worker
+autoscale.enable(server, seats=4)
+
+# in your backend
+app.include_router(autoscale.Autoscale("front-desk").router(), prefix="/autoscale")
 ```
 
 [Read about autoscale](https://docs.shipvoice.dev/autoscale).

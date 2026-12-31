@@ -144,13 +144,19 @@ import modal
 from shipvoice.autoscale import modal as autoscale_modal
 
 app = modal.App("front-desk")
-image = modal.Image.debian_slim(python_version="3.12").pip_install(
-    "shipvoice[autoscale]", "livekit-agents==1.9.6", "livekit-plugins-silero==1.9.6"
-).add_local_file("agent.py", "/root/agent.py")
+image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .pip_install(
+        "shipvoice[autoscale]", "livekit-agents==1.9.6", "livekit-plugins-silero==1.9.6"
+    )
+    .add_local_file("agent.py", "/root/agent.py")
+)
 secrets = [modal.Secret.from_name("front-desk")]  # LiveKit keys, the token, the API URL
 
 
-@app.function(image=image, secrets=secrets, cpu=(1.0, 1.0), memory=2048, timeout=24 * 3600)
+@app.function(
+    image=image, secrets=secrets, cpu=(1.0, 1.0), memory=2048, timeout=24 * 3600
+)
 def worker(worker_id: str) -> int:
     return autoscale_modal.serve("/root/agent.py", worker_id)
 ```
