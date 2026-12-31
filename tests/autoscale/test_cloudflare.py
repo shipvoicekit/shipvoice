@@ -27,6 +27,7 @@ class Recorder:
 
     def __init__(self) -> None:
         seen: list[tuple[str, str, Any]] = []
+        agents: list[str] = []
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self) -> None:
@@ -34,6 +35,7 @@ class Recorder:
                 raw = self.rfile.read(n) if n else b""
                 body = json.loads(raw) if raw else None
                 seen.append((self.path, self.headers.get("authorization", ""), body))
+                agents.append(self.headers.get("user-agent", ""))
                 self.send_response(200)
                 self.send_header("content-length", "2")
                 self.end_headers()
@@ -43,6 +45,7 @@ class Recorder:
                 return None
 
         self.seen = seen
+        self.agents = agents
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()

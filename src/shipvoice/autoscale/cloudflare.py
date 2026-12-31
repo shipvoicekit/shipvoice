@@ -39,6 +39,8 @@ PORT_ENV = "PORT"
 # how often the container tells its Durable Object it is still busy
 ALIVE_S = 60.0
 START_TIMEOUT_S = 120.0
+# Cloudflare's bot check refuses Python's default urllib user agent with a 403
+USER_AGENT = "shipvoice-autoscale"
 
 
 class CloudflareProvider:
@@ -70,7 +72,9 @@ class CloudflareProvider:
 
 def _post(url: str, token: str, body: dict[str, Any] | None = None) -> None:
     data = json.dumps(body).encode() if body is not None else None
-    headers = {"content-type": "application/json"} if data else {}
+    headers = {"user-agent": USER_AGENT}
+    if data:
+        headers["content-type"] = "application/json"
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(
