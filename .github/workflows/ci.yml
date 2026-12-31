@@ -131,6 +131,29 @@ jobs:
       - name: Pytest
         run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/learning
 
+  # The autoscale decision on a fake clock, its router, and its store on SQLite and Postgres.
+  autoscale:
+    name: autoscale (pytest)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16.6-alpine
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-retries 30
+    env:
+      SHIPVOICE_TEST_POSTGRES: "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: astral-sh/setup-uv@v6.8.0
+      - name: Sync with the autoscale extra
+        run: uv sync --locked --extra autoscale
+      - name: Pytest
+        run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/autoscale
+
   # The npm package integrations build their console page on.
   sdk-ui:
     name: sdk-ui (tsc, prettier, vitest, build)

@@ -1,0 +1,173 @@
+# Seats and warm spares for LiveKit workers: `shipvoice.autoscale`
+
+A voice call cannot wait for a cold start. A new LiveKit worker takes 12 to 16 seconds to boot
+and register, so the workers that will take the next calls must already be up. This module
+keeps them up: each worker takes a fixed number of calls (seats), and your backend keeps enough
+empty seats for the calls that arrive during one boot. Workers with no call are stopped, never
+one with a live call.
+
+```bash
+pip install "shipvoice[autoscale]"
+```
+
+Two lines: one on the worker, one in your backend.
+
+## On the worker
+
+```python
+from livekit.agents import AgentServer, AgentSession, JobContext, cli
+
+from shipvoice import autoscale
+
+server = AgentServer()
+autoscale.enable(server, seats=4)
+
+
+@server.rtc_session(agent_name="front-desk")
+async def entrypoint(ctx: JobContext) -> None:
+    session = AgentSession(stt=..., llm=..., tts=..., vad=...)
+    await session.start(agent=FrontDesk(), room=ctx.room)
+
+
+if __name__ == "__main__":
+    cli.run_app(server)
+```
+
+`enable` does three things:
+
+- **Seats.** The worker's load is its calls divided by `seats`, and it says no to the call
+  after its last seat. LiveKit then offers that call to the next worker, at once. LiveKit
+  counts a call from the moment a worker says yes, before any audio, so two calls arriving
+  together never take the same seat.
+- **Free at hang-up.** When the last caller leaves the room, the job ends. Without it a job
+  keeps its seat about 20 seconds more, until LiveKit closes the empty room.
+- **Report.** With `SHIPVOICE_AUTOSCALE_API` set to where your backend's router answers, the
+  worker sends its seats every second. It keeps no state and decides nothing; when the backend
+  answers `stop` (only ever with no call), it drains and exits.
+
+Without `SHIPVOICE_AUTOSCALE_API`, only the seat rule and free-at-hang-up apply, for a fixed
+fleet.
+
+## In your backend
+
+```python
+from fastapi import FastAPI
+
+from shipvoice.autoscale import Autoscale
+
+app = FastAPI()
+app.include_router(Autoscale("front-desk").router(), prefix="/autoscale")
+```
+
+| Route                          | What it does                                    |
+| ------------------------------ | ----------------------------------------------- |
+| `POST /workers/{id}/beat`      | A worker's seats; answers whether to stop       |
+| `POST /workers/{id}/gone`      | A worker that stopped                           |
+| `GET /fleet`                   | Every worker, the arrival rate, seats needed    |
+
+Every route asks for `SHIPVOICE_AUTOSCALE_TOKEN` as a Bearer token; the workers send the same
+token. The router's lifespan runs a loop: once a second, one transaction drops workers that
+went silent and boots that never registered, decides, and records the decision. Then the
+provider starts the new workers.
+
+Where the rows live, from `SHIPVOICE_AUTOSCALE_DB`:
+
+- nothing set: a SQLite file on the machine, for one backend;
+- `sqlite:///path`: that file;
+- `postgresql://...`: any number of backend replicas. They take turns under one advisory
+  lock per fleet and use Postgres's clock, so nothing is started twice.
+
+The rows are soft state: workers report every second, so a lost database fills again at once.
+
+## The rule
+
+The backend keeps both of these true:
+
+- free seats >= calls per second x boot time, because a worker takes no call until it
+  registers, so the spare must hold every call that arrives during one boot;
+- at least `min_spare` empty workers (2 by default). Booting workers count, so nothing is
+  started twice.
+
+The arrival rate is measured, so it cannot see a burst coming: `min_spare x seats` must cover
+the biggest burst you expect.
+
+An empty worker is stopped after it has run `min_uptime_s` (120) and been empty `idle_grace_s`
+(60), and only while the rule still holds without it.
+
+Measured on Modal with one core per worker, LiveKit Inference models and 4 seats:
+
+| Test                          | Spares | Waited over 5 s | Stopped with a call |
+| ----------------------------- | ------ | --------------- | ------------------- |
+| 12 calls, one every 3 s       | 1      | 1 of 12         | 0                   |
+| 12 calls, one every 3 s       | 2      | 0 of 12         | 0                   |
+| 10 calls at once              | 2      | 3 of 10         | 0                   |
+| 10 calls at once              | 3      | 0 of 10         | 0                   |
+
+## How many seats
+
+Measure your own agent: seats are the calls one worker serves with every caller hearing a
+first reply in a few seconds. On one Modal core with Deepgram, GPT-4.1 mini and Cartesia
+through LiveKit Inference:
+
+| Turn detector                  | Clean calls per core | Idle memory |
+| ------------------------------ | -------------------- | ----------- |
+| LiveKit's local model          | 3                    | 2.0 GB      |
+| LiveKit's cloud turn detector  | 4                    | 0.9 GB      |
+
+At 4 seats the 4th caller on a worker heard the first reply later (8 to 10 s), and four calls
+starting at the same moment on one core delayed greetings up to 16 s.
+
+## Settings
+
+The backend reads these; arguments to `Autoscale` and `enable` win.
+
+| Variable                             | Default   | Meaning                                         |
+| ------------------------------------ | --------- | ----------------------------------------------- |
+| `SHIPVOICE_AUTOSCALE_API`            |           | Worker: where the router answers, prefix included |
+| `SHIPVOICE_AUTOSCALE_TOKEN`          |           | Both: the Bearer token                          |
+| `SHIPVOICE_AUTOSCALE_DB`             | a file    | Backend: `sqlite:///...` or `postgresql://...`  |
+| `SHIPVOICE_AUTOSCALE_SEATS`          | 4         | Calls one worker takes                          |
+| `SHIPVOICE_AUTOSCALE_MIN_SPARE`      | 2         | Empty workers to keep                           |
+| `SHIPVOICE_AUTOSCALE_BOOT_S`         | 15        | Seconds from start to registered                |
+| `SHIPVOICE_AUTOSCALE_MAX_WORKERS`    | 20        | Never more workers than this                    |
+| `SHIPVOICE_AUTOSCALE_MIN_UPTIME_S`   | 120       | A worker runs at least this long                |
+| `SHIPVOICE_AUTOSCALE_IDLE_GRACE_S`   | 60        | Empty this long before it may stop              |
+| `SHIPVOICE_AUTOSCALE_PROVIDER`       | none      | `modal` to start workers on Modal               |
+| `SHIPVOICE_AUTOSCALE_MODAL_APP`      |           | The deployed Modal app                          |
+| `SHIPVOICE_AUTOSCALE_MODAL_FUNCTION` | `worker`  | Its worker function                             |
+
+## On Modal
+
+```python
+import modal
+
+from shipvoice.autoscale import modal as autoscale_modal
+
+app = modal.App("front-desk")
+image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .pip_install(
+        "shipvoice[autoscale]", "livekit-agents==1.9.6", "livekit-plugins-silero==1.9.6"
+    )
+    .add_local_file("agent.py", "/root/agent.py")
+)
+secrets = [modal.Secret.from_name("front-desk")]  # LiveKit keys, the token, the API URL
+
+
+@app.function(
+    image=image, secrets=secrets, cpu=(1.0, 1.0), memory=2048, timeout=24 * 3600
+)
+def worker(worker_id: str) -> int:
+    return autoscale_modal.serve("/root/agent.py", worker_id)
+```
+
+`serve` runs your agent as `python agent.py start` with the worker's id and returns when it
+stops; the container is not reused. Your backend uses `SHIPVOICE_AUTOSCALE_PROVIDER=modal` and
+`SHIPVOICE_AUTOSCALE_MODAL_APP=front-desk` to start workers by spawning that function. Modal's
+own autoscaling is not used for workers: it counts function inputs, not calls, and would stop
+a container with a live call.
+
+If the backend itself may be down for long, `autoscale_modal.run_fallback("front-desk")` on a
+schedule makes one decision straight against the database, so the minimum comes back.
+
+A provider is one method, `async spawn(worker_id)`; Railway or Fly can be another.

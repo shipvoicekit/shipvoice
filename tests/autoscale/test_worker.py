@@ -1,0 +1,146 @@
+"""The worker side: seats, free-at-hang-up's wrapper, and the reports it sends."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+import pytest
+
+from shipvoice.autoscale import SeatLoad, _worker, policy_from_env, threshold
+from shipvoice.autoscale._worker import Reporter
+
+
+@dataclass
+class _Job:
+    id: str
+
+
+@dataclass
+class _Running:
+    job: _Job
+
+
+@dataclass
+class FakeServer:
+    """What the worker side reads off an AgentServer."""
+
+    id: str = "AW_test"
+    draining: bool = False
+    active_jobs: list[_Running] = field(default_factory=list)
+
+    def take(self, job_id: str) -> None:
+        self.active_jobs.append(_Running(_Job(job_id)))
+
+
+def test_seat_load_and_threshold() -> None:
+    server: Any = FakeServer()
+    load, t = SeatLoad(4), threshold(4)
+    for n in range(3):
+        server.take(f"j{n}")
+    assert load(server) < t  # 3 of 4: a fourth call is accepted
+    server.take("j3")
+    assert load(server) >= t  # 4 of 4: the fifth is refused
+
+
+def test_policy_from_env_and_arguments() -> None:
+    env = {"SHIPVOICE_AUTOSCALE_SEATS": "3", "SHIPVOICE_AUTOSCALE_MIN_SPARE": "1"}
+    p = policy_from_env(environ=env)
+    assert (p.seats, p.min_spare, p.boot_s) == (3, 1, 15.0)
+    assert policy_from_env(5, environ=env, min_spare=2).seats == 5
+
+
+class _Answer:
+    def __init__(self, stop: bool) -> None:
+        self.stop = stop
+
+    async def __aenter__(self) -> _Answer:
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        return None
+
+    def raise_for_status(self) -> None:
+        return None
+
+    async def json(self) -> dict[str, Any]:
+        return {"stop": self.stop}
+
+
+class FakeHTTP:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, dict[str, Any]]] = []
+        self.stop = False
+
+    def post(self, url: str, json: dict[str, Any]) -> _Answer:
+        self.sent.append((url, json))
+        return _Answer(self.stop)
+
+
+def reporter(server: FakeServer) -> tuple[Reporter, FakeHTTP]:
+    r = Reporter(server, 4, "https://backend/autoscale/", "tok", "w-1")  # type: ignore[arg-type]
+    http = FakeHTTP()
+    r._http = http  # type: ignore[assignment]
+    return r, http
+
+
+async def test_reports_seats_and_each_new_job_once() -> None:
+    server = FakeServer()
+    r, http = reporter(server)
+    server.take("job-a")
+    await r.beat()
+    await r.beat()
+    url, body = http.sent[0]
+    assert url == "https://backend/autoscale/workers/w-1/beat"
+    assert body == {"seats": 4, "active": 1, "draining": False, "jobs": ["job-a"]}
+    assert http.sent[1][1]["jobs"] == []
+
+
+async def test_a_booting_worker_sends_nothing() -> None:
+    r, http = reporter(FakeServer(id="unregistered"))
+    await r.beat()
+    assert http.sent == []
+
+
+async def test_stops_only_when_told_and_empty(monkeypatch: Any) -> None:
+    killed: list[int] = []
+    monkeypatch.setattr(_worker.os, "kill", lambda pid, sig: killed.append(sig))
+    server = FakeServer()
+    server.take("job-a")
+    r, http = reporter(server)
+    http.stop = True  # the backend never says so with a call, but if it did
+    await r.beat()
+    assert killed == []
+    server.active_jobs.clear()
+    await r.beat()
+    assert len(killed) == 1 and r.stopping
+    await r.beat()
+    assert len(killed) == 1  # once
+
+
+def test_unknown_provider_is_refused() -> None:
+    with pytest.raises(ValueError):
+        _worker.provider_from_env({"SHIPVOICE_AUTOSCALE_PROVIDER": "nope"})
+
+
+def test_serve_runs_a_file_or_a_module(monkeypatch: Any) -> None:
+    from shipvoice.autoscale import modal as autoscale_modal
+
+    ran: list[list[str]] = []
+
+    class Proc:
+        def __init__(self, cmd: list[str], **_: Any) -> None:
+            ran.append(cmd)
+
+        def wait(self) -> int:
+            return 0
+
+        def send_signal(self, _: int) -> None:
+            return None
+
+    monkeypatch.setattr(autoscale_modal.subprocess, "Popen", Proc)
+    monkeypatch.setattr(autoscale_modal.signal, "signal", lambda *_: None)
+    assert autoscale_modal.serve("/root/agent.py", "w1", reuse_container=True) == 0
+    assert autoscale_modal.serve("app.agent", "w2", reuse_container=True) == 0
+    assert ran[0][1:] == ["/root/agent.py", "start"]
+    assert ran[1][1:] == ["-m", "app.agent", "start"]
