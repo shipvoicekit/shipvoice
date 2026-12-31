@@ -1,0 +1,45 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "autoscale-cloudflare",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-30",
+  "observability": { "enabled": true },
+  // Wakes the backend every minute: after a host restart the fleet comes back on its own.
+  "triggers": { "crons": ["* * * * *"] },
+  // The fleet's policy, read by the backend and every worker. Change and deploy again.
+  "vars": {
+    "AGENT_NAME": "my-agent",
+    "SEATS": "4",
+    "MIN_SPARE": "2",
+    "BOOT_S": "15",
+    "MAX_WORKERS": "8",
+    "MIN_UPTIME_S": "120",
+    "IDLE_GRACE_S": "60",
+    "WORKER_VCPU": "1",
+    "WORKER_MEMORY_MIB": "2048"
+  },
+  // Secrets, set once with `npx wrangler secret put`: LIVEKIT_URL, LIVEKIT_API_KEY,
+  // LIVEKIT_API_SECRET, SHIPVOICE_AUTOSCALE_TOKEN.
+  "containers": [
+    {
+      "class_name": "AgentWorker",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "../Dockerfile", "build_context": ".." } }
+    },
+    {
+      "class_name": "Backend",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "../Dockerfile", "build_context": ".." } }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "AGENT_WORKER", "class_name": "AgentWorker" },
+      { "name": "BACKEND", "class_name": "Backend" }
+    ]
+  },
+  "exports": {
+    "AgentWorker": { "type": "durable-object", "storage": "sqlite" },
+    "Backend": { "type": "durable-object", "storage": "sqlite" }
+  }
+}
