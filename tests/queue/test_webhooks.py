@@ -70,3 +70,21 @@ async def test_without_a_url_the_outbox_just_empties(store, monkeypatch):
     await store.join(Call("a"), "token-a1")
     await Sender(store).send()
     assert await store.outbox() == []
+
+
+async def test_a_caller_after_hours_sends_call_closed_with_the_opening(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from shipvoice.queue import Hours
+
+    today = datetime.now(UTC).date()
+    always = {d: [("00:00", "24:00")] for d in Hours.weekdays("09:00", "17:00").weekly}
+    always |= {"sat": [("00:00", "24:00")], "sun": [("00:00", "24:00")]}
+    hours = Hours(always, closed=[today.isoformat()])  # closed today only
+    made = SQLiteStore("front-desk", Rules(seats=1, hours=hours), tmp_path / "q.db")
+    await made.open()
+    await made.join(Call("a", number="+14165550134"), "token-a1")
+    (closed,) = [e for e in await made.outbox() if e.event == "call.closed"]
+    tomorrow = (today + timedelta(days=1)).isoformat()
+    assert closed.payload["opens_at"] == f"{tomorrow}T00:00:00+00:00"
+    assert closed.payload["offered"] is True

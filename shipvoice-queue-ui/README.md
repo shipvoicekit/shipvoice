@@ -51,16 +51,17 @@ export function CallQueue() {
 
 Put any of these inside one `QueueProvider`:
 
-| Block           | Shows                                               |
-| --------------- | --------------------------------------------------- |
-| `QueuePage`     | A header, then everything below in tabs             |
-| `QueueBoard`    | The four live blocks together                       |
-| `QueueOverview` | Waiting now, seats in use, and both over time       |
-| `SeatMap`       | Every caller as a figure, coloured by who has them  |
-| `WaitingList`   | Who waits, for whom, and for how long               |
-| `Team`          | Which teammate has which call                       |
-| `QueueWebhooks` | The events the queue sends and takes, with examples |
-| `QueueSettings` | What the server runs with, read only                |
+| Block           | Shows                                                 |
+| --------------- | ----------------------------------------------------- |
+| `QueuePage`     | A header, then everything below in tabs               |
+| `QueueBoard`    | The five live blocks together                         |
+| `QueueOverview` | Waiting now, seats in use, hours, and both over time  |
+| `SeatMap`       | Every caller as a figure, coloured by who has them    |
+| `WaitingList`   | Who waits, for whom, and for how long                 |
+| `Callbacks`     | Who gets a callback, in line order, and when it rings |
+| `Team`          | Which teammate has which call                         |
+| `QueueWebhooks` | The events the queue sends and takes, with examples   |
+| `QueueSettings` | What the server runs with, read only                  |
 
 `WaitingList` and `QueueBoard` take `renderCaller`, for a link to your CRM under the name. `useQueue()` gives you the snapshot for a block of your own.
 
@@ -95,6 +96,6 @@ The page then uses `pollingSource("/api/queue")`.
 
 ```sh
 bun install
-bun run demo    # reads the server above
+bun run demo    # reads the server above; /sample.html has made-up data, ?closed for after hours
 bun run test
 ```

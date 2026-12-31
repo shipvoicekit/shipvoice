@@ -63,7 +63,8 @@ WORKER = f'''
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli
 from shipvoice.queue import QueueTask
 
-server = AgentServer()
+# A busy laptop must not turn the callback's job away: no load limit here.
+server = AgentServer(load_threshold=float("inf"))
 
 class FrontDesk(Agent):
     def __init__(self):
@@ -191,7 +192,9 @@ async def main() -> int:
                 f"   John Doe waits as number {shown['callers'][0]['position']}, {took:.1f} s in"
             )
             await asyncio.sleep(6)
-            log("   John Doe presses 1")
+            log("   John Doe presses 1, then 1 again: ring my own number")
+            await john.local_participant.publish_dtmf(code=1, digit="1")
+            await asyncio.sleep(0.5)
             await john.local_participant.publish_dtmf(code=1, digit="1")
             shown, took = await until(
                 http, lambda s: s["callbacks"], 15, "callback booked"
@@ -262,19 +265,72 @@ async def main() -> int:
             )
             log(f"   Kai's seat free {took:.1f} s after he hung up")
 
+            log("5. After hours: the queue opens at the next minute but one (UTC)")
+            opening = (int(time.time()) + 120) // 60 * 60
+            opens = time.gmtime(opening)
+            day = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[opens.tm_wday]
+            at = f"{opens.tm_hour:02}:{opens.tm_min:02}"
+            hours = {"timezone": "UTC", "weekly": {day: [[at, "24:00"]]}}
+            await http.patch(f"{BASE}/queue/rules", headers=AUTH, json={"hours": hours})
+            shown = (await http.get(f"{BASE}/queue", headers=AUTH)).json()
+            log(
+                f"   closed: {not shown['hours']['open']}, opens {shown['hours']['nextChange']}"
+            )
+            ana = await caller("Ana", "+15550000303")
+            await asyncio.sleep(3)  # the closed line and its offer
+            log("   Ana presses 1, then 2, and keys in 555 000 0404 #")
+            for digit in "12" + "5550000404#":
+                code = {"#": 11}.get(digit, int(digit) if digit.isdigit() else 0)
+                await ana.local_participant.publish_dtmf(code=code, digit=digit)
+                await asyncio.sleep(0.3)
+            shown, took = await until(
+                http, lambda s: s["callbacks"], 20, "Ana's callback booked"
+            )
+            booked = shown["callbacks"][0]
+            changed = booked["number"] == "+15550000404"
+            log(f"   booked {took:.1f} s later, rings the keyed number: {changed}")
+            await ana.disconnect()
+            await asyncio.sleep(5)
+            shown = (await http.get(f"{BASE}/queue", headers=AUTH)).json()
+            waited = shown["callbacks"][0]["state"] == "pending"
+            log(f"   a seat is free, but closed: it waits for opening: {waited}")
+            shown, took = await until(
+                http,
+                lambda s: any(c["state"] == "dialing" for c in s["callbacks"]),
+                150,
+                "dialed at opening",
+            )
+            opened_at = time.time()
+            late = opened_at - opening  # seconds past the opening time
+            log(
+                f"   dialed {late:.1f} s after opening time; open now: {shown['hours']['open']}"
+            )
+            room = f"queue-callback-{shown['callbacks'][0]['id']}"
+            ana_again = await caller("Ana", "+15550000404", room=room)
+            shown, took = await until(
+                http, lambda s: "Ana" in names(s["active"]), 20, "Ana seated"
+            )
+            log(
+                f"   Ana answered on the keyed number and has the seat {took:.1f} s later"
+            )
+            await ana_again.disconnect()
+            after_hours = changed and waited and 0 <= late < 5
+
             await asyncio.sleep(2)  # the last webhooks
             events = [e["event"] for e in got]
             ids = [e["id"] for e in got]
             log(f"   webhooks: {len(got)}, duplicates: {len(ids) - len(set(ids))}")
             log(f"   {events}")
             wanted = [
+                "call.closed",
                 "call.callback_booked",
                 "call.callback_dialed",
                 "call.seated",
                 "call.left",
             ]
             ok = (
-                ended and kai_waits and kept and len(ids) == len(set(ids))
+                ended and kai_waits and kept and after_hours
+                and len(ids) == len(set(ids))
                 and all(w in events for w in wanted)
             )  # fmt: skip
     finally:

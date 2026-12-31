@@ -55,9 +55,16 @@ class QueueAPI:
         )
 
     async def callback(
-        self, queue: str, call_id: str, token: str, accepted: bool
+        self,
+        queue: str,
+        call_id: str,
+        token: str,
+        accepted: bool,
+        number: str | None = None,
     ) -> dict[str, Any]:
-        body = {"queue": queue, "token": token, "accepted": accepted}
+        body: dict[str, Any] = {"queue": queue, "token": token, "accepted": accepted}
+        if number is not None:
+            body["number"] = number
         return await self._post(f"/calls/{call_id}/callback", body)
 
     async def left(self, queue: str, call_id: str, token: str, reason: str) -> None:

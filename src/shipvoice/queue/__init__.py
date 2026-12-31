@@ -23,6 +23,11 @@ trunk to ring them on (SHIPVOICE_QUEUE_SIP_TRUNK); without one there is no offer
 held caller uses no speech to text and no LLM. A call whose process dies loses its
 seat ten seconds later.
 
+Give it ``hours=Hours.weekdays("09:00", "17:00", timezone="America/Toronto")`` and a
+caller outside them hears that it is closed and when it opens, and may press 1 for a
+callback that rings once it does. Pressing 1 asks the caller to confirm the number it
+rings, or to key in another; ``blocked_numbers`` are never rung.
+
 A held call has been answered: your phone company bills it, and LiveKit Cloud may
 count it toward your plan's agent sessions. Leave room for the line above 'seats',
 and cap it with 'max_waiting'.
@@ -32,11 +37,13 @@ import shipvoice.queue._extra  # noqa: F401  (first: names the extra)
 
 from ._client import QueueAPI, QueueAPIError
 from ._dialer import Dialer, livekit_dialer
+from ._hours import Hours, e164
 from ._queue import Outcome, Queue, position_in_line
 from ._store import (
     LEASE_S,
     Answer,
     Booked,
+    Booking,
     Call,
     Entry,
     Person,
@@ -52,9 +59,11 @@ __all__ = [
     "LEASE_S",
     "Answer",
     "Booked",
+    "Booking",
     "Call",
     "Dialer",
     "Entry",
+    "Hours",
     "Outcome",
     "Person",
     "PostgresStore",
@@ -65,6 +74,7 @@ __all__ = [
     "Rules",
     "SQLiteStore",
     "Store",
+    "e164",
     "livekit_dialer",
     "position_in_line",
     "signature",

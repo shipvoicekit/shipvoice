@@ -12,7 +12,7 @@ import pytest
 from livekit import rtc
 from livekit.agents import Agent, AgentSession
 
-from shipvoice.queue import Call, QueueTask, Rules, _task
+from shipvoice.queue import Call, Hours, QueueTask, Rules, _task
 from shipvoice.queue._store import SQLiteStore
 
 
@@ -94,10 +94,22 @@ class StoreAPI:
         return (await self.store.beat(call_id, token)).json()
 
     async def callback(
-        self, queue: str, call_id: str, token: str, accepted: bool
+        self,
+        queue: str,
+        call_id: str,
+        token: str,
+        accepted: bool,
+        number: str | None = None,
     ) -> dict[str, Any]:
-        booked = await self.store.book_callback(call_id, token) if accepted else None
-        return {"booked": booked is not None, "callback_id": booked}
+        if not accepted:
+            await self.store.decline(call_id, token)
+            return {"booked": False}
+        made = await self.store.book_callback(call_id, token, number)
+        return {
+            "booked": made.callback_id is not None,
+            "callback_id": made.callback_id,
+            "reason": made.reason,
+        }
 
     async def left(self, queue: str, call_id: str, token: str, reason: str) -> None:
         self.gone.append(call_id)
@@ -277,7 +289,7 @@ async def test_the_callback_the_backend_rang_gets_its_seat(monkeypatch, tmp_path
     api = await backend(tmp_path, offer_callback_after=0)
     await fill(api)
     await api.store.join(Call("b", number="+14165550134"), "token-b1")
-    booked = await api.store.book_callback("b", "token-b1")
+    booked = (await api.store.book_callback("b", "token-b1")).callback_id
     await api.store.leave("other", "token-other")
     (picked,) = await api.store.sweep()
     made = Job(metadata=json.dumps({"shipvoice_queue_callback": booked}))
@@ -300,3 +312,84 @@ async def test_console_has_no_line_so_it_has_a_seat(job, tmp_path, monkeypatch):
         await session.start(agent := FrontDesk(api))
         assert await asyncio.wait_for(agent.answer, 5) is True
     assert await states(api) == {}
+
+
+async def press_keys(job: Job, keys: str, gap: float = 0.05) -> None:
+    for key in keys:
+        job.room.press(key)
+        await asyncio.sleep(gap)
+
+
+async def test_pressing_2_rings_a_number_the_caller_keys_in(job, tmp_path):
+    api = await backend(tmp_path, offer_callback_after=0)
+    await fill(api)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(api))
+        await until(lambda: Player.playing == 1)
+        await asyncio.sleep(0.1)
+        await press_keys(job, "12")  # yes, then: another number
+        await press_keys(job, "6475550199#")
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        assert agent.wait and agent.wait.outcome == "callback"
+    await job.shut_down()
+    (booked,) = await api.store.callbacks()
+    assert booked.call.number == "+16475550199"
+
+
+async def test_a_blocked_number_is_asked_for_again(job, tmp_path):
+    api = await backend(tmp_path, offer_callback_after=0, blocked_numbers=("+1900*",))
+    await fill(api)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(api))
+        await until(lambda: Player.playing == 1)
+        await asyncio.sleep(0.1)
+        await press_keys(job, "12")
+        await press_keys(job, "9005550100#")
+        await asyncio.sleep(0.2)
+        await press_keys(job, "4165550177#")
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        assert agent.wait and agent.wait.outcome == "callback"
+    await job.shut_down()
+    (booked,) = await api.store.callbacks()
+    assert booked.call.number == "+14165550177"
+
+
+async def test_a_caller_id_that_cannot_be_rung_goes_straight_to_keying(job, tmp_path):
+    job.caller.attributes = {"sip.phoneNumber": "anonymous"}
+    api = await backend(tmp_path, offer_callback_after=0)
+    await fill(api)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(api))
+        await until(lambda: Player.playing == 1)
+        await asyncio.sleep(0.1)
+        await press_keys(job, "1")
+        await press_keys(job, "4165550188#")
+        assert await asyncio.wait_for(agent.answer, 5) is False
+    await job.shut_down()
+    (booked,) = await api.store.callbacks()
+    assert booked.call.number == "+14165550188"
+
+
+async def test_closed_a_caller_books_a_callback_for_opening(job, tmp_path):
+    api = await backend(tmp_path, hours=Hours({}), offer_callback_after=0)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(api))
+        await asyncio.sleep(0.2)
+        await press_keys(job, "11")  # yes, and yes to the caller ID
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        assert agent.wait and agent.wait.outcome == "callback"
+    await job.shut_down()
+    (booked,) = await api.store.callbacks()
+    assert booked.state == "pending"
+    assert await api.store.sweep() == []  # not while it is closed
+
+
+async def test_closed_and_no_key_is_false_with_the_caller_still_there(job, tmp_path):
+    api = await backend(tmp_path, hours=Hours({}), offer_callback_after=0)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(api))
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        assert agent.wait and agent.wait.outcome == "closed"
+        assert not job.deleted
+    await job.shut_down()
+    assert await api.store.callbacks() == []

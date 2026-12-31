@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import secrets
 
+from ._hours import Hours
 from ._store import Call, Rules, Store
 
 
@@ -86,7 +87,7 @@ class StoreTests:
             await store.join(Call("a"), "token-a1")
             offer = await store.join(Call("b", number="+15550000202"), "token-b1")
             assert offer.action == "offer_callback"
-            booked = await store.book_callback("b", "token-b1")
+            booked = (await store.book_callback("b", "token-b1")).callback_id
             assert booked is not None
             await store.join(Call("c", number="+15550000303"), "token-c1")
             assert (await store.beat("c", "token-c1")).position == 2
@@ -130,3 +131,81 @@ class StoreTests:
         finally:
             await store.aclose()
             await other.aclose()
+
+    async def test_closed_a_caller_books_for_opening_and_it_rings_once_open(
+        self,
+    ) -> None:
+        store = await self._new(1, hours=Hours({}))
+        try:
+            offer = await store.join(Call("a", number="+15550000101"), "token-a1")
+            assert (offer.action, offer.reason) == ("offer_callback", "closed")
+            assert offer.text.startswith("We are closed right now.")
+            # Still choosing: it waits, it is not turned away.
+            assert (await store.beat("a", "token-a1")).action == "wait"
+            booked = await store.book_callback("a", "token-a1")
+            assert booked.callback_id is not None
+            assert await store.sweep() == []
+            await store.change_rules(hours=None)
+            (picked,) = await store.sweep()
+            assert picked.call.number == "+15550000101"
+        finally:
+            await store.aclose()
+
+    async def test_closed_with_no_callbacks_it_says_so_and_ends(self) -> None:
+        store = await self._new(1, hours=Hours({}))
+        try:
+            answer = await store.join(Call("a"), "token-a1", offer=False)
+            assert (answer.action, answer.reason) == ("end", "closed")
+            assert answer.text == "We are closed right now."
+            assert await store.entries() == []
+        finally:
+            await store.aclose()
+
+    async def test_letting_the_closed_offer_go_ends_the_call(self) -> None:
+        store = await self._new(1, hours=Hours({}))
+        try:
+            await store.join(Call("a", number="+15550000101"), "token-a1")
+            await store.decline("a", "token-a1")
+            answer = await store.beat("a", "token-a1")
+            assert (answer.action, answer.reason) == ("end", "closed")
+        finally:
+            await store.aclose()
+
+    async def test_callers_waiting_at_closing_time_are_still_served(self) -> None:
+        store = await self._new(1)
+        try:
+            await store.join(Call("a"), "token-a1")
+            assert (await store.join(Call("b"), "token-b1")).action == "say"
+            await store.change_rules(hours=Hours({}))
+            await store.leave("a", "token-a1")
+            assert (await store.beat("b", "token-b1")).action == "seat"
+        finally:
+            await store.aclose()
+
+    async def test_a_keyed_number_is_rung_and_a_blocked_one_is_refused(self) -> None:
+        store = await self._new(
+            0, offer_callback_after=0, blocked_numbers=("+18253603702",)
+        )
+        try:
+            await store.join(Call("a", number="+15550000101"), "token-a1")
+            refused = await store.book_callback("a", "token-a1", "8253603702")
+            assert (refused.callback_id, refused.reason) == (None, "blocked")
+            bad = await store.book_callback("a", "token-a1", "123")
+            assert bad.reason == "invalid"
+            made = await store.book_callback("a", "token-a1", "6475550199")
+            assert made.callback_id is not None and made.number == "+16475550199"
+            (booked,) = await store.callbacks()
+            assert booked.call.number == "+16475550199"
+        finally:
+            await store.aclose()
+
+    async def test_hours_and_blocked_numbers_change_while_it_runs(self) -> None:
+        store = await self._new(1)
+        try:
+            hours = Hours.weekdays("09:00", "17:00", timezone="America/Toronto")
+            rules = await store.change_rules(hours=hours, blocked_numbers=("+1900*",))
+            assert rules.hours == hours
+            assert rules.blocked_numbers == ("+1900*",)
+            assert (await store.change_rules(hours=None)).hours is None
+        finally:
+            await store.aclose()

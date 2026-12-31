@@ -26,15 +26,19 @@ import tempfile
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from shipvoice.sdk.extras import require
 
+from ._hours import Hours, blocked, e164, spoken_time
+
 DB_ENV = "SHIPVOICE_QUEUE_DB"
 LEASE_S = 10.0  # a call that stops beating this long loses its seat or place
 BEAT_S = 2.0  # how often an agent beats, waiting or talking
 PERSON_S = 4 * 3600.0  # a call with a person is forgotten after this, ended or not
+CLOSED_PRESS_S = 60.0  # after the closed line: time to press 1 and key in a number
 
 State = Literal["waiting", "seated", "gone"]
 
@@ -94,6 +98,10 @@ class Rules:
     lease_s: float = LEASE_S
     callback_ring_s: float = 90.0
     callback_tries: int = 2
+    # None: always open. Closed, a caller hears so and may book a callback for opening.
+    hours: Hours | None = None
+    # Numbers a callback never rings: the queue's own lines, premium prefixes ("+1900*").
+    blocked_numbers: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -101,9 +109,10 @@ class Answer:
     """What an agent does next.
 
     ``seat``: talk now. ``wait``: hold, number ``position`` in line. ``say``: hold, and
-    say ``text``. ``offer_callback``: say ``text`` and listen for the key 1. ``end``:
-    stop waiting, ``reason`` says why: ``full``, ``timed_out``, ``replaced`` (another
-    process answers this call now), ``callback`` or ``gone``.
+    say ``text``. ``offer_callback``: say ``text`` and listen for the key 1; with
+    ``reason`` "closed" it is the closed line. ``end``: stop waiting, ``reason`` says
+    why: ``full``, ``timed_out``, ``replaced`` (another process answers this call now),
+    ``callback``, ``closed`` (say ``text``) or ``gone``.
     """
 
     action: Literal["seat", "wait", "say", "offer_callback", "end"]
@@ -137,6 +146,29 @@ class Said:
         "Sorry for the wait. Press 1 and we will call you back"
         " without losing your place. Or stay on the line."
     )
+    # Given when it opens next, as spoken_time says it ("tomorrow at 9 AM"), or "".
+    closed: Callable[[str], str] = field(default=lambda when: _closed(when))
+    closed_offer: Callable[[str], str] = field(
+        default=lambda when: (
+            _closed(when) + " Press 1 and we will call you back when we open."
+        )
+    )
+
+
+def _closed(when: str) -> str:
+    if not when:
+        return "We are closed right now."
+    return f"We are closed right now. We open {when}."
+
+
+@dataclass(frozen=True)
+class Booking:
+    """What pressing 1 came to: ``callback_id``, or ``reason`` it could not be booked:
+    ``invalid`` or ``blocked`` (the number), or ``gone`` (the call moved on)."""
+
+    callback_id: int | None
+    reason: str = ""
+    number: str = ""
 
 
 class Tx(Protocol):
@@ -165,14 +197,16 @@ class Store:
             r = self.rules
             await tx.run(
                 "INSERT INTO shipvoice_queue_rules (queue, seats, max_waiting, max_wait,"
-                " offer_after, announce_every, lease_s, ring_s, tries) VALUES"
-                " (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (queue) DO UPDATE SET"
-                " seats = excluded.seats, max_waiting = excluded.max_waiting,"
+                " offer_after, announce_every, lease_s, ring_s, tries, hours, blocked)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (queue) DO UPDATE"
+                " SET seats = excluded.seats, max_waiting = excluded.max_waiting,"
                 " max_wait = excluded.max_wait, offer_after = excluded.offer_after,"
                 " announce_every = excluded.announce_every, lease_s = excluded.lease_s,"
-                " ring_s = excluded.ring_s, tries = excluded.tries",
+                " ring_s = excluded.ring_s, tries = excluded.tries,"
+                " hours = excluded.hours, blocked = excluded.blocked",
                 self.name, r.seats, r.max_waiting, r.max_wait, r.offer_callback_after,
                 r.announce_every, r.lease_s, r.callback_ring_s, r.callback_tries,
+                _hours_text(r.hours), json.dumps(list(r.blocked_numbers)),
             )  # fmt: skip
 
     async def aclose(self) -> None:
@@ -193,6 +227,8 @@ class Store:
             lease_s=row["lease_s"],
             callback_ring_s=row["ring_s"],
             callback_tries=row["tries"],
+            hours=Hours.from_json(json.loads(row["hours"])) if row["hours"] else None,
+            blocked_numbers=tuple(json.loads(row["blocked"])),
         )
 
     async def _emit(self, tx: Tx, event: str, call: Call | None, **fields: Any) -> None:
@@ -294,13 +330,22 @@ class Store:
                         "DELETE FROM shipvoice_queue_calls WHERE queue = ? AND id = ?",
                         self.name, call.id,
                     )  # fmt: skip
+                closed = rules.hours is not None and not rules.hours.is_open(tx.now)
                 await tx.run(
                     "INSERT INTO shipvoice_queue_calls (queue, id, token, room, identity,"
-                    " name, number, state, joined_at, expires_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?)",
+                    " name, number, state, joined_at, expires_at, closed_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?)",
                     self.name, call.id, token, call.room, call.identity, call.name,
                     call.number, tx.now, tx.now + rules.lease_s,
+                    tx.now if closed else None,
                 )  # fmt: skip
+                if closed:
+                    assert rules.hours is not None
+                    opens = rules.hours.next_change(tx.now)
+                    await self._emit(
+                        tx, "call.closed", call, opens_at=_iso(opens),
+                        offered=offer and bool(call.number),
+                    )  # fmt: skip
                 return await self._decide(tx, rules, call.id, joined=True, offer=offer)
             await self._revive(tx, rules, row, token)
             return await self._decide(tx, rules, call.id, offer=offer)
@@ -349,6 +394,8 @@ class Store:
         if row["state"] == "seated":
             return Answer("seat")
         call = _call(row)
+        if row["closed_at"] is not None:
+            return await self._closed(tx, rules, row, offer)
         ahead = await self._ahead(tx, row["joined_at"], row["seq"])
         if rules.seats - await self._in_use(tx) > ahead:
             await tx.run(
@@ -375,6 +422,7 @@ class Store:
             await self._emit(tx, "call.left", call, reason="timed_out")
             return Answer("end", reason="timed_out")
         after = rules.offer_callback_after
+        # No number, no offer: a web caller has no line to ring or keypad to key one in.
         fresh = row["offered_at"] is None and call.number
         if offer and after is not None and fresh and waited >= after:
             await tx.run(
@@ -393,6 +441,44 @@ class Store:
             return Answer("say", position, self.said.position(position))
         return Answer("wait", position)
 
+    async def _closed(
+        self, tx: Tx, rules: Rules, row: dict[str, Any], offer: bool
+    ) -> Answer:
+        """A call that came while closed: offer a callback for opening, then goodbye."""
+        hours = rules.hours
+        opens = (
+            hours.next_change(tx.now) if hours and not hours.is_open(tx.now) else None
+        )
+        when = spoken_time(opens, hours.timezone, tx.now) if hours and opens else ""
+        offer = offer and bool(row["number"])
+        if offer and row["offered_at"] is None:
+            await tx.run(
+                "UPDATE shipvoice_queue_calls SET offered_at = ? WHERE queue = ? AND id = ?",
+                tx.now, self.name, row["id"],
+            )  # fmt: skip
+            return Answer("offer_callback", 0, self.said.closed_offer(when), "closed")
+        if offer and tx.now - row["offered_at"] < CLOSED_PRESS_S:
+            return Answer("wait", 0)  # still choosing, or keying in a number
+        await self._end(tx, _call(row), "closed")
+        await self._emit(tx, "call.left", _call(row), reason="closed")
+        return Answer("end", text=self.said.closed(when), reason="closed")
+
+    async def decline(self, call_id: str, token: str) -> None:
+        """The caller let the offer go. One who came while closed is done at the next beat."""
+        async with self.tx() as tx:
+            row = await self._call_row(tx, call_id)
+            if (
+                row
+                and row["token"] == token
+                and row["state"] == "waiting"
+                and row["closed_at"] is not None
+            ):
+                await tx.run(
+                    "UPDATE shipvoice_queue_calls SET offered_at = ?"
+                    " WHERE queue = ? AND id = ?",
+                    tx.now - CLOSED_PRESS_S, self.name, call_id,
+                )  # fmt: skip
+
     async def _end(self, tx: Tx, call: Call, outcome: str) -> None:
         await tx.run(
             "UPDATE shipvoice_queue_calls SET state = 'gone', outcome = ?, ended_at = ?"
@@ -400,24 +486,40 @@ class Store:
             outcome, tx.now, self.name, call.id,
         )  # fmt: skip
 
-    async def book_callback(self, call_id: str, token: str) -> int | None:
-        """The waiting caller pressed 1: they leave the line and keep their place in it."""
+    async def book_callback(
+        self, call_id: str, token: str, number: str | None = None
+    ) -> Booking:
+        """The waiting caller pressed 1: they leave the line and keep their place in it.
+
+        The callback rings ``number`` when they keyed one in, else their caller ID. A
+        number that is not E.164, or that the rules block, books nothing: ask again.
+        """
         async with self.tx() as tx:
+            rules = await self._rules(tx)
             row = await self._call_row(tx, call_id)
             if not row or row["state"] != "waiting" or row["token"] != token:
-                return None
+                return Booking(None, "gone")
             call = _call(row)
+            ring = e164(number if number is not None else call.number)
+            if ring is None:
+                return Booking(None, "invalid")
+            if blocked(ring, rules.blocked_numbers):
+                return Booking(None, "blocked", ring)
             (made,) = await tx.rows(
                 "INSERT INTO shipvoice_queue_callbacks (queue, call_id, room, identity,"
                 " name, number, first_arrived, state, tries, created_at)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?) RETURNING seq",
-                self.name, call.id, call.room, call.identity, call.name, call.number,
+                self.name, call.id, call.room, call.identity, call.name, ring,
                 row["joined_at"], tx.now,
             )  # fmt: skip
             await self._end(tx, call, "callback")
-            await self._emit(tx, "call.callback_booked", call, callback_id=made["seq"])
+            await self._emit(
+                tx, "call.callback_booked", call, callback_id=made["seq"],
+                callback_number=ring, changed_number=ring != e164(call.number),
+                at_opening=row["closed_at"] is not None,
+            )  # fmt: skip
             await self._emit(tx, "call.left", call, reason="callback")
-            return int(made["seq"])
+            return Booking(int(made["seq"]), number=ring)
 
     async def _callback_answered(
         self, tx: Tx, rules: Rules, call: Call, token: str, callback_id: int
@@ -494,6 +596,8 @@ class Store:
             rules = await self._rules(tx)
             await self._expire(tx, rules)
             picked: list[Booked] = []
+            if rules.hours is not None and not rules.hours.is_open(tx.now):
+                return picked  # callbacks booked after hours ring once it opens
             while rules.seats - await self._in_use(tx) > 0:
                 heads = await tx.rows(
                     "SELECT * FROM shipvoice_queue_callbacks WHERE queue = ?"
@@ -634,24 +738,40 @@ class Store:
             return await self._rules(tx)
 
     async def change_rules(self, **changes: Any) -> Rules:
-        """Change the running queue: ``seats``, ``offer_callback_after``, ``announce_every``."""
+        """Change the running queue: seats, the offer, the limits, hours, blocked numbers."""
         columns = {"seats": "seats", "offer_callback_after": "offer_after",
                    "announce_every": "announce_every", "max_waiting": "max_waiting",
-                   "max_wait": "max_wait"}  # fmt: skip
+                   "max_wait": "max_wait", "hours": "hours",
+                   "blocked_numbers": "blocked"}  # fmt: skip
         unknown = set(changes) - set(columns)
         if unknown:
             raise ValueError(
                 f"These can't change while the queue runs: {sorted(unknown)}"
             )
+        stored, said = dict(changes), dict(changes)
+        if "hours" in changes:
+            stored["hours"] = _hours_text(changes["hours"])
+            said["hours"] = changes["hours"].json() if changes["hours"] else None
+        if "blocked_numbers" in changes:
+            said["blocked_numbers"] = list(changes["blocked_numbers"])
+            stored["blocked_numbers"] = json.dumps(said["blocked_numbers"])
         async with self.tx() as tx:
-            for key, value in changes.items():
+            for key, value in stored.items():
                 await tx.run(
                     f"UPDATE shipvoice_queue_rules SET {columns[key]} = ? WHERE queue = ?",
                     value, self.name,
                 )  # fmt: skip
             if changes:
-                await self._emit(tx, "queue.rules_changed", None, **changes)
+                await self._emit(tx, "queue.rules_changed", None, **said)
             return await self._rules(tx)
+
+
+def _iso(t: float | None) -> str | None:
+    return datetime.fromtimestamp(t, UTC).isoformat(timespec="seconds") if t else None
+
+
+def _hours_text(hours: Hours | None) -> str | None:
+    return json.dumps(hours.json()) if hours else None
 
 
 def _call(row: dict[str, Any]) -> Call:
@@ -676,13 +796,13 @@ _SQLITE = """
 CREATE TABLE IF NOT EXISTS shipvoice_queue_rules (
     queue TEXT PRIMARY KEY, seats INTEGER NOT NULL, max_waiting INTEGER, max_wait REAL,
     offer_after REAL, announce_every REAL NOT NULL, lease_s REAL NOT NULL,
-    ring_s REAL NOT NULL, tries INTEGER NOT NULL);
+    ring_s REAL NOT NULL, tries INTEGER NOT NULL, hours TEXT, blocked TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS shipvoice_queue_calls (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, queue TEXT NOT NULL, id TEXT NOT NULL,
     token TEXT NOT NULL, room TEXT, identity TEXT, name TEXT, number TEXT,
     state TEXT NOT NULL, joined_at REAL NOT NULL, seated_at REAL, expires_at REAL NOT NULL,
     said_pos INTEGER, said_at REAL, offered_at REAL, callback_id INTEGER,
-    outcome TEXT, lost_from TEXT, ended_at REAL, UNIQUE (queue, id));
+    outcome TEXT, lost_from TEXT, ended_at REAL, closed_at REAL, UNIQUE (queue, id));
 CREATE TABLE IF NOT EXISTS shipvoice_queue_callbacks (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, queue TEXT NOT NULL, call_id TEXT NOT NULL,
     room TEXT, identity TEXT, name TEXT, number TEXT, first_arrived REAL NOT NULL,
@@ -694,6 +814,13 @@ CREATE TABLE IF NOT EXISTS shipvoice_queue_outbox (
 CREATE TABLE IF NOT EXISTS shipvoice_queue_people (
     queue TEXT NOT NULL, id TEXT NOT NULL, room TEXT, at REAL NOT NULL, person TEXT NOT NULL,
     PRIMARY KEY (queue, id));
+CREATE INDEX IF NOT EXISTS shipvoice_queue_calls_live
+    ON shipvoice_queue_calls (queue, state, joined_at) WHERE state != 'gone';
+CREATE INDEX IF NOT EXISTS shipvoice_queue_callbacks_open
+    ON shipvoice_queue_callbacks (queue, state, first_arrived)
+    WHERE state IN ('pending', 'dialing');
+CREATE INDEX IF NOT EXISTS shipvoice_queue_outbox_unsent
+    ON shipvoice_queue_outbox (queue, seq) WHERE sent_at IS NULL;
 """
 
 
@@ -756,14 +883,15 @@ _POSTGRES = """
 CREATE TABLE IF NOT EXISTS shipvoice_queue_rules (
     queue text PRIMARY KEY, seats int NOT NULL, max_waiting int, max_wait double precision,
     offer_after double precision, announce_every double precision NOT NULL,
-    lease_s double precision NOT NULL, ring_s double precision NOT NULL, tries int NOT NULL);
+    lease_s double precision NOT NULL, ring_s double precision NOT NULL, tries int NOT NULL,
+    hours text, blocked text NOT NULL);
 CREATE TABLE IF NOT EXISTS shipvoice_queue_calls (
     seq bigserial PRIMARY KEY, queue text NOT NULL, id text NOT NULL, token text NOT NULL,
     room text, identity text, name text, number text, state text NOT NULL,
     joined_at double precision NOT NULL, seated_at double precision,
     expires_at double precision NOT NULL, said_pos int, said_at double precision,
     offered_at double precision, callback_id bigint, outcome text, lost_from text,
-    ended_at double precision, UNIQUE (queue, id));
+    ended_at double precision, closed_at double precision, UNIQUE (queue, id));
 CREATE TABLE IF NOT EXISTS shipvoice_queue_callbacks (
     seq bigserial PRIMARY KEY, queue text NOT NULL, call_id text NOT NULL, room text,
     identity text, name text, number text, first_arrived double precision NOT NULL,
@@ -776,6 +904,13 @@ CREATE TABLE IF NOT EXISTS shipvoice_queue_outbox (
 CREATE TABLE IF NOT EXISTS shipvoice_queue_people (
     queue text NOT NULL, id text NOT NULL, room text, at double precision NOT NULL,
     person text NOT NULL, PRIMARY KEY (queue, id));
+CREATE INDEX IF NOT EXISTS shipvoice_queue_calls_live
+    ON shipvoice_queue_calls (queue, state, joined_at) WHERE state != 'gone';
+CREATE INDEX IF NOT EXISTS shipvoice_queue_callbacks_open
+    ON shipvoice_queue_callbacks (queue, state, first_arrived)
+    WHERE state IN ('pending', 'dialing');
+CREATE INDEX IF NOT EXISTS shipvoice_queue_outbox_unsent
+    ON shipvoice_queue_outbox (queue, seq) WHERE sent_at IS NULL;
 """
 
 

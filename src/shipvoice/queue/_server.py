@@ -2,10 +2,11 @@
 
     POST  /calls                   an agent's call arrives: seat, or wait with a place
     POST  /calls/{id}/beat         every two seconds, waiting or talking: what to do next
-    POST  /calls/{id}/callback     the caller pressed 1 (or not) after the offer
+    POST  /calls/{id}/callback     the caller pressed 1 (or not) after the offer, and
+                                   the number to ring if they keyed one in
     POST  /calls/{id}/left         the call is over
     GET   /queue                   who has a seat, who waits, who gets a callback
-    PATCH /queue/rules             seats and the callback offer, while it runs
+    PATCH /queue/rules             seats, the offer, limits, hours, blocked numbers
     POST  /events                  call.ringing, call.with_person and call.ended, from
                                    ShipVoice Pro or any system that hands calls to people
     POST  /livekit                 LiveKit's webhook: a closed room ends its calls
@@ -41,6 +42,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from shipvoice.sdk.extras import require
 
+from ._hours import Hours, check_patterns
 from ._queue import Queue
 from ._store import Booked, Call, Entry, Person, Rules, Store
 from ._webhooks import HEADER, SECRET_ENV, URL_ENV, Sender, signature
@@ -76,6 +78,8 @@ class Beat(BaseModel):
 
 class Pressed(Beat):
     accepted: bool
+    # Keyed in, E.164 or the digits; none rings the caller ID.
+    number: str | None = Field(default=None, max_length=32)
 
 
 class Left(Beat):
@@ -88,6 +92,18 @@ class RuleChange(BaseModel):
     announce_every: float | None = Field(default=None, ge=1)
     max_waiting: int | None = Field(default=None, ge=0)
     max_wait: float | None = Field(default=None, ge=0)
+    # null: always open.
+    hours: "HoursIn | None" = None
+    blocked_numbers: list[str] | None = Field(default=None, max_length=500)
+
+
+class HoursIn(BaseModel):
+    timezone: str = Field(default="UTC", max_length=64)
+    weekly: dict[str, list[tuple[str, str]]] = Field(max_length=7)
+    closed: list[str] = Field(default_factory=list, max_length=400)
+
+
+RuleChange.model_rebuild()
 
 
 class Caller(BaseModel):
@@ -212,6 +228,7 @@ class Board:
             ],
             "history": [*self._tens, *self._minutes, self._point(entries, people)],
             "settings": self._settings(rules),
+            "hours": _hours_now(rules.hours, time.time()),
             "callbacks": [
                 {
                     **_who(b.call),
@@ -253,6 +270,31 @@ class Board:
         await self.store.set_person(
             event.call_id, Person(call, event.person, state, time.time())
         )
+
+
+def _hours_now(hours: Hours | None, now: float) -> dict[str, Any] | None:
+    """Open or closed now, today's hours and the next change, as the page draws them."""
+    if hours is None:
+        return None
+    change = hours.next_change(now)
+    return {
+        "open": hours.is_open(now),
+        "timeZone": hours.timezone,
+        "today": [{"opens": o, "closes": c} for o, c in hours.today(now)],
+        "nextChange": _iso(change) if change else None,
+    }
+
+
+def _rules_json(rules: Rules) -> dict[str, Any]:
+    return {
+        "seats": rules.seats,
+        "maxWaiting": rules.max_waiting,
+        "maxWaitSeconds": rules.max_wait,
+        "callbackAfterSeconds": rules.offer_callback_after,
+        "announceEverySeconds": rules.announce_every,
+        "hours": rules.hours.json() if rules.hours else None,
+        "blockedNumbers": list(rules.blocked_numbers),
+    }
 
 
 def _who(call: Call) -> dict[str, str]:
@@ -380,10 +422,15 @@ def router(queue: Queue, *, token: str | None = None) -> "APIRouter":
         guard(request)
         ours(p.queue)
         if not p.accepted:
+            await store.decline(call_id, p.token)
             return {"booked": False}
-        booked = await store.book_callback(call_id, p.token)
+        booking = await store.book_callback(call_id, p.token, p.number)
         kick.set()
-        return {"booked": booked is not None, "callback_id": booked}
+        return {
+            "booked": booking.callback_id is not None,
+            "callback_id": booking.callback_id,
+            "reason": booking.reason,
+        }
 
     @made.post("/calls/{call_id}/left")
     async def left(request: Request, call_id: str, gone: Left) -> dict[str, Any]:
@@ -406,15 +453,18 @@ def router(queue: Queue, *, token: str | None = None) -> "APIRouter":
             raise HTTPException(
                 409, "No callbacks without a dialer: set SHIPVOICE_QUEUE_SIP_TRUNK."
             )
+        try:
+            if "hours" in changes:
+                changes["hours"] = c.hours and Hours(
+                    c.hours.weekly, timezone=c.hours.timezone, closed=c.hours.closed
+                )
+            if "blocked_numbers" in changes:
+                changes["blocked_numbers"] = check_patterns(c.blocked_numbers or [])
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
         rules = await store.change_rules(**changes)
         kick.set()
-        return {
-            "seats": rules.seats,
-            "maxWaiting": rules.max_waiting,
-            "maxWaitSeconds": rules.max_wait,
-            "callbackAfterSeconds": rules.offer_callback_after,
-            "announceEverySeconds": rules.announce_every,
-        }
+        return _rules_json(rules)
 
     @made.post("/events", status_code=204)
     async def events(request: Request) -> None:

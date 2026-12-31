@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Literal
 
 from ._dialer import Dialer, dialer_from_env
+from ._hours import Hours, check_patterns
 from ._store import Rules, Said, Store, open_store
 
 if TYPE_CHECKING:
     from fastapi import APIRouter
 
-Outcome = Literal["seated", "hung_up", "timed_out", "full", "replaced", "callback"]
+Outcome = Literal[
+    "seated", "hung_up", "timed_out", "full", "replaced", "callback", "closed"
+]
 
 _FROM_ENV: Dialer = lambda booked: None  # type: ignore[assignment, return-value]  # noqa: E731
 
@@ -37,6 +40,12 @@ class Queue:
     ``sqlite:///...``; by default SHIPVOICE_QUEUE_DB, or a file on this machine.
     ``announce`` turns a place in line into the sentence a held caller hears, at most
     every ``announce_every`` seconds and only when it changes.
+
+    ``hours`` (``Hours``) closes the line outside them: a caller who calls then hears
+    ``closed_text`` and, with a dialer, may press 1 for a callback that rings once it
+    opens. Callers already waiting at closing time are still served. ``blocked_numbers``
+    are numbers a callback never rings, such as your own lines: whole E.164 numbers, or
+    prefixes ending in "*". Both can change while it runs, by PATCH /queue/rules.
     """
 
     def __init__(
@@ -52,6 +61,10 @@ class Queue:
         announce: Callable[[int], str] = position_in_line,
         offer_text: str = Said.offer,
         announce_every: float = 20.0,
+        hours: Hours | None = None,
+        blocked_numbers: Iterable[str] = (),
+        closed_text: Callable[[str], str] | None = None,
+        closed_offer_text: Callable[[str], str] | None = None,
     ) -> None:
         if not name or seats < 0:
             raise ValueError("A queue needs a name and a number of seats.")
@@ -64,12 +77,18 @@ class Queue:
             # No way to call back: no promise to.
             offer_callback_after=offer_callback_after if self.dialer else None,
             announce_every=announce_every,
+            hours=hours,
+            blocked_numbers=check_patterns(blocked_numbers),
         )
         self.offers_callbacks = (
             self.dialer is not None and offer_callback_after is not None
         )
         self.db = db
         self.said = Said(position=announce, offer=offer_text)
+        if closed_text:
+            self.said.closed = closed_text
+        if closed_offer_text:
+            self.said.closed_offer = closed_offer_text
 
     def open_store(self) -> Store:
         return open_store(self.name, self.rules, self.db, self.said)

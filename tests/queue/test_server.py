@@ -301,3 +301,75 @@ async def test_the_router_lifespan_runs_inside_the_apps_own(tmp_path):
         assert client.get("/queue").json()["seats"] == {"inUse": 0, "max": 1}
     assert ran == ["app up", "app down"]
     await asyncio.sleep(0)
+
+
+HOURS = {
+    "timezone": "America/Toronto",
+    "weekly": {d: [["09:00", "17:00"]] for d in ("mon", "tue", "wed", "thu", "fri")},
+    "closed": ["2026-12-25"],
+}
+
+
+def test_hours_change_while_it_runs_and_the_page_shows_them(tmp_path):
+    with app_for(tmp_path, seats=1) as client:
+        assert board(client)["hours"] is None
+        changed = client.patch(
+            "/queue-api/queue/rules",
+            json={"hours": HOURS, "blocked_numbers": ["+18253603702", "+1900*"]},
+            headers=AUTH,
+        )
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["hours"] == HOURS
+        assert changed.json()["blockedNumbers"] == ["+18253603702", "+1900*"]
+        shown = board(client)["hours"]
+        assert shown["timeZone"] == "America/Toronto"
+        assert shown["nextChange"] is not None
+        assert shown["today"] in ([], [{"opens": "09:00", "closes": "17:00"}])
+        off = client.patch("/queue-api/queue/rules", json={"hours": None}, headers=AUTH)
+        assert off.json()["hours"] is None and board(client)["hours"] is None
+
+
+def test_bad_hours_and_numbers_are_refused_with_the_reason(tmp_path):
+    with app_for(tmp_path, seats=1) as client:
+        bad = {**HOURS, "weekly": {"mon": [["17:00", "09:00"]]}}
+        refused = client.patch(
+            "/queue-api/queue/rules", json={"hours": bad}, headers=AUTH
+        )
+        assert refused.status_code == 422 and "before" in refused.text
+        refused = client.patch(
+            "/queue-api/queue/rules", json={"blocked_numbers": ["900*"]}, headers=AUTH
+        )
+        assert refused.status_code == 422 and "prefix" in refused.text
+
+
+def test_closed_a_caller_is_offered_a_callback_that_rings_at_opening(tmp_path):
+    dialer = Dialer()
+    never = {"timezone": "UTC", "weekly": {}}
+    with app_for(tmp_path, seats=1, offer_callback_after=60, dialer=dialer) as client:
+        client.patch("/queue-api/queue/rules", json={"hours": never}, headers=AUTH)
+        assert board(client)["hours"]["open"] is False
+        offer = join(client, "a", number="+14165550134")
+        assert offer["action"] == "offer_callback" and offer["reason"] == "closed"
+        assert act(client, "a", "callback", accepted=True)["booked"] is True
+        time.sleep(0.2)
+        assert dialer.rang == []  # closed: it waits
+        client.patch("/queue-api/queue/rules", json={"hours": None}, headers=AUTH)
+        until(lambda: dialer.rang)
+        assert dialer.rang[0].call.number == "+14165550134"
+
+
+def test_the_caller_keys_in_the_number_the_callback_rings(tmp_path):
+    dialer = Dialer()
+    with app_for(
+        tmp_path, seats=0, offer_callback_after=0, dialer=dialer,
+        blocked_numbers=["+18253603702"],
+    ) as client:  # fmt: skip
+        join(client, "a", number="+14165550134")
+        refused = act(client, "a", "callback", accepted=True, number="8253603702")
+        assert refused == {"booked": False, "callback_id": None, "reason": "blocked"}
+        bad = act(client, "a", "callback", accepted=True, number="12")
+        assert bad["reason"] == "invalid"
+        made = act(client, "a", "callback", accepted=True, number="(647) 555-0199")
+        assert made["booked"] is True
+        (waiting,) = board(client)["callbacks"]
+        assert waiting["number"] == "+16475550199"

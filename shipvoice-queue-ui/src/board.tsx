@@ -1,5 +1,6 @@
 import { Alert, AlertDescription, cn } from "@shipvoice/sdk-ui/kit";
 
+import { Callbacks } from "./callbacks.js";
 import { useQueue } from "./context.js";
 import { QueueOverview } from "./overview.js";
 import { SeatMap } from "./seat-map.js";
@@ -12,7 +13,7 @@ export interface QueueBoardProps {
   className?: string;
 }
 
-/** The live part in one block: the chart, the callers, who waits, and the team. */
+/** The live part in one block: the chart, the callers, who waits, the callbacks, and the team. */
 export function QueueBoard({ renderCaller, renderPerson, className }: QueueBoardProps) {
   const { snapshot, error } = useQueue();
   return (
@@ -33,6 +34,7 @@ export function QueueBoard({ renderCaller, renderPerson, className }: QueueBoard
       <QueueOverview />
       <SeatMap />
       <WaitingList renderCaller={renderCaller} />
+      <Callbacks />
       <Team renderPerson={renderPerson} />
     </div>
   );

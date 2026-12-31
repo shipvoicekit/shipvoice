@@ -25,6 +25,7 @@ from livekit.agents.voice import SpeechHandle
 
 from ._client import QueueAPI, shared_api
 from ._dialer import METADATA_KEY
+from ._hours import e164
 from ._queue import Outcome
 from ._store import BEAT_S
 
@@ -35,6 +36,13 @@ _ENDS: dict[str, Outcome] = {
     "replaced": "replaced",
 }
 GOODBYE = "Thanks. We will call you back soon, and you keep your place. Goodbye."
+CONFIRM = (
+    "We will call you back at the number ending in {last}. Press 1 if that is right,"
+    " or press 2 to enter another number."
+)
+ENTER = "Please enter the number to call, with the area code, then press the pound key."
+BAD_NUMBER = "Sorry, we can't call that number."
+KEY_GAP = 6.0  # seconds between keys before a keyed-in number counts as done
 
 log = logging.getLogger("shipvoice.queue")
 
@@ -51,9 +59,13 @@ class QueueTask(AgentTask[bool]):
     whose process dies loses it ten seconds later.
 
     False: no seat, and ``outcome`` says why. "hung_up" needs nothing from you, and
-    after "callback" the task has said goodbye and ended the call. After "full" or
+    after "callback" the task has said goodbye and ended the call. After "closed" the
+    caller heard that the queue is closed (and was offered a callback for opening) and
+    is still on the line: end the call, or let the AI help. After "full" or
     "timed_out" the caller is still there, so say something. A held caller uses no
     speech to text and no LLM: the callback offer is "press 1", heard as a keypad tone.
+    The caller then confirms the number it rings, or keys in another one;
+    ``country_code`` is added to a number keyed in without one.
 
     While it waits, ``session.current_agent`` is this task. A handler for
     ``user_state_changed`` should check that first: a held caller is quiet, and
@@ -68,6 +80,7 @@ class QueueTask(AgentTask[bool]):
         hold_audio: AudioConfig | str | None = HOLD_MUSIC,
         press_wait: float = 10.0,
         goodbye: str = GOODBYE,
+        country_code: str = "1",
     ) -> None:
         # No llm, stt or turn detector: a held caller makes no model requests.
         super().__init__(
@@ -82,6 +95,7 @@ class QueueTask(AgentTask[bool]):
         self._hold_audio = hold_audio
         self._press_wait = press_wait
         self._goodbye = goodbye
+        self._country_code = country_code
         self._waiting: asyncio.Task[None] | None = None
         self._player: BackgroundAudioPlayer | None = None
         self._heard: tuple[bool, bool] | None = None  # what to turn back on
@@ -137,6 +151,10 @@ class QueueTask(AgentTask[bool]):
             if action == "end":
                 line.stop()
                 reason = answer.get("reason", "")
+                if reason == "closed":
+                    await self._stop_hold()
+                    await self._said(self._say(answer.get("text", "")))
+                    return "closed"
                 return _ENDS.get(reason, "hung_up")
             await self._start_hold(ctx.room)
             if action == "say":
@@ -151,29 +169,63 @@ class QueueTask(AgentTask[bool]):
         return "hung_up"
 
     async def _offer(self, line: _Line, room: rtc.Room, text: str) -> bool:
-        pressed: asyncio.Queue[str] = asyncio.Queue()
-
-        def on_digit(event: rtc.SipDTMF) -> None:
-            if (
-                event.participant is None
-                or event.participant.identity == line.call["identity"]
-            ):
-                pressed.put_nowait(event.digit)
-
-        room.on("sip_dtmf_received", on_digit)
+        """Say the offer and listen for 1, then settle the number. True: booked."""
+        keys = _Keys(room, str(line.call["identity"]))
         try:
             await self._said(self._say(text))
-            yes = False
-            with contextlib.suppress(TimeoutError):
-                yes = await asyncio.wait_for(pressed.get(), self._press_wait) == "1"
+            if await keys.next(self._press_wait) != "1":
+                await self._book(line, False)
+                return False
+            keyed = await self._number(keys, str(line.call["number"] or ""))
+            for again in range(3):
+                if again:
+                    await self._said(self._say(BAD_NUMBER))
+                    keyed = await self._keyed(keys)
+                if keyed is None:  # nothing keyed: they gave up
+                    break
+                number = e164(keyed, self._country_code)
+                if number is None:
+                    continue
+                booked = await self._book(line, True, number)
+                if booked.get("booked"):
+                    return True
+                if booked.get("reason") not in ("invalid", "blocked"):
+                    return False
+            await self._book(line, False)
+            return False
         finally:
-            room.off("sip_dtmf_received", on_digit)
+            keys.close()
+
+    async def _number(self, keys: _Keys, caller_id: str) -> str | None:
+        """The caller ID once they confirm it, or the number they key in instead."""
+        if e164(caller_id, self._country_code) is None:
+            return await self._keyed(keys)
+        last = " ".join(caller_id[-3:])
+        await self._said(self._say(CONFIRM.format(last=last)))
+        if await keys.next(self._press_wait) == "2":
+            return await self._keyed(keys)
+        return caller_id  # 1, or no key: their own number
+
+    async def _keyed(self, keys: _Keys) -> str | None:
+        """The digits keyed in, up to the pound key or a pause. None for none."""
+        await self._said(self._say(ENTER))
+        digits = ""
+        while len(digits) < 16:
+            key = await keys.next(KEY_GAP if digits else self._press_wait * 2)
+            if key in ("#", None):
+                break
+            if key.isdigit():
+                digits += key
+        return digits or None
+
+    async def _book(
+        self, line: _Line, yes: bool, number: str | None = None
+    ) -> dict[str, Any]:
         try:
-            booked = await line.api.callback(line.queue, line.id, line.token, yes)
+            return await line.api.callback(line.queue, line.id, line.token, yes, number)
         except Exception as error:
             log.warning("queue: the callback was not booked (%s)", type(error).__name__)
-            return False
-        return yes and bool(booked.get("booked"))
+            return {"booked": False, "reason": "error"}
 
     def _say(self, text: str) -> SpeechHandle | None:
         """Start the sentence and go on: a free seat must not wait for its end."""
@@ -235,6 +287,28 @@ class QueueTask(AgentTask[bool]):
             if video:
                 self.session.input.set_video_enabled(True)
             self._heard = None
+
+
+class _Keys:
+    """The caller's keypad, one key at a time."""
+
+    def __init__(self, room: rtc.Room, identity: str) -> None:
+        self._room, self._identity = room, identity
+        self._pressed: asyncio.Queue[str] = asyncio.Queue()
+        room.on("sip_dtmf_received", self._on_digit)
+
+    def _on_digit(self, event: rtc.SipDTMF) -> None:
+        if event.participant is None or event.participant.identity == self._identity:
+            self._pressed.put_nowait(event.digit)
+
+    async def next(self, wait: float) -> str | None:
+        try:
+            return await asyncio.wait_for(self._pressed.get(), wait)
+        except TimeoutError:
+            return None
+
+    def close(self) -> None:
+        self._room.off("sip_dtmf_received", self._on_digit)
 
 
 _lines: dict[str, _Line] = {}
