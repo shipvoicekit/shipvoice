@@ -131,19 +131,21 @@ jobs:
       - name: Pytest
         run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/learning
 
-  # The autoscale decision on a fake clock, and its Redis store, lease and scaler loop.
+  # The autoscale decision on a fake clock, its router, and its store on SQLite and Postgres.
   autoscale:
     name: autoscale (pytest)
     runs-on: ubuntu-24.04
     services:
-      redis:
-        image: redis:7.4.2-alpine
-        ports: ["6379:6379"]
+      postgres:
+        image: postgres:16.6-alpine
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_PASSWORD: postgres
         options: >-
-          --health-cmd "redis-cli ping"
+          --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-retries 30
     env:
-      SHIPVOICE_TEST_REDIS: "redis://127.0.0.1:6379/0"
+      SHIPVOICE_TEST_POSTGRES: "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0

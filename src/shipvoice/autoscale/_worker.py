@@ -1,4 +1,4 @@
-"""The worker side: count seats, free a seat at hang-up, report, and run the scaler.
+"""The worker side: count seats, free a seat at hang-up, and send the seats to the backend.
 
 ``enable(server, seats=4)`` does all of it on a LiveKit ``AgentServer``:
 
@@ -7,10 +7,9 @@
   LiveKit counts a job from the moment the worker says yes, before any audio.
 - **Free at hang-up.** When the last caller leaves the room the job ends. Without this a
   job holds its seat about 20 s more, until LiveKit closes the empty room.
-- **Report and scale.** With ``SHIPVOICE_AUTOSCALE_URL`` (Redis), each worker reports its
-  calls every second; whichever holds the lease runs ``decide`` and starts workers through
-  the provider, or asks an empty one to stop. A worker asked to stop drains and exits, and
-  only when it has no call.
+- **Report.** With ``SHIPVOICE_AUTOSCALE_API`` (where the backend's router answers), the
+  worker sends its seats every second. The worker keeps no state and makes no decision:
+  when the backend answers ``stop`` (only ever with no call), it drains and exits.
 """
 
 from __future__ import annotations
@@ -21,21 +20,22 @@ import logging
 import os
 import signal
 import socket
-import time
-import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+import aiohttp
 from livekit import rtc
 from livekit.agents import AgentServer, JobContext
 
-from ._fleet import Plan, Policy, Worker, arrival_rate, decide
+from ._fleet import Policy
 from ._provider import NoProvider, Provider
-from ._store import Store
 
 logger = logging.getLogger("shipvoice.autoscale")
 
+API_ENV = "SHIPVOICE_AUTOSCALE_API"
+TOKEN_ENV = "SHIPVOICE_AUTOSCALE_TOKEN"
 BEAT_S = 1.0
+TIMEOUT_S = 3.0
 
 
 class SeatLoad:
@@ -100,147 +100,95 @@ def policy_from_env(seats: int | None = None, environ: Any = None, **kw: Any) ->
     return Policy(**values)
 
 
-class Autoscaler:
-    """One worker's reporter and, while it holds the lease, the fleet's scaler."""
+class Reporter:
+    """Sends this worker's seats to the backend every second; stops when told to."""
 
     def __init__(
-        self,
-        server: AgentServer,
-        policy: Policy,
-        store: Store,
-        provider: Provider,
-        worker_id: str,
+        self, server: AgentServer, seats: int, api: str, token: str, worker_id: str
     ) -> None:
         self.server = server
-        self.policy = policy
-        self.store = store
-        self.provider = provider
+        self.seats = seats
+        self.url = api.rstrip("/")
         self.id = worker_id
-        self.started_at = time.time()
-        self.idle_since: float | None = self.started_at
+        self._headers = {"Authorization": f"Bearer {token}"} if token else {}
         self.seen: set[str] = set()
         self.stopping = False
-        self.leader = False
-        self.last_plan: Plan | None = None
         self._task: asyncio.Task[None] | None = None
+        self._http: aiohttp.ClientSession | None = None
 
     def start(self) -> None:
+        self._http = aiohttp.ClientSession(
+            headers=self._headers, timeout=aiohttp.ClientTimeout(total=TIMEOUT_S)
+        )
         self._task = asyncio.get_running_loop().create_task(self._run())
 
     async def _run(self) -> None:
         while True:
             try:
-                await self.tick()
+                await self.beat()
             except asyncio.CancelledError:
                 raise
-            except Exception:
-                logger.exception("autoscale beat failed")
+            except Exception as error:  # the backend is away: keep serving calls
+                logger.warning("autoscale: no beat (%s)", type(error).__name__)
             await asyncio.sleep(BEAT_S)
 
-    def me(self, now: float) -> Worker:
-        jobs = self.server.active_jobs
-        if jobs:
-            self.idle_since = None
-        elif self.idle_since is None:
-            self.idle_since = now
-        return Worker(
-            id=self.id,
-            seats=self.policy.seats,
-            active=len(jobs),
-            draining=self.stopping or self.server.draining,
-            started_at=self.started_at,
-            idle_since=self.idle_since,
-        )
+    def body(self) -> dict[str, Any]:
+        jobs = [j.job.id for j in self.server.active_jobs]
+        new = [j for j in jobs if j not in self.seen]
+        self.seen.update(new)
+        return {
+            "seats": self.seats,
+            "active": len(jobs),
+            "draining": self.stopping or self.server.draining,
+            "jobs": new,
+        }
 
-    async def tick(self, now: float | None = None) -> None:
-        now = time.time() if now is None else now
-        if self.server.id == "unregistered":
-            return  # still booting: the scaler counts the booting row
-        for job in self.server.active_jobs:
-            if job.job.id not in self.seen:
-                self.seen.add(job.job.id)
-                await self.store.arrived(f"{self.id}:{job.job.id}", now)
-        me = self.me(now)
-        await self.store.beat(me, now)
-
-        if (
-            not self.stopping
-            and await self.store.stop_asked(self.id)
-            and me.active == 0
-        ):
-            await self.stop()
-            return
-
-        self.leader = await self.store.lease(self.id)
-        if self.leader and not self.stopping:
-            await self.scale(now)
-
-    async def scale(self, now: float) -> Plan:
-        p = self.policy
-        workers = await self.store.fleet(p.seats, max(4 * p.boot_s, 120.0), now)
-        rate = arrival_rate(
-            await self.store.arrivals(p.rate_window_s, now), now, p.rate_window_s
-        )
-        plan = decide(workers, p, rate, now)
-        for _ in range(plan.spawn):
-            wid = f"w-{uuid.uuid4().hex[:8]}"
-            await self.store.booting(wid, now)
-            try:
-                await self.provider.spawn(wid)
-            except Exception:
-                logger.exception("could not start worker %s", wid)
-                await self.store.gone(wid)
-                continue
-            logger.info("started worker %s (%s)", wid, plan.reason)
-        for wid in plan.stop:
-            await self.store.ask_stop(wid)
-            logger.info("asked worker %s to stop (%s)", wid, plan.reason)
-        self.last_plan = plan
-        return plan
-
-    async def stop(self) -> None:
-        """Drain and exit; only called with no call on this worker."""
-        self.stopping = True
-        logger.info("stopping: asked to, and no call is live")
-        await self.store.beat(self.me(time.time()))
-        await self.store.release(self.id)
-        # the CLI's own SIGTERM handler drains (no call to wait for) and closes the server
-        os.kill(os.getpid(), signal.SIGTERM)
+    async def beat(self) -> bool:
+        """One report; True if the backend asked this worker to stop."""
+        if self.server.id == "unregistered" or self._http is None:
+            return False  # still booting: the backend counts the booting row
+        body = self.body()
+        async with self._http.post(
+            f"{self.url}/workers/{self.id}/beat", json=body
+        ) as r:
+            r.raise_for_status()
+            stop = bool((await r.json()).get("stop"))
+        if stop and body["active"] == 0 and not self.stopping:
+            self.stopping = True
+            logger.info("stopping: the backend asked, and no call is live")
+            # the CLI's own SIGTERM handler drains (no call to wait for) and closes
+            os.kill(os.getpid(), signal.SIGTERM)
+        return stop
 
     async def close(self) -> None:
         if self._task is not None:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-        with contextlib.suppress(Exception):
-            await self.store.gone(self.id)
-            await self.store.release(self.id)
+        if self._http is not None:
+            with contextlib.suppress(Exception):
+                async with self._http.post(f"{self.url}/workers/{self.id}/gone"):
+                    pass
+            await self._http.close()
 
 
 def enable(
     server: AgentServer,
     *,
     seats: int | None = None,
-    min_spare: int | None = None,
-    boot_s: float | None = None,
-    max_workers: int | None = None,
-    url: str | None = None,
-    provider: Provider | None = None,
-    fleet: str | None = None,
+    api: str | None = None,
+    token: str | None = None,
     free_at_hangup: bool = True,
-) -> Policy:
-    """Turn on seat-based load, free-at-hang-up and, with Redis, the fleet scaler.
+) -> int:
+    """Turn on seat-based load, free-at-hang-up and, with a backend, the reports.
 
-    ``url`` defaults to ``SHIPVOICE_AUTOSCALE_URL``; without one, only the seat rule and
-    free-at-hang-up apply. ``provider`` defaults to the one ``SHIPVOICE_AUTOSCALE_PROVIDER``
-    names (``modal``), else none. ``fleet`` defaults to the agent name.
-    """
-    policy = policy_from_env(
-        seats, min_spare=min_spare, boot_s=boot_s, max_workers=max_workers
-    )
-    server.load_fnc = SeatLoad(policy.seats)
-    server._load_threshold = threshold(policy.seats)
-    url = url or os.environ.get("SHIPVOICE_AUTOSCALE_URL")
+    ``api`` defaults to ``SHIPVOICE_AUTOSCALE_API`` and ``token`` to
+    ``SHIPVOICE_AUTOSCALE_TOKEN``. Returns the seats per worker."""
+    n = policy_from_env(seats).seats
+    server.load_fnc = SeatLoad(n)
+    server._load_threshold = threshold(n)
+    url = api if api is not None else os.environ.get(API_ENV, "")
+    key = token if token is not None else os.environ.get(TOKEN_ENV, "")
     original_run = server.run
 
     async def run(*, devmode: bool = False, unregistered: bool = False) -> None:
@@ -250,29 +198,28 @@ def enable(
             and not isinstance(server._entrypoint_fnc, FreeAtHangup)
         ):
             server._entrypoint_fnc = FreeAtHangup(server._entrypoint_fnc)
-        scaler: Autoscaler | None = None
+        reporter: Reporter | None = None
         if url and not unregistered:
-            prov = provider if provider is not None else provider_from_env()
-            name = fleet or server._agent_name or "default"
             wid = os.environ.get("SHIPVOICE_AUTOSCALE_ID") or (
                 f"{socket.gethostname()}-{os.getpid()}"
             )
-            scaler = Autoscaler(server, policy, Store(url, name), prov, wid)
-            server.on("worker_started", lambda *_: scaler.start() if scaler else None)
+            reporter = Reporter(server, n, url, key, wid)
+            started = reporter.start
+            server.on("worker_started", lambda *_: started())
         try:
             await original_run(devmode=devmode, unregistered=unregistered)
         finally:
-            if scaler is not None:
-                await scaler.close()
+            if reporter is not None:
+                await reporter.close()
 
     server.run = run  # type: ignore[method-assign]
     logger.info(
         "autoscale: %d seats per worker, threshold %.3f%s",
-        policy.seats,
-        threshold(policy.seats),
-        "" if url else " (no Redis: seat rule only)",
+        n,
+        threshold(n),
+        "" if url else f" (no {API_ENV}: seat rule only)",
     )
-    return policy
+    return n
 
 
 def provider_from_env(environ: Any = None) -> Provider:
@@ -285,14 +232,3 @@ def provider_from_env(environ: Any = None) -> Provider:
     if name in ("", "none"):
         return NoProvider()
     raise ValueError(f"unknown SHIPVOICE_AUTOSCALE_PROVIDER: {name}")
-
-
-__all__ = [
-    "Autoscaler",
-    "FreeAtHangup",
-    "SeatLoad",
-    "enable",
-    "policy_from_env",
-    "provider_from_env",
-    "threshold",
-]

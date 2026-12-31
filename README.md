@@ -36,7 +36,7 @@ agent and add only the parts you need.
 | **Calls** | [Any SFU](#any-sfu) | Runs your agent on Cloudflare or Daily | `cloudflare`, `daily` |
 | | [Call queue](#call-queue) | Holds callers when every agent is busy | `queue` |
 | | [SIP line](#sip-line) | Answers and places calls on a SIP login (a PBX extension) with your agent | `sipline` |
-| | [Autoscale](#autoscale) | Keeps empty workers ready so no caller waits for a cold start, on Modal | `autoscale` |
+| | [Autoscale](#autoscale) | Keeps empty workers ready so no caller waits for a cold start, decided in your backend | `autoscale` |
 | **Knowing** | [Memory](#memory) | Remembers each caller between calls | `mem0`, `zep` |
 | | [Knowledge](#knowledge) | Answers from your own documents | `notion`, `google-drive` |
 | | [Learning](#learning) | Keeps what your agent could not answer, and gives it the answers you approve | `learning` |
@@ -255,9 +255,9 @@ and [try the example](https://github.com/shipvoicekit/shipvoice/tree/main/exampl
 ## Autoscale
 
 Each worker takes a fixed number of calls and says no to the next, which LiveKit gives to
-another worker at once. A seat frees the moment the caller hangs up. With a Redis, the workers
-keep enough empty seats for the calls that arrive while a new worker boots, start workers on
-Modal, and stop only workers with no call.
+another worker at once. A seat frees the moment the caller hangs up. Your backend keeps enough
+empty seats for the calls that arrive while a new worker boots, starts workers on Modal, and
+stops only workers with no call.
 
 ```sh
 pip install "shipvoice[autoscale]"
@@ -266,8 +266,8 @@ pip install "shipvoice[autoscale]"
 ```python
 from shipvoice import autoscale
 
-server = AgentServer()
-autoscale.enable(server, seats=4)
+autoscale.enable(server, seats=4)  # on the worker
+app.include_router(autoscale.Autoscale("front-desk").router(), prefix="/autoscale")  # backend
 ```
 
 [Read about autoscale](https://docs.shipvoice.dev/autoscale).

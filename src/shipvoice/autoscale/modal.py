@@ -6,8 +6,8 @@ Three pieces for your Modal app:
   ``python agent.py start`` with the id it was started with, and returns when the worker
   stops itself. The container is not reused, so every worker boots clean.
 - ``ModalProvider``: how the scaler starts a worker, by spawning that function by name.
-- ``watchdog()`` on a schedule: when no worker holds the scaler lease (none is up, say after
-  a deploy or a crash), it starts the minimum. While workers are up it does nothing.
+- ``run_fallback()``, optional, on a schedule: one decision straight against the database,
+  so the minimum comes back even while the backend is down.
 
 Modal's own autoscaling is not used for workers: it counts function inputs, not calls, and
 would stop a container with a live call.
@@ -20,12 +20,10 @@ import os
 import signal
 import subprocess
 import sys
-import time
 from collections.abc import Sequence
 from typing import Any
 
-from ._fleet import Plan, Policy, arrival_rate, decide
-from ._store import Store
+from ._fleet import Plan
 
 
 class ModalProvider:
@@ -92,38 +90,9 @@ def serve(
     return code
 
 
-async def watchdog(
-    *,
-    fleet: str,
-    policy: Policy,
-    provider: ModalProvider | None = None,
-    url: str | None = None,
-) -> Plan | None:
-    """Start the minimum when nobody is scaling; returns what it did, or None."""
-    import uuid
+def run_fallback(fleet: str, *, db: str | None = None) -> Plan:
+    """One decision straight against the database, for an optional scheduled function:
+    if the backend is down, the minimum still comes back. Not needed while it runs."""
+    from ._server import Autoscale
 
-    store = Store(url or os.environ["SHIPVOICE_AUTOSCALE_URL"], fleet)
-    prov = provider or ModalProvider.from_env()
-    try:
-        if await store.r.exists(store.p + "lease"):
-            return None
-        now = time.time()
-        workers = await store.fleet(policy.seats, max(4 * policy.boot_s, 120.0), now)
-        rate = arrival_rate(
-            await store.arrivals(policy.rate_window_s, now), now, policy.rate_window_s
-        )
-        plan = decide(workers, policy, rate, now)
-        for _ in range(plan.spawn):
-            wid = f"w-{uuid.uuid4().hex[:8]}"
-            await store.booting(wid, now)
-            await prov.spawn(wid)
-        return plan
-    finally:
-        await store.close()
-
-
-def run_watchdog(fleet: str, policy: Policy | None = None) -> Plan | None:
-    """``watchdog`` for a plain (not async) Modal function."""
-    from ._worker import policy_from_env
-
-    return asyncio.run(watchdog(fleet=fleet, policy=policy or policy_from_env()))
+    return asyncio.run(Autoscale(fleet, db=db).run_once())
