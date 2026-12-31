@@ -132,6 +132,9 @@ learning = ["livekit-agents>=1.9.1,<2", "asyncpg==0.31.0"]
 # The call queue: hold music and a place in line, one Redis for several servers, and
 # its JSON server.
 queue = ["livekit-agents>=1.9.1,<2", "redis>=5.3.1,<9", "fastapi>=0.135.0,<1", "uvicorn>=0.40.0,<1"]
+# Seat-based load and a warm-spare scaler for LiveKit workers (shipvoice.autoscale);
+# Modal starts the workers.
+autoscale = ["livekit-agents>=1.9.1,<2", "redis>=5.3.1,<9", "modal==1.5.1"]
 # A SIP line signed in from your FastAPI app, its calls relayed to LiveKit. FastAPI 0.112.2
 # is the first release that runs a router's own lifespan. livekit-api makes and keeps current
 # what LiveKit needs: the inbound trunk, its dispatch rule and the outbound trunk.
@@ -281,6 +284,7 @@ packages = [
     "shipvoice.sipline",
     "shipvoice.redact",
     "shipvoice.learning",
+    "shipvoice.autoscale",
 ]
 mypy_path = "src"
 namespace_packages = true

@@ -93,6 +93,7 @@ def test_the_source_tree_leaves_the_namespace_open_and_clear_of_pros_names():
         "sipline",
         "redact",
         "learning",
+        "autoscale",
     }
     assert children & PRO_NAMES == set()
 
