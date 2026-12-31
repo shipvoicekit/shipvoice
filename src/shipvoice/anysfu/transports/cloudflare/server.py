@@ -39,13 +39,15 @@ HTTP API (JSON):
 - ``POST /api/hangup {callId}``: end the call.
 
 With phone calls on: ``POST /sip/webhook`` (Cloudflare's signed SIP events),
-``/sip/twiml/<token>`` (optional Twilio voice URL) and ``GET /api/phone`` (live call stats).
+``/sip/twiml/<token>`` (optional Twilio voice URL) and ``GET /api/phone/<token>`` (live call
+stats, served only when ``CF_SIP_TWIML_TOKEN`` is set; the token is that value).
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import logging
 import os
@@ -465,7 +467,7 @@ def create_app(
         app.add_routes(st.runner.capacity.routes())
         if phone is not None:
             app.router.add_post(_phone.WEBHOOK_PATH, _sip_webhook)
-            app.router.add_get("/api/phone", _phone_stats)
+            app.router.add_get("/api/phone/{token}", _phone_stats)
 
             async def twiml(request: web.Request) -> web.Response:
                 # With one server, a full one says so here: Twilio then tries the number's
@@ -506,7 +508,10 @@ async def _sip_webhook(request: web.Request) -> web.Response:
 
 async def _phone_stats(request: web.Request) -> web.Response:
     line = _state(request).phone
-    return web.json_response(line.stats() if line is not None else {})
+    want = line.config.twiml_token if line is not None else ""
+    if not want or not hmac.compare_digest(request.match_info.get("token", ""), want):
+        raise web.HTTPNotFound()
+    return web.json_response(line.stats())
 
 
 def _state(request: web.Request) -> _State:

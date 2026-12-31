@@ -26,7 +26,29 @@ _STAGE_CLASS = {
 # vendor's plugin names them its own way, or lacks some.
 SPEECH_KEYS = ("voice", "language", "speed", "stability", "volume")
 
+# Keywords that send a vendor's requests somewhere other than the vendor. With one of
+# them, the agency's key from the environment must not go along: the config that names
+# the address names its own key too.
+ADDRESS_KEYS = ("base_url", "api_base", "endpoint", "url", "ws_url", "server_url")
+
 log = logging.getLogger("shipvoice.providers")
+
+
+def own_address(provider: str, kwargs: dict[str, Any]) -> None:
+    """Refuse an address of the config's own without a key of its own.
+
+    The vendor's plugin would otherwise read the agency's key from the environment
+    and send it to that address."""
+    named = [k for k in ADDRESS_KEYS if kwargs.get(k)]
+    if named and not kwargs.get("api_key"):
+        raise ConfigurationError(
+            problem=f"provider {provider!r} is given {named[0]} but no api_key",
+            cause=(
+                "the vendor's plugin would send the agency's own key, from the "
+                "environment, to that address"
+            ),
+            fix=f"set api_key next to {named[0]}, the key of that endpoint",
+        )
 
 
 @dataclass(frozen=True)
@@ -97,6 +119,7 @@ class DirectProvider:
 
     def build(self, stage: str, model: str, **extra: Any) -> Any:
         kwargs = dict(extra)
+        own_address(self.id, kwargs)
         if stage == "vad":
             return self._module().VAD.load(**kwargs)
         if stage == "tts":
