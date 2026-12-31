@@ -1,0 +1,20 @@
+[project]
+name = "example-decisions"
+version = "0.1.0"
+description = "A LiveKit agent that checks each caller turn with a decision model on your own GPU, via ShipVoice decisions"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+    "shipvoice[mobius]",
+    "python-dotenv>=1.0",
+    # The model's engine: not on PyPI yet, so it comes from its repository.
+    "vllm-srun",
+    "torch==2.14.1",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+shipvoice = { path = "../..", editable = true }
+vllm-srun = { git = "https://github.com/vllm-project/semantic-router", rev = "360dbd27b9b44107437564f67350ea032f1e841a", subdirectory = "src/model-runtime" }

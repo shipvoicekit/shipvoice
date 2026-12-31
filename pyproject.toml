@@ -132,6 +132,10 @@ anysfu = ["shipvoice[cloudflare,daily,dispatch]"]
 # Registers: a LiveKit agent that speaks in the register the caller, the topic and
 # the moment call for. LiveKit Agents 1.9.1 brings the decision models it can use.
 registers = ["livekit-agents>=1.9.1,<2"]
+# Decisions: MOBIUS-1 Flash inside the agent server. A narrow range: it builds on LiveKit's
+# private _InferenceRunner, which tests/decisions watches. Its engine, vllm-srun, is not on PyPI, which refuses git
+# requirements, so examples/decisions installs it.
+mobius = ["livekit-agents>=1.9.6,<1.10"]
 # Learning what the agent could not answer. asyncpg keeps it in your Postgres.
 learning = ["livekit-agents>=1.9.1,<2", "asyncpg==0.31.0"]
 # The call queue: hold music and a place in line, one Redis for several servers, and
@@ -266,6 +270,7 @@ strict = true
 packages = [
     "shipvoice.sdk",
     "shipvoice.memory",
+    "shipvoice.decisions",
     "shipvoice.knowledge",
     "shipvoice.vectordb",
     "shipvoice.storage",
@@ -302,7 +307,7 @@ explicit_package_bases = true
 # the SDK itself never imports LiveKit. xdk ships no type information; its
 # answers are read field by field.
 [[tool.mypy.overrides]]
-module = ["livekit", "livekit.*", "xdk", "xdk.*", "mem0", "mem0.*", "asyncpg", "asyncpg.*", "pymilvus", "pymilvus.*", "boto3", "boto3.*", "botocore", "botocore.*"]
+module = ["livekit", "livekit.*", "xdk", "xdk.*", "mem0", "mem0.*", "asyncpg", "asyncpg.*", "pymilvus", "pymilvus.*", "boto3", "boto3.*", "botocore", "botocore.*", "vllm_srun", "vllm_srun.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

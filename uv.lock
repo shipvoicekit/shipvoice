@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'win32'",
@@ -5064,6 +5064,9 @@ minimax = [
 mistralai = [
     { name = "livekit-plugins-mistralai" },
 ]
+mobius = [
+    { name = "livekit-agents" },
+]
 models = [
     { name = "livekit-plugins-anthropic" },
     { name = "livekit-plugins-assemblyai" },
@@ -5290,6 +5293,7 @@ requires-dist = [
     { name = "livekit-agents", marker = "extra == 'daily'", specifier = ">=1.9.2,<1.10" },
     { name = "livekit-agents", marker = "extra == 'learning'", specifier = ">=1.9.1,<2" },
     { name = "livekit-agents", marker = "extra == 'livekit'", specifier = ">=1.9.1,<2" },
+    { name = "livekit-agents", marker = "extra == 'mobius'", specifier = ">=1.9.6,<1.10" },
     { name = "livekit-agents", marker = "extra == 'queue'", specifier = ">=1.9.1,<2" },
     { name = "livekit-agents", marker = "extra == 'registers'", specifier = ">=1.9.1,<2" },
     { name = "livekit-agents", extras = ["images"], marker = "extra == 'cloudflare'", specifier = ">=1.9.2,<1.10" },
@@ -5449,7 +5453,7 @@ requires-dist = [
     { name = "xdk", marker = "extra == 'x'", specifier = "==0.14.0" },
     { name = "zep-cloud", marker = "extra == 'zep'", specifier = "==4.2.0" },
 ]
-provides-extras = ["livekit", "serve", "attio", "bigin", "azure-search", "cache", "calcom", "discord", "elastic", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "memanto", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "mongodb", "pinecone", "moss", "turbopuffer", "weaviate", "zilliz", "qdrant", "redis", "s3", "setmore", "slack", "teams", "treg", "twilio", "vectorize", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "dispatch", "anysfu", "registers", "learning", "queue", "autoscale", "sipline", "redact", "all"]
+provides-extras = ["livekit", "serve", "attio", "bigin", "azure-search", "cache", "calcom", "discord", "elastic", "github", "gmail", "google-calendar", "google-drive", "instantly", "mem0", "memanto", "meta-leads", "livekit-cloud", "notion", "pgvector", "photon", "mongodb", "pinecone", "moss", "turbopuffer", "weaviate", "zilliz", "qdrant", "redis", "s3", "setmore", "slack", "teams", "treg", "twilio", "vectorize", "x", "zep", "plugins", "anthropic", "assemblyai", "asyncai", "baseten", "cambai", "cartesia", "cerebras", "deepgram", "elevenlabs", "fishaudio", "gladia", "gnani", "google", "google-cloud", "groq", "inworld", "lmnt", "meta", "minimax", "mistralai", "murf", "openai", "perplexity", "phonic", "resemble", "respeecher", "rime", "sarvam", "silero", "simplismart", "smallestai", "soniox", "speechify", "telnyx", "together", "ultravox", "xai", "models", "cloudflare", "daily", "dispatch", "anysfu", "registers", "mobius", "learning", "queue", "autoscale", "sipline", "redact", "all"]
 
 [[package]]
 name = "six"
