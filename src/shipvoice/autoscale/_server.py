@@ -1,6 +1,6 @@
 """The fleet's backend: workers report their seats here, and the decisions are made here.
 
-    POST /workers/{id}/beat   a worker's seats, every second: answers whether to stop
+    POST /workers/{id}/beat   a worker's seats, every second: answers stop or retire
     POST /workers/{id}/gone   a worker that stopped
     GET  /fleet               every worker, the arrival rate and the last decision
 
@@ -50,6 +50,8 @@ class Beat(BaseModel):
     active: int = Field(ge=0, le=1000)
     draining: bool = False
     jobs: list[str] = Field(default_factory=list, max_length=1000)
+    # seconds since the worker started, so its age survives a lost database
+    uptime: float | None = Field(default=None, ge=0, le=30 * 24 * 3600)
 
 
 def _new_id() -> str:
@@ -80,10 +82,11 @@ class Autoscale:
         """One decision, then start what it decided."""
         found = await self.store.step(self.policy, _new_id)
         self.last = found
-        if found.plan.spawn or found.plan.stop:
+        if found.plan.spawn or found.plan.stop or found.plan.retire:
             log.info(
-                "autoscale %s: start %d, stop %s (%s)",
-                self.fleet, len(found.start), found.plan.stop, found.plan.reason,
+                "autoscale %s: start %d, stop %s, retire %s (%s)",
+                self.fleet, len(found.start), found.plan.stop, found.plan.retire,
+                found.plan.reason,
             )  # fmt: skip
         for wid in found.start:
             task = asyncio.create_task(self._start(wid))
@@ -180,14 +183,15 @@ class Autoscale:
         @made.post("/workers/{worker_id}/beat")
         async def beat(request: Request, worker_id: str, b: Beat) -> dict[str, Any]:
             guard(request)
-            stop = await self.store.beat(
+            order = await self.store.beat(
                 worker_id,
                 seats=b.seats,
                 active=b.active,
                 draining=b.draining,
                 jobs=b.jobs,
+                uptime=b.uptime,
             )
-            return {"stop": stop}
+            return {"stop": bool(order), "retire": order == "retire"}
 
         @made.post("/workers/{worker_id}/gone")
         async def gone(request: Request, worker_id: str) -> dict[str, Any]:

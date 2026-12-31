@@ -104,3 +104,73 @@ def test_arrival_rate_counts_the_window() -> None:
 def test_policy_refuses_zero_spares() -> None:
     with pytest.raises(ValueError):
         Policy(min_spare=0)
+
+
+# retiring a worker before the host's run limit (Modal: 24 h)
+H = 3600.0
+OLD = Policy(
+    seats=4,
+    min_spare=2,
+    boot_s=15,
+    min_uptime_s=120,
+    idle_grace_s=60,
+    max_uptime_s=20 * H,
+)
+
+
+def test_an_old_worker_gets_a_replacement_first() -> None:
+    # a is past 20 h with a call; without its seats only one empty worker is left
+    fleet = [
+        up("a", 2, started=0, idle=None),
+        up("b", started=10 * H),
+        up("c", started=10 * H),
+    ]
+    plan = decide(fleet, OLD, rate=0, now=20 * H + 1)
+    assert plan.spawn == 0  # b and c are still two empty workers
+    assert plan.retire == ["a"]
+
+
+def test_the_replacement_starts_before_the_old_worker_drains() -> None:
+    fleet = [
+        up("a", started=0),
+        up("b", 1, started=10 * H, idle=None),
+        up("c", started=10 * H),
+    ]
+    now = 20 * H + 1
+    plan = decide(fleet, OLD, rate=0, now=now)
+    assert (plan.spawn, plan.retire) == (1, [])  # a's seats no longer count
+    assert "replacing a" in plan.reason
+    booting = Worker(id="d", seats=4, booting=True, started_at=now)
+    assert (
+        decide([*fleet, booting], OLD, rate=0, now=now + 1).retire == []
+    )  # d not ready
+    ready = up("d", started=now)
+    assert decide([*fleet, ready], OLD, rate=0, now=now + 20).retire == ["a"]
+
+
+def test_old_workers_retire_one_at_a_time() -> None:
+    now = 20 * H + 1
+    draining = Worker(id="a", seats=4, active=1, draining=True, started_at=0)
+    fleet = [
+        draining,
+        up("b", started=1),
+        up("c", started=10 * H),
+        up("d", started=10 * H),
+    ]
+    assert decide(fleet, OLD, rate=0, now=now).retire == []  # a is still draining
+    plan = decide(fleet[1:], OLD, rate=0, now=now)
+    assert plan.retire == ["b"]
+
+
+def test_a_replacement_may_run_one_over_max_workers() -> None:
+    small = Policy(
+        seats=4, min_spare=2, max_workers=2, min_uptime_s=120, max_uptime_s=20 * H
+    )
+    fleet = [up("a", started=0), up("b", started=10 * H)]
+    plan = decide(fleet, small, rate=0, now=20 * H + 1)
+    assert plan.spawn == 1
+
+
+def test_max_uptime_must_exceed_min_uptime() -> None:
+    with pytest.raises(ValueError):
+        Policy(min_uptime_s=120, max_uptime_s=60)

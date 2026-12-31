@@ -133,6 +133,55 @@ async def test_a_busy_worker_is_not_told_to_stop(store: Store) -> None:
     assert not await store.beat("a", seats=4, active=1, draining=False)
 
 
+async def test_a_call_after_the_stop_cancels_it(store: Store) -> None:
+    clock = Clock(store)
+    for w in ("a", "b", "c"):
+        await store.beat(w, seats=4, active=0, draining=False)
+    clock.at += 1
+    assert (await store.step(P, ids())).plan.stop == ["a"]
+    # a took a call before its next report: it keeps going after that call too
+    assert not await store.beat("a", seats=4, active=1, draining=False)
+    clock.at += 1
+    assert not await store.beat("a", seats=4, active=0, draining=False)
+
+
+async def test_an_old_worker_is_retired_with_its_calls(store: Store) -> None:
+    clock = Clock(store)
+    old = Policy(seats=4, min_spare=2, boot_s=15, min_uptime_s=120, max_uptime_s=1000)
+    await store.beat("a", seats=4, active=2, draining=False)
+    clock.at += 500
+    for w in ("b", "c"):
+        await store.beat(w, seats=4, active=0, draining=False)
+    clock.at += 501
+    for w, calls in (("a", 2), ("b", 0), ("c", 0)):
+        await store.beat(w, seats=4, active=calls, draining=False)
+    step = await store.step(old, ids())
+    assert step.plan.retire == ["a"]
+    assert await store.beat("a", seats=4, active=2, draining=False) == "retire"
+    again = await store.step(old, ids())
+    assert again.plan.retire == [] and again.start == []  # one at a time, a is draining
+
+
+async def test_a_lost_database_keeps_the_workers_age(tmp_path: Path) -> None:
+    old = Policy(
+        seats=4, min_spare=2, boot_s=15, min_uptime_s=120, max_uptime_s=20 * 3600
+    )
+    h = 3600.0
+    # the database is lost at 19 h: a fresh one, and the workers report their own age
+    fresh = SQLiteStore("front-desk", tmp_path / "new.db")
+    await fresh.open()
+    clock = Clock(fresh)
+    beats = (("a", 2, 19 * h), ("b", 0, 1 * h), ("c", 0, 1 * h))
+    for w, calls, age in beats:
+        await fresh.beat(w, seats=4, active=calls, draining=False, uptime=age)
+    assert (await fresh.step(old, ids())).plan.retire == []
+    clock.at += h
+    for w, calls, age in beats:
+        await fresh.beat(w, seats=4, active=calls, draining=False, uptime=age + h)
+    assert (await fresh.step(old, ids())).plan.retire == ["a"]
+    await fresh.aclose()
+
+
 def client(tmp_path: Path, spawns: Spawns) -> tuple[TestClient, Autoscale]:
     scaler = Autoscale(
         "front-desk", policy=P, provider=spawns, db=f"sqlite:///{tmp_path / 'b.db'}"
@@ -179,7 +228,7 @@ def test_the_loop_starts_workers_and_the_routes_report(
             json={"seats": 4, "active": 1, "jobs": ["j1"]},
             headers=AUTH,
         )
-        assert r.json() == {"stop": False}
+        assert r.json() == {"stop": False, "retire": False}
         fleet = c.get("/autoscale/fleet", headers=AUTH).json()
         assert {w["id"] for w in fleet["workers"]} >= set(spawns.ids)
         assert c.post(
