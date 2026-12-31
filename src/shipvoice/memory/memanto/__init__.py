@@ -3,22 +3,29 @@
 Memanto keeps memories in agents: one agent is one memory namespace. Every
 caller of one business shares that agent (`SHIPVOICE_MEMANTO_AGENT`, made the
 first time a call finds it missing), and each caller's memories carry a tag of
-their own, made from a hash of our id for them, so the phone number is never
-stored. Every read
-filters on that tag and keeps only memories that carry it, and delete reads the
-memory first and refuses one that is not the caller's.
+their own: an HMAC-SHA256 of our id for them under a secret salt
+(`SHIPVOICE_MEMANTO_SALT`), as Memanto's own voice integration does. Phone
+numbers are few enough to guess, so a plain hash would give them back; with
+the salt, neither the number nor anything that leads to it reaches Memanto.
+Every read filters on that tag and keeps only memories that carry it, and
+delete reads the memory first and refuses one that is not the caller's.
 
-`add` stores the text as one memory and returns its id. `search` is Memanto's
-recall, by meaning, best first; `get_all` is its newest-first recall. Memanto
-returns a memory as a card (a `[TYPE] title` line, the text, a `Tags:` line);
-records carry the text alone. Memanto has no free-form metadata, so `add`
-keeps none. It needs no package of its own: it talks HTTPS with httpx.
+Writes follow Memanto's guidance: each carries a type, confidence, provenance,
+source and a few tags (the caller's, `shipvoice`, and the call's when known),
+and `add` skips a note the caller already has word for word. `search` is
+Memanto's recall by meaning, best first; `recent` and `get_all` its
+newest-first recall; both ask for active memories only. Memanto returns a
+memory as a card (a `[TYPE] title` line, the text, a `Tags:` line); records
+carry the text alone, with the type and date in their metadata.
+
+It needs no package of its own: it talks HTTPS with httpx.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import os
 import re
 from typing import Any
@@ -41,10 +48,30 @@ _CARD_HEAD = re.compile(r"^\[[A-Z_]+\][^\n]*\n\n")
 _CARD_TAGS = re.compile(r"\n\nTags: [^\n]*$")
 
 
-def caller_tag(user_id: str) -> str:
-    """The tag a caller's memories carry: a hash of our id for them, so the
-    number never reaches Memanto, the same for every call from them."""
-    return "caller-" + hashlib.sha256(user_id.encode()).hexdigest()[:40]
+#: The most memories Memanto keeps from one call's transcript.
+EXTRACT_MAX = 10
+#: Memanto's advice: a memory it is less sure of than this is not worth keeping.
+MIN_CONFIDENCE = 0.6
+CALLER_FOCUS = (
+    "Extract durable details about this specific caller that would help on "
+    "their next call: who they are, their preferences, open issues, and "
+    "commitments made to them. Do not include general lessons for the agent. "
+    "Never include secrets, passwords, payment card numbers, or other "
+    "sensitive credentials."
+)
+
+
+def caller_tag(user_id: str, salt: str) -> str:
+    """The tag a caller's memories carry: an HMAC of our id for them under the
+    secret salt, the same for every call from them, and no way back to the
+    number without the salt."""
+    digest = hmac.new(salt.encode(), user_id.encode(), hashlib.sha256)
+    return "caller-" + digest.hexdigest()[:40]
+
+
+def call_tag(call: str) -> str:
+    """The tag on what one call kept, made safe for Memanto's tag rules."""
+    return "call-" + re.sub(r"[^A-Za-z0-9_.-]", "-", call)[:59]
 
 
 def _plain(card: str) -> str:
@@ -72,6 +99,16 @@ class MemantoMemory(Memory):
             raise ValueError(
                 "SHIPVOICE_MEMANTO_AGENT is letters, digits, - and _ only, "
                 "at most 64 of them"
+            )
+        self._salt = getattr(settings, "salt", "") or os.environ.get(
+            "SHIPVOICE_MEMANTO_SALT", ""
+        )
+        if not self._salt:
+            raise ValueError(
+                "Memanto memory needs SHIPVOICE_MEMANTO_SALT: a secret of your "
+                "own that turns each phone number into a tag. Phone numbers are "
+                "guessable, so without it the tags would give them back. Keep "
+                "it fixed: a new salt leaves earlier memories behind."
             )
         self._client_obj: httpx.AsyncClient | None = None
         self._ready = False
@@ -128,28 +165,52 @@ class MemantoMemory(Memory):
                 made.raise_for_status()
             self._ready = True
 
+    def tag(self, user_id: str) -> str:
+        """This caller's tag."""
+        return caller_tag(user_id, self._salt)
+
     async def add(
         self, user_id: str, text: str, metadata: dict[str, Any] | None = None
     ) -> str:
+        """Keep one note the caller asked for, unless they have it already.
+
+        metadata may carry `type` (a Memanto memory type, default `fact`) and
+        `call` (the call's id, kept as a tag)."""
+        metadata = metadata or {}
+        text = text[:CONTENT_CHARS]
+        same = " ".join(text.split()).casefold()
+        for hit in await self.search(user_id, text, limit=3):
+            if " ".join(hit.text.split()).casefold() == same:
+                return hit.id
         kept = await self._call(
             "POST",
             "/remember",
             {
-                "content": text[:CONTENT_CHARS],
-                "type": "fact",
-                "tags": [caller_tag(user_id)],
+                "content": text,
+                "type": metadata.get("type") or "fact",
+                "confidence": 1.0,
+                "provenance": "explicit_statement",
+                "tags": self._tags(user_id, metadata.get("call")),
                 "source": SOURCE,
             },
         )
         return str(kept.get("memory_id", ""))
 
-    async def remember_many(self, user_id: str, memories: list[dict[str, Any]]) -> int:
+    def _tags(self, user_id: str, call: str | None, kept: bool = False) -> list[str]:
+        tags = [self.tag(user_id), SOURCE]
+        if call:
+            tags.append(call_tag(call))
+            if kept:
+                tags.append("retained-" + call_tag(call)[5:])
+        return tags
+
+    async def remember_many(
+        self, user_id: str, memories: list[dict[str, Any]], call: str | None = None
+    ) -> int:
         """Store typed memories (Memanto's own fields: content, type, title,
-        confidence, provenance) as this caller's, up to 100. Returns how many
-        Memanto kept."""
-        if not memories:
-            return 0
-        tag = caller_tag(user_id)
+        confidence, provenance) as this caller's, up to 100, leaving out any
+        Memanto is less than 0.6 sure of. Returns how many Memanto kept."""
+        tags = self._tags(user_id, call, kept=True)
         items = [
             {
                 **{
@@ -158,49 +219,86 @@ class MemantoMemory(Memory):
                     if m.get(k) is not None
                 },
                 "content": str(m["content"])[:CONTENT_CHARS],
-                "tags": [tag],
+                "tags": tags,
                 "source": SOURCE,
             }
-            for m in memories[:100]
-            if m.get("content")
-        ]
+            for m in memories
+            if m.get("content") and float(m.get("confidence", 1.0)) >= MIN_CONFIDENCE
+        ][:100]
         if not items:
             return 0
         kept = await self._call("POST", "/batch-remember", {"memories": items})
         return int(kept.get("successful", 0))
 
-    async def extract(self, messages: list[dict[str, str]]) -> list[dict[str, Any]]:
-        """Memanto's reading of a conversation as typed memories, not stored:
-        the caller's tag is added when they are."""
-        found = await self._call(
-            "POST", "/remember/extract", {"messages": messages, "dry_run": True}
-        )
+    async def extract(
+        self,
+        messages: list[dict[str, str]],
+        already: list[str] | None = None,
+        max_memories: int = EXTRACT_MAX,
+    ) -> list[dict[str, Any]]:
+        """Memanto's reading of a call as typed memories about the caller, not
+        stored: the caller's tags are added when they are. `already` lists
+        what the caller has kept, so it is not extracted a second time."""
+        notes = [{"role": "system", "content": CALLER_FOCUS}, *messages]
+        if already:
+            notes.append(
+                {
+                    "role": "system",
+                    "content": "Already saved for this caller; do not extract "
+                    "these again:\n" + "\n".join(f"- {a}" for a in already),
+                }
+            )
+        try:
+            found = await self._call(
+                "POST",
+                "/remember/extract",
+                {"messages": notes, "dry_run": True, "max_memories": max_memories},
+            )
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code == 502:  # nothing worth keeping
+                return []
+            raise
         return list(found.get("candidates") or [])
 
     async def search(
         self, user_id: str, query: str, limit: int = 5
     ) -> list[MemoryRecord]:
-        tag = caller_tag(user_id)
+        tag = self.tag(user_id)
         found = await self._call(
             "POST",
             "/recall",
-            {"query": query, "limit": limit, "tags": [tag], "status": "active"},
+            {
+                "query": query,
+                "limit": limit,
+                "tags": [tag],
+                "status": "active",
+                "source": SOURCE,
+            },
+        )
+        return self._records(found, tag)[:limit]
+
+    async def recent(self, user_id: str, limit: int = 10) -> list[MemoryRecord]:
+        """The caller's newest memories, no query needed."""
+        tag = self.tag(user_id)
+        found = await self._call(
+            "POST",
+            "/recall/recent",
+            {
+                "limit": min(limit, 100),
+                "tags": [tag],
+                "status": "active",
+                "source": SOURCE,
+            },
         )
         return self._records(found, tag)[:limit]
 
     async def get_all(self, user_id: str, limit: int = 50) -> list[MemoryRecord]:
-        tag = caller_tag(user_id)
-        found = await self._call(
-            "POST",
-            "/recall/recent",
-            {"limit": min(limit, 100), "tags": [tag], "status": "active"},
-        )
-        return self._records(found, tag)[:limit]
+        return await self.recent(user_id, limit)
 
     async def delete(self, user_id: str, memory_id: str) -> None:
         found = await self._call("POST", "/memories/get", {"ids": [memory_id]})
         items = found.get("items") or []
-        if not any(caller_tag(user_id) in (i.get("tags") or []) for i in items):
+        if not any(self.tag(user_id) in (i.get("tags") or []) for i in items):
             raise ValueError(f"Memanto memory {memory_id} is not this caller's.")
         await self._call("DELETE", f"/memories/{memory_id}")
 
@@ -217,7 +315,11 @@ class MemantoMemory(Memory):
             MemoryRecord(
                 id=str(m["id"]),
                 text=_plain(m.get("content") or m.get("text") or ""),
-                metadata={"type": m.get("type"), "title": m.get("title")},
+                metadata={
+                    "type": m.get("type"),
+                    "title": m.get("title"),
+                    "created_at": m.get("created_at"),
+                },
                 score=m.get("score"),
             )
             for m in found.get("memories") or []
