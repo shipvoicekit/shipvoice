@@ -1,4 +1,4 @@
-"""A caller's memory during a call, for every memory service (Mem0 and Zep):
+"""A caller's memory during a call, for every memory service (Mem0, Zep and Memanto):
 <id>_remember keeps a short note for the caller's next call, <id>_recall finds
 what was kept.
 

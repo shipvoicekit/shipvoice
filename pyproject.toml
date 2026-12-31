@@ -46,6 +46,8 @@ google-calendar = []
 google-drive = ["google-auth==2.63.7"]
 instantly = []
 mem0 = ["mem0ai==2.0.18"]
+# Memanto talks HTTPS with httpx, already a dependency.
+memanto = []
 meta-leads = []
 # LiveKit Cloud's own noise cancellation, Krisp or ai-coustics: it runs only on LiveKit Cloud.
 livekit-cloud = ["livekit-plugins-noise-cancellation==0.3.0", "livekit-plugins-ai-coustics==0.3.1"]
@@ -73,7 +75,7 @@ twilio = ["phonenumbers==9.0.42"]
 vectorize = ["cloudflare==5.11.0", "openai==3.57.0"]
 x = ["requests==2.34.2", "xdk==0.14.0"]
 zep = ["zep-cloud==4.2.0"]
-plugins = ["shipvoice[attio]", "shipvoice[azure-search]", "shipvoice[bigin]", "shipvoice[cache]", "shipvoice[calcom]", "shipvoice[discord]", "shipvoice[elastic]", "shipvoice[github]", "shipvoice[gmail]", "shipvoice[google-calendar]", "shipvoice[google-drive]", "shipvoice[instantly]", "shipvoice[mem0]", "shipvoice[meta-leads]", "shipvoice[mongodb]", "shipvoice[notion]", "shipvoice[pgvector]", "shipvoice[photon]", "shipvoice[pinecone]", "shipvoice[qdrant]", "shipvoice[redis]", "shipvoice[s3]", "shipvoice[setmore]", "shipvoice[slack]", "shipvoice[teams]", "shipvoice[treg]", "shipvoice[turbopuffer]", "shipvoice[twilio]", "shipvoice[vectorize]", "shipvoice[weaviate]", "shipvoice[x]", "shipvoice[zep]", "shipvoice[zilliz]"]
+plugins = ["shipvoice[attio]", "shipvoice[azure-search]", "shipvoice[bigin]", "shipvoice[cache]", "shipvoice[calcom]", "shipvoice[discord]", "shipvoice[elastic]", "shipvoice[github]", "shipvoice[gmail]", "shipvoice[google-calendar]", "shipvoice[google-drive]", "shipvoice[instantly]", "shipvoice[mem0]", "shipvoice[memanto]", "shipvoice[meta-leads]", "shipvoice[mongodb]", "shipvoice[notion]", "shipvoice[pgvector]", "shipvoice[photon]", "shipvoice[pinecone]", "shipvoice[qdrant]", "shipvoice[redis]", "shipvoice[s3]", "shipvoice[setmore]", "shipvoice[slack]", "shipvoice[teams]", "shipvoice[treg]", "shipvoice[turbopuffer]", "shipvoice[twilio]", "shipvoice[vectorize]", "shipvoice[weaviate]", "shipvoice[x]", "shipvoice[zep]", "shipvoice[zilliz]"]
 
 # One extra per model vendor: LiveKit's own plugin for it.
 anthropic = ["livekit-plugins-anthropic==1.9.6"]
@@ -188,6 +190,7 @@ shipvoice-sdk = "shipvoice.sdk.cli:main"
 "knowledge.redis" = "shipvoice.vectordb.redis:plugin"
 "knowledge.qdrant" = "shipvoice.vectordb.qdrant:plugin"
 "memory.mem0" = "shipvoice.memory.mem0:plugin"
+"memory.memanto" = "shipvoice.memory.memanto:plugin"
 "memory.zep" = "shipvoice.memory.zep:plugin"
 "provider.anthropic" = "shipvoice.models.anthropic:plugin"
 "provider.assemblyai" = "shipvoice.models.assemblyai:plugin"
