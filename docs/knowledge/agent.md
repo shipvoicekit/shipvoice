@@ -30,6 +30,6 @@ On a real Moss account (Dec 31 2026, gpt-4.1-mini, typed questions, 25 questions
 
 ## When the database is slow
 
-When a call starts, the agent starts loading each database (Moss downloads its index), without holding up the greeting. The first reply waits for that load, up to 10 seconds, and this wait does not count against `knowledge_wait`. If the load fails, the search loads by itself.
+When a call starts, the agent starts loading each database (Moss downloads its index), without holding up the greeting. The first reply waits for that load, up to 2.5 seconds, and this wait does not count against `knowledge_wait`. Past that the reply goes on and the load carries on for the next one. If the load fails, the search loads by itself.
 
-Each reply waits at most `knowledge_wait` seconds (1.5 by default). Past that, or if the database fails, the reply goes without knowledge and the call carries on. A second pass of the model in the same turn, after a tool call, reuses the first search. Logs name the failure's type, never what the caller said.
+Each reply waits at most `knowledge_wait` seconds (1.5 by default). Past that, or if the database fails, the model is told the search failed, so it says it can't check right now and offers to have a person follow up instead of guessing, and the call carries on. A failed search is tried again on the next reply. A second pass of the model in the same turn, after a tool call, reuses the first search. Logs name the failure's type, never what the caller said.

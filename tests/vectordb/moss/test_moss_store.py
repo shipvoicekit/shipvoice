@@ -173,6 +173,28 @@ def test_an_unknown_collection_has_nothing_and_loads_nothing(db, fake):
     assert not [c for c in fake.calls if c[0] in {"load", "delete"}]
 
 
+def test_an_index_another_worker_made_later_is_seen(db, fake):
+    other = Moss(client=fake)
+    assert asyncio.run(db.query("pages", "open")) == []  # not there yet
+    asyncio.run(other.index("pages", [HOURS]))  # another worker makes it
+
+    hits = asyncio.run(db.query("pages", "open"))
+
+    assert [h.id for h in hits] == ["h"]
+
+
+def test_moss_is_left_out_of_plugins_and_all_for_its_licence():
+    import tomllib
+    from pathlib import Path
+
+    extras = tomllib.loads((Path(__file__).parents[3] / "pyproject.toml").read_text())[
+        "project"
+    ]["optional-dependencies"]
+    assert extras["moss"] == ["moss==1.30.0"]
+    assert "shipvoice[moss]" not in extras["plugins"]
+    assert not any("moss" in e for e in extras["all"])
+
+
 def test_delete_removes_documents_and_the_next_search_sees_it(db, fake):
     asyncio.run(db.index("c", [HOURS, PRICES]))
     asyncio.run(db.query("c", "open"))

@@ -42,7 +42,16 @@ log = logging.getLogger("shipvoice.knowledge")
 
 #: How long a reply waits for the search, in seconds.
 WAIT = 1.5
-LOAD_WAIT = 10.0
+#: How long the first reply waits for a load started when the call began. Past
+#: it the reply goes on without passages and the load carries on.
+LOAD_WAIT = 2.5
+#: What the model is told when a search fails or is too slow, so it does not
+#: answer from nothing.
+SEARCH_FAILED = (
+    "The knowledge search failed or was too slow for this question. Do not "
+    "guess an answer from memory: say you can't check that right now, and offer "
+    "to have a person follow up."
+)
 #: The most characters of the caller's words a search uses.
 QUERY_CHARS = 500
 
@@ -93,8 +102,9 @@ class KnowledgeAgent(Agent):
         await super().on_enter()
 
     async def reference(self, text: str) -> str | None:
-        """What every knowledge finds for these words, as the model reads it,
-        or None when nothing matches or the search was too slow."""
+        """What every knowledge finds for these words, as the model reads it;
+        SEARCH_FAILED when nothing was found because a search failed or was too
+        slow; or None when nothing matches."""
         text = text[:QUERY_CHARS]
         if self._last is not None and self._last[0] == text:
             return self._last[1]
@@ -102,19 +112,29 @@ class KnowledgeAgent(Agent):
         parts = [
             k.reference(p) for k, p in zip(self.knowledge, found, strict=True) if p
         ]
+        if not parts and any(p is None for p in found):
+            return SEARCH_FAILED  # not kept: the next try may work
         notes = "\n\n".join(parts) or None
         self._last = (text, notes)
         return notes
 
-    async def _loaded(self, knowledge: Knowledge) -> None:
-        """Wait for the load started in on_enter. It doesn't count against
-        `knowledge_wait`; if it fails or passes LOAD_WAIT, the search goes on
-        and loads by itself."""
+    async def _loaded(self, knowledge: Knowledge) -> bool:
+        """Wait for the load started in on_enter, at most LOAD_WAIT; it doesn't
+        count against `knowledge_wait`. False when it is still running: the
+        reply goes on without this knowledge and the load carries on. A load
+        that failed lets the search go on and load by itself."""
         loading = self._loading.get(id(knowledge))
         if loading is None:
-            return
+            return True
         try:
             await asyncio.wait_for(asyncio.shield(loading), LOAD_WAIT)
+        except TimeoutError:
+            log.warning(
+                "%s knowledge is still loading after %ss; replying without it",
+                knowledge.source.name,
+                LOAD_WAIT,
+            )
+            return False
         except Exception as error:
             log.warning(
                 "%s knowledge did not load ahead (%s)",
@@ -122,10 +142,14 @@ class KnowledgeAgent(Agent):
                 type(error).__name__,
             )
         self._loading.pop(id(knowledge), None)
+        return True
 
-    async def _search(self, knowledge: Knowledge, text: str) -> list[Passage]:
+    async def _search(self, knowledge: Knowledge, text: str) -> list[Passage] | None:
+        """The passages for these words, or None when the search failed or
+        was too slow."""
         try:
-            await self._loaded(knowledge)
+            if not await self._loaded(knowledge):
+                return None
             return await asyncio.wait_for(knowledge.search(text), self._wait)
         except TimeoutError:
             log.warning(
@@ -139,7 +163,7 @@ class KnowledgeAgent(Agent):
                 knowledge.source.name,
                 type(error).__name__,
             )
-        return []
+        return None
 
     async def _with_reference(self, chat_ctx: llm.ChatContext) -> llm.ChatContext:
         """A copy of the chat with the passages right after the caller's last

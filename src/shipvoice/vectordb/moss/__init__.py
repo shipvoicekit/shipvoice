@@ -132,7 +132,9 @@ class Moss(VectorDB):
         return self._client_obj
 
     async def _exists(self, collection: str) -> bool:
-        if self._indexes is None:
+        # A yes is kept; a no is asked again, as another worker may have made
+        # the index since this one last looked.
+        if self._indexes is None or collection not in self._indexes:
             self._indexes = {i.name for i in await self._client.list_indexes()}
         return collection in self._indexes
 

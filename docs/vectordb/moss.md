@@ -22,4 +22,4 @@ Every write rebuilds the index on Moss's side, about 3 s each in our test, so `K
 
 Pair it with [`KnowledgeAgent`](../knowledge/agent.md), which searches before every reply, to make the most of the fast search.
 
-Entry point: `knowledge.moss`. Depends on `moss==1.30.0`, pinned exactly. The `moss` SDK is under the PolyForm Shield License 1.0.0, not an open source licence: you may use it for anything except a product that competes with Moss.
+Entry point: `knowledge.moss`. Depends on `moss==1.30.0`, pinned exactly. The `moss` SDK is under the PolyForm Shield License 1.0.0, not an open source licence: you may use it for anything except a product that competes with Moss. For that reason `shipvoice[plugins]` and `shipvoice[all]` leave it out: install `shipvoice[moss]` by name.

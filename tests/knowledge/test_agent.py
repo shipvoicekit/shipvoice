@@ -13,7 +13,7 @@ pytest.importorskip("livekit.agents")
 from livekit.agents import Agent, llm
 
 from shipvoice.knowledge import Knowledge
-from shipvoice.knowledge.agent import KnowledgeAgent
+from shipvoice.knowledge.agent import SEARCH_FAILED, KnowledgeAgent
 from tests.knowledge.test_knowledge import HOURS, PRICES, Pages, kb
 
 
@@ -109,7 +109,9 @@ def test_a_slow_database_is_left_out_of_the_reply(monkeypatch, caplog):
     with caplog.at_level(logging.WARNING, "shipvoice.knowledge"):
         model_ctx, out = seen_by_model(monkeypatch, agent, chat(("user", "Hours?")))
 
-    assert out == ["Sure."] and len(model_ctx.items) == 1
+    assert out == ["Sure."]
+    _, note = texts(model_ctx)[-1]
+    assert note == SEARCH_FAILED  # told, so it does not answer from nothing
     assert "took over" in caplog.text
 
 
@@ -125,10 +127,67 @@ def test_a_failing_database_never_breaks_the_reply_or_logs_the_callers_words(
     agent = KnowledgeAgent(instructions="Help.", knowledge=k)
 
     with caplog.at_level(logging.WARNING, "shipvoice.knowledge"):
-        _, out = seen_by_model(monkeypatch, agent, chat(("user", "My secret plan")))
+        model_ctx, out = seen_by_model(
+            monkeypatch, agent, chat(("user", "My secret plan"))
+        )
 
     assert out == ["Sure."]
+    assert texts(model_ctx)[-1] == ("assistant", SEARCH_FAILED)
     assert "ConnectionError" in caplog.text and "secret" not in caplog.text
+
+
+def test_a_failed_search_is_tried_again_on_the_next_reply(monkeypatch):
+    k = synced()
+    real = k.search
+    tries: list[str] = []
+
+    async def flaky(query, limit=None):
+        tries.append(query)
+        if len(tries) == 1:
+            raise ConnectionError("down")
+        return await real(query, limit)
+
+    monkeypatch.setattr(k, "search", flaky)
+    agent = KnowledgeAgent(instructions="Help.", knowledge=k)
+    ctx = chat(("user", "When do you open?"))
+    seen_by_model(monkeypatch, agent, ctx)
+
+    model_ctx, _ = seen_by_model(monkeypatch, agent, ctx)
+
+    assert len(tries) == 2 and "We open at nine" in texts(model_ctx)[-1][1]
+
+
+def test_a_load_still_running_does_not_hold_the_first_reply(monkeypatch, caplog):
+    import shipvoice.knowledge.agent as ka
+
+    k = synced()
+
+    async def endless():
+        await asyncio.sleep(10)
+
+    monkeypatch.setattr(k, "load", endless)
+    monkeypatch.setattr(ka, "LOAD_WAIT", 0.05)
+    agent = KnowledgeAgent(instructions="Help.", knowledge=k)
+    monkeypatch.setattr(Agent, "on_enter", lambda self: asyncio.sleep(0))
+    got: list[llm.ChatContext] = []
+
+    async def model(self, chat_ctx, tools, model_settings):
+        got.append(chat_ctx)
+        yield "Sure."
+
+    monkeypatch.setattr(Agent, "llm_node", model)
+
+    async def run():
+        await agent.on_enter()
+        out = [c async for c in agent.llm_node(chat(("user", "Hours?")), [], None)]
+        for task in agent._loading.values():
+            task.cancel()
+        return out
+
+    with caplog.at_level(logging.WARNING, "shipvoice.knowledge"):
+        assert asyncio.run(run()) == ["Sure."]
+    assert texts(got[0])[-1] == ("assistant", SEARCH_FAILED)
+    assert "still loading" in caplog.text
 
 
 def test_the_index_loads_when_the_call_starts_and_that_wait_is_not_the_search_wait(
