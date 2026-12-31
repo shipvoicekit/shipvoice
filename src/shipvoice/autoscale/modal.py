@@ -20,14 +20,11 @@ from __future__ import annotations
 
 import asyncio
 import os
-import signal
-import subprocess
-import sys
-import time
 from collections.abc import Sequence
 from typing import Any
 
 from ._fleet import Plan
+from ._process import run_agent
 
 NONPREEMPTIBLE_ENV = "SHIPVOICE_AUTOSCALE_MODAL_NONPREEMPTIBLE"
 
@@ -97,24 +94,7 @@ def serve(
 
     A SIGTERM to the container (a deploy, ``modal app stop``) is passed on, so the worker
     drains: it takes no new call and waits for the live ones."""
-    child_env = dict(os.environ, **(env or {}))
-    child_env["SHIPVOICE_AUTOSCALE_ID"] = worker_id
-    # Modal's run limit counts from here; the worker reports its age from the same moment
-    child_env["SHIPVOICE_AUTOSCALE_STARTED_AT"] = str(time.time())
-    child_env.setdefault("PYTHONUNBUFFERED", "1")
-    # Its own session: a container stop signals the whole process group, and a second
-    # SIGTERM (ours, forwarded) would tell LiveKit's CLI to stop at once, not drain.
-    target = [agent] if agent.endswith(".py") else ["-m", agent]
-    proc = subprocess.Popen(
-        [sys.executable, *target, *args], env=child_env, start_new_session=True
-    )
-
-    def forward(signum: int, _frame: Any) -> None:
-        proc.send_signal(signum)
-
-    signal.signal(signal.SIGTERM, forward)
-    signal.signal(signal.SIGINT, forward)
-    code = proc.wait()
+    code = run_agent(agent, worker_id, args=args, env=env)
     if not reuse_container:
         try:
             import modal.experimental

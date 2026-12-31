@@ -19,7 +19,8 @@ The backend keeps enough empty seats ready that no caller waits for a cold start
 - free seats >= calls per second x boot time, and
 - at least ``min_spare`` empty workers (2 by default),
 
-starting workers through a provider (``shipvoice.autoscale.modal`` for Modal) and stopping
+starting workers through a provider (``shipvoice.autoscale.modal`` for Modal,
+``shipvoice.autoscale.cloudflare`` for Cloudflare Containers) and stopping
 only workers with no call. SQLite for one backend, Postgres for several. Install with the
 ``autoscale`` extra.
 """
