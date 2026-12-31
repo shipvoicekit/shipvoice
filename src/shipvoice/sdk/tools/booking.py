@@ -13,6 +13,7 @@ has.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from collections.abc import Mapping
@@ -23,10 +24,13 @@ from zoneinfo import ZoneInfo
 
 from shipvoice.sdk.plugins.booking import Booking, CalendarRefused
 from shipvoice.sdk.tools import AgentTool, Call, Connection
+from shipvoice.sdk.tools.caller import caller_number
 
 logger = logging.getLogger("shipvoice.tools.booking")
 
 FURTHEST_DAYS = 60
+# Bookings one set of tools makes: build the tools once per call.
+BOOKINGS_PER_CALL = 2
 MINUTES = 30
 SHORTEST, LONGEST = 5, 480
 OWNER = "owner"
@@ -39,6 +43,11 @@ ASK_PERSON = (
 GIVE_DATE = "Give date as YYYY-MM-DD, for example 2026-12-14."
 GIVE_START = "Give start as YYYY-MM-DDTHH:MM, for example 2026-12-14T14:30."
 FIND_FIRST = "Find the booking with find_appointment first."
+NOT_THEIRS = "That booking is not the caller's."
+NO_NUMBER = (
+    "Bookings cannot be found on this call: the caller's number is not shown."
+    " Offer to take a message."
+)
 
 
 def _spoken(moment: datetime) -> str:
@@ -102,6 +111,9 @@ class _Made:
     name: str
     phone: str
     title: str
+    # The number of the call that made it ('+<digits>'), or None when it was withheld.
+    # Only a call from that number finds, moves or cancels it.
+    owner: str | None = None
 
 
 def booking_tools(booking: Booking, connection: Connection) -> list[AgentTool]:
@@ -109,6 +121,17 @@ def booking_tools(booking: Booking, connection: Connection) -> list[AgentTool]:
     move_appointment and cancel_appointment, on this calendar."""
     owner = connection.values.get("owner_name") or connection.plugin.name
     made: dict[str, _Made] = {}
+    booked_here = 0
+    lock = asyncio.Lock()
+
+    def bookable(at: datetime, zone: ZoneInfo) -> str | None:
+        """Why a start cannot be booked, or None: not past, within FURTHEST_DAYS."""
+        today = datetime.now(UTC).astimezone(zone).date()
+        if at < datetime.now(UTC):
+            return "That time has passed. Offer another time."
+        if at.astimezone(zone).date() > today + timedelta(days=FURTHEST_DAYS):
+            return f"Only the next {FURTHEST_DAYS} days can be booked. Ask for another day."
+        return None
 
     def ready() -> bool:
         return bool(booking.ready(connection.values))
@@ -153,6 +176,7 @@ def booking_tools(booking: Booking, connection: Connection) -> list[AgentTool]:
         return f"Open on {_day_said(day)}: {said}. Never read the start aloud."
 
     async def book_appointment(args: Mapping[str, Any], call: Call) -> str:
+        nonlocal booked_here
         if not ready():
             return NO_CALENDAR
         if not _text(args, "person"):
@@ -168,6 +192,13 @@ def booking_tools(booking: Booking, connection: Connection) -> list[AgentTool]:
             at = _start(_text(args, "start"), zone)
         except ValueError:
             return GIVE_START
+        why = bookable(at, zone)
+        if why is not None:
+            return why
+        async with lock:
+            if booked_here >= BOOKINGS_PER_CALL:
+                return "This call has made all the bookings it may. Offer to take a message."
+            booked_here += 1
         phone = _text(args, "phone") or (call.caller or "")
         try:
             booked = await booking.book(
@@ -181,6 +212,8 @@ def booking_tools(booking: Booking, connection: Connection) -> list[AgentTool]:
                 title=_text(args, "note"),
             )
         except Exception as error:
+            async with lock:
+                booked_here -= 1
             logger.exception("[book_appointment] could not book")
             if isinstance(error, CalendarRefused) and "email" in str(error):
                 return "This calendar needs the caller's email address. Ask for it, then book again."
@@ -193,6 +226,7 @@ def booking_tools(booking: Booking, connection: Connection) -> list[AgentTool]:
             _text(args, "name"),
             phone,
             _text(args, "note"),
+            caller_number(call.caller),
         )
         local = at.astimezone(zone)
         return (
@@ -203,20 +237,22 @@ def booking_tools(booking: Booking, connection: Connection) -> list[AgentTool]:
     async def find_appointment(args: Mapping[str, Any], call: Call) -> str:
         if not ready():
             return NO_CALENDAR
-        phone = _text(args, "phone") or (call.caller or "")
+        owner = caller_number(call.caller)
+        if owner is None:
+            return NO_NUMBER
         name = _text(args, "name").lower()
         now = datetime.now(UTC)
         found = [
             (key, m)
             for key, m in made.items()
             if m.starts_at >= now
-            and (not phone or m.phone == phone)
+            and m.owner == owner
             and (not name or name in m.name.lower())
         ]
         if not found:
             return (
-                "No upcoming booking like that. Ask if they booked under another"
-                " number or name, or offer to book one."
+                "No upcoming booking made from this number. Offer to book one, or"
+                " to take a message for the team."
             )
         said = "; ".join(
             _when(m.starts_at, call.zone)
@@ -232,10 +268,15 @@ def booking_tools(booking: Booking, connection: Connection) -> list[AgentTool]:
         kept = made.get(_text(args, "appointment_id"))
         if kept is None:
             return FIND_FIRST
+        if kept.owner is None or kept.owner != caller_number(call.caller):
+            return NOT_THEIRS
         try:
             at = _start(_text(args, "start"), call.zone)
         except ValueError:
             return GIVE_START
+        why = bookable(at, call.zone)
+        if why is not None:
+            return why
         try:
             moved = await booking.move(
                 connection.http(),
@@ -261,6 +302,8 @@ def booking_tools(booking: Booking, connection: Connection) -> list[AgentTool]:
         kept = made.get(key)
         if kept is None:
             return FIND_FIRST
+        if kept.owner is None or kept.owner != caller_number(call.caller):
+            return NOT_THEIRS
         try:
             await booking.cancel(connection.http(), await session(), kept.external_id)
         except Exception as error:
@@ -317,12 +360,11 @@ def booking_tools(booking: Booking, connection: Connection) -> list[AgentTool]:
         ),
         AgentTool(
             "find_appointment",
-            "The caller's upcoming bookings. Use it before moving or cancelling one."
-            " Leave phone and name empty to find them by the number they call from.",
+            "The caller's upcoming bookings, made from the number they call from."
+            " Use it before moving or cancelling one.",
             _schema(
                 {
-                    "phone": _string("The number they booked under, if another."),
-                    "name": _string("The name they booked under, if another."),
+                    "name": _string("The name they booked under, to narrow it."),
                     "person": _string("From list_people: only that person's bookings."),
                 }
             ),

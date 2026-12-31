@@ -128,6 +128,8 @@ def chat_tools(chats: Any, connection: Connection) -> list[AgentTool]:
         last: Exception | None = None
         made: ChatMessage | None = None
         used = tries[0] if tries else ""
+        # Counted before the send, so messages sent at once stay within the limits.
+        sent_to.append(address)
         try:
             s = await session()
             for platform in tries:
@@ -156,13 +158,14 @@ def chat_tools(chats: Any, connection: Connection) -> list[AgentTool]:
                 used = platform
                 break
         except Exception:
+            sent_to.remove(address)
             logger.exception("[send_message] not sent")
             return f"The message could not be sent. {OTHERWISE}"
         if made is None:
+            sent_to.remove(address)
             if last is not None:
                 return f"Photon did not take the message: {last} {OTHERWISE}"
             return f"There is no line that can write to them yet. {OTHERWISE}"
-        sent_to.append(address)
         if made.id:
             sent_ids.add(made.id)
         said = f" Its ID is {made.id}, for check_message." if made.id else ""

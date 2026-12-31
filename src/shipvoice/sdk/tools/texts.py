@@ -72,17 +72,20 @@ def text_tools(carrier: Any, connection: Connection) -> list[AgentTool]:
             return f"This call has sent all the texts it may. {OTHERWISE}"
         if to not in sent_to and len(set(sent_to)) >= NUMBERS_PER_CALL:
             return f"This call has texted all the numbers it may. {OTHERWISE}"
+        # Counted before the send, so texts sent at once stay within the limits.
+        sent_to.append(to)
         try:
             sid = await carrier.send_text(
                 connection.http(), connection.values, sender=sender, to=to, body=body
             )
         except CarrierRefused as error:
+            sent_to.remove(to)
             logger.warning("[send_sms] not sent: %s", error)
             return f"{str(error).rstrip()} {OTHERWISE}"
         except Exception:
+            sent_to.remove(to)
             logger.exception("[send_sms] not sent")
             return f"The text could not be sent. {OTHERWISE}"
-        sent_to.append(to)
         mine.add(sid)
         shown = "the caller" if to == call.caller else to
         ref = f" Its ID is {sid}, for get_message_status." if sid else ""
