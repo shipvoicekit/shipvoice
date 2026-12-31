@@ -49,9 +49,11 @@ class QueueAPI:
     async def join(self, queue: str, token: str, **call: Any) -> dict[str, Any]:
         return await self._post("/calls", {"queue": queue, "token": token, **call})
 
-    async def beat(self, queue: str, call_id: str, token: str) -> dict[str, Any]:
+    async def beat(
+        self, queue: str, call_id: str, token: str, keyed: bool = False
+    ) -> dict[str, Any]:
         return await self._post(
-            f"/calls/{call_id}/beat", {"queue": queue, "token": token}
+            f"/calls/{call_id}/beat", {"queue": queue, "token": token, "keyed": keyed}
         )
 
     async def callback(

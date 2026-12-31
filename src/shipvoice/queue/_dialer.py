@@ -3,10 +3,17 @@
 A ``Dialer`` gets a callback whose turn has come (it holds a seat already) and starts
 the call, or raises. The queue offers callbacks only when it has one: without an
 outbound trunk, nobody is promised a call that can't be made.
+
+Voicemail is not detected: a callback a machine answers counts as answered, and the
+agent talks to the machine. LiveKit Agents 1.9 has answering machine detection
+(``livekit.agents.AMD``), but it has to start in the agent's session before the agent
+places the call, and here the backend places it. Using it means letting the agent dial.
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import os
 from collections.abc import Awaitable, Callable
@@ -39,23 +46,32 @@ def livekit_dialer(
     async def dial(booked: Booked) -> str:
         room = f"queue-callback-{booked.id}"
         async with api.LiveKitAPI(url, api_key, api_secret) as lk:
-            await lk.sip.create_sip_participant(
-                api.CreateSIPParticipantRequest(
-                    sip_trunk_id=trunk_id,
-                    sip_call_to=booked.call.number,
-                    room_name=room,
-                    participant_identity=f"callback-{booked.id}",
-                    participant_name=booked.call.name or booked.call.number,
-                    wait_until_answered=True,
+            try:
+                await lk.sip.create_sip_participant(
+                    api.CreateSIPParticipantRequest(
+                        sip_trunk_id=trunk_id,
+                        sip_call_to=booked.call.number,
+                        room_name=room,
+                        participant_identity=f"callback-{booked.id}",
+                        participant_name=booked.call.name or booked.call.number,
+                        wait_until_answered=True,
+                    )
                 )
-            )
-            await lk.agent_dispatch.create_dispatch(
-                api.CreateAgentDispatchRequest(
-                    agent_name=agent_name,
-                    room=room,
-                    metadata=json.dumps({METADATA_KEY: booked.id}),
+                await lk.agent_dispatch.create_dispatch(
+                    api.CreateAgentDispatchRequest(
+                        agent_name=agent_name,
+                        room=room,
+                        metadata=json.dumps({METADATA_KEY: booked.id}),
+                    )
                 )
-            )
+            except BaseException:
+                # Answered with no agent sent in, or stopped mid-dial: hang up, so the
+                # caller never sits in silence, and let the next try ring them again.
+                with contextlib.suppress(Exception):
+                    await asyncio.shield(
+                        lk.room.delete_room(api.DeleteRoomRequest(room=room))
+                    )
+                raise
         return room
 
     return dial

@@ -12,8 +12,9 @@ import pytest
 from livekit import rtc
 from livekit.agents import Agent, AgentSession
 
-from shipvoice.queue import Call, Hours, QueueTask, Rules, _task
+from shipvoice.queue import Call, QueueTask, Rules, _task
 from shipvoice.queue._store import SQLiteStore
+from shipvoice.queue.testing import opens_soon
 
 
 class Room(rtc.EventEmitter):
@@ -85,13 +86,17 @@ class StoreAPI:
     def __init__(self, store: SQLiteStore) -> None:
         self.store = store
         self.gone: list[str] = []
+        self.keyed: list[bool] = []
 
     async def join(self, queue: str, token: str, **c: Any) -> dict[str, Any]:
         call = Call(c["call_id"], c["room"], c["identity"], c["name"], c["number"])
         return (await self.store.join(call, token, callback_id=c["callback_id"])).json()
 
-    async def beat(self, queue: str, call_id: str, token: str) -> dict[str, Any]:
-        return (await self.store.beat(call_id, token)).json()
+    async def beat(
+        self, queue: str, call_id: str, token: str, keyed: bool = False
+    ) -> dict[str, Any]:
+        self.keyed.append(keyed)
+        return (await self.store.beat(call_id, token, keyed=keyed)).json()
 
     async def callback(
         self,
@@ -371,7 +376,7 @@ async def test_a_caller_id_that_cannot_be_rung_goes_straight_to_keying(job, tmp_
 
 
 async def test_closed_a_caller_books_a_callback_for_opening(job, tmp_path):
-    api = await backend(tmp_path, hours=Hours({}), offer_callback_after=0)
+    api = await backend(tmp_path, hours=opens_soon(), offer_callback_after=0)
     async with AgentSession() as session:
         await session.start(agent := FrontDesk(api))
         await asyncio.sleep(0.2)
@@ -385,7 +390,7 @@ async def test_closed_a_caller_books_a_callback_for_opening(job, tmp_path):
 
 
 async def test_closed_and_no_key_is_false_with_the_caller_still_there(job, tmp_path):
-    api = await backend(tmp_path, hours=Hours({}), offer_callback_after=0)
+    api = await backend(tmp_path, hours=opens_soon(), offer_callback_after=0)
     async with AgentSession() as session:
         await session.start(agent := FrontDesk(api))
         assert await asyncio.wait_for(agent.answer, 5) is False
@@ -393,3 +398,46 @@ async def test_closed_and_no_key_is_false_with_the_caller_still_there(job, tmp_p
         assert not job.deleted
     await job.shut_down()
     assert await api.store.callbacks() == []
+
+
+async def test_the_1_books_the_caller_id_before_the_number_is_read_back(job, tmp_path):
+    api = await backend(tmp_path, offer_callback_after=0)
+    await fill(api)
+    async with AgentSession() as session:
+        await session.start(FrontDesk(api))
+        await until(lambda: Player.playing == 1)
+        await asyncio.sleep(0.1)
+        await press_keys(job, "1")
+        # Booked already, while "press 1 if that is right" still plays: hanging up keeps it.
+        await until(api.store.callbacks)
+        assert any(api.keyed)  # the key went to the backend on the next beat
+    await job.shut_down()
+    (booked,) = await api.store.callbacks()
+    assert booked.call.number == "+14165550134"
+
+
+class LostReply(StoreAPI):
+    """Books the callback, then the reply never arrives."""
+
+    async def callback(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        await super().callback(*args, **kwargs)
+        raise TimeoutError
+
+
+async def test_a_lost_booking_reply_still_ends_with_goodbye(job, tmp_path):
+    store = SQLiteStore(
+        "front-desk", Rules(seats=1, offer_callback_after=0), tmp_path / "q.db"
+    )
+    await store.open()
+    api = LostReply(store)
+    await fill(api)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(api))
+        await until(lambda: Player.playing == 1)
+        await asyncio.sleep(0.1)
+        await press_keys(job, "1")
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        assert agent.wait and agent.wait.outcome == "callback"
+    assert job.deleted  # said goodbye and hung up, no silence
+    await job.shut_down()
+    assert len(await store.callbacks()) == 1

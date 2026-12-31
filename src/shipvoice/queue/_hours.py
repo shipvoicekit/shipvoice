@@ -137,7 +137,10 @@ def spoken_time(t: float, timezone: str, now: float) -> str:
         return f"at {clock}"
     if days == 1:
         return f"tomorrow at {clock}"
-    return f"on {when.strftime('%A')} at {clock}"
+    if days <= 6:
+        return f"on {when.strftime('%A')} at {clock}"
+    # A week or more away: "Monday" alone would mean the wrong one.
+    return f"on {when.strftime('%A, %B')} {when.day} at {clock}"
 
 
 _E164 = re.compile(r"^\+[1-9]\d{7,14}$")
@@ -158,6 +161,8 @@ def e164(text: str, country_code: str = "1") -> str | None:
         found = "+" + digits[2:]
     else:
         found = f"+{country_code}{digits.lstrip('0')}"
+    if found.startswith("+1") and len(found) != 12:
+        return None  # North America: 1 and ten digits, nothing more or less
     return found if _E164.match(found) else None
 
 

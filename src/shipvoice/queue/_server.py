@@ -53,6 +53,7 @@ if TYPE_CHECKING:
 TOKEN_ENV = "SHIPVOICE_QUEUE_TOKEN"
 MOST_BYTES = 64_000
 SWEEP_S = 1.0
+OPEN_WAIT_S = 3.0  # at start, how long the host app waits for the queue's database
 _LOCAL = ("127.0.0.1", "localhost", "::1")
 
 log = logging.getLogger("shipvoice.queue")
@@ -74,6 +75,8 @@ class Arrived(BaseModel):
 class Beat(BaseModel):
     queue: str = Field(min_length=1, max_length=200)
     token: str = Field(min_length=8, max_length=200)
+    # The caller pressed a key since the last beat (a closed line gives them more time).
+    keyed: bool = False
 
 
 class Pressed(Beat):
@@ -95,6 +98,9 @@ class RuleChange(BaseModel):
     # null: always open.
     hours: "HoursIn | None" = None
     blocked_numbers: list[str] | None = Field(default=None, max_length=500)
+    callback_countries: list[str] | None = Field(
+        default=None, min_length=1, max_length=50
+    )
 
 
 class HoursIn(BaseModel):
@@ -347,38 +353,83 @@ def router(queue: Queue, *, token: str | None = None) -> "APIRouter":
         await store.dialed(booked, room)
 
     async def loop() -> None:
+        """Free dead seats and ring the callbacks whose turn came. A worker without a
+        dialer leaves callbacks to one that has it."""
+        while True:
+            try:
+                for booked in await store.sweep(pick=queue.dialer is not None):
+                    task = asyncio.create_task(dial(booked))
+                    dialing.add(task)
+                    task.add_done_callback(dialing.discard)
+            except Exception as error:  # the database went away: try again
+                log.warning("queue: the loop could not run (%s)", type(error).__name__)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(kick.wait(), SWEEP_S)
+            kick.clear()
+
+    async def send() -> None:
+        """Webhooks, apart from the loop: a slow receiver never holds up a callback."""
         sender = Sender(store)
         try:
             while True:
                 try:
-                    for booked in await store.sweep():
-                        if queue.dialer is None:
-                            await store.missed(booked, "no dialer")
-                            continue
-                        task = asyncio.create_task(dial(booked))
-                        dialing.add(task)
-                        task.add_done_callback(dialing.discard)
                     await sender.send()
-                except Exception as error:  # the database went away: try again
+                except Exception as error:
                     log.warning(
-                        "queue: the loop could not run (%s)", type(error).__name__
+                        "queue: webhooks could not go out (%s)", type(error).__name__
                     )
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(kick.wait(), SWEEP_S)
-                kick.clear()
+                await asyncio.sleep(SWEEP_S)
         finally:
             await sender.aclose()
 
+    tasks: list[asyncio.Task[None]] = []
+
+    async def start() -> None:
+        """Open the store, trying again while the database is down, then run."""
+        wait = 1.0
+        while True:
+            try:
+                await store.open()
+                break
+            except Exception as error:
+                log.warning(
+                    "queue: the database can't be reached (%s); trying again in %.0f s",
+                    type(error).__name__, wait,
+                )  # fmt: skip
+                await asyncio.sleep(wait)
+                wait = min(wait * 2, 30.0)
+        run()
+
+    def run() -> None:
+        ready.set()
+        tasks.extend(asyncio.create_task(job()) for job in (loop, send, board.watch))
+
+    ready = asyncio.Event()
+
     @contextlib.asynccontextmanager
     async def lifespan(_: object) -> AsyncIterator[None]:
-        await store.open()
-        tasks = [asyncio.create_task(loop()), asyncio.create_task(board.watch())]
+        # Never holds up the app it is mounted in for long: a database that is down
+        # is tried again in the background, and the routes answer 503 meanwhile.
+        try:
+            await asyncio.wait_for(store.open(), OPEN_WAIT_S)
+            opened = True
+        except Exception as error:
+            log.warning(
+                "queue: the database can't be reached yet (%s)", type(error).__name__
+            )
+            opened = False
+        starting: asyncio.Task[None] | None = None
+        if opened:
+            run()
+        else:
+            starting = asyncio.create_task(start())
         try:
             yield
         finally:
-            for task in [*tasks, *dialing]:
+            running = [t for t in (starting, *tasks, *dialing) if t is not None]
+            for task in running:
                 task.cancel()
-            await asyncio.gather(*tasks, *dialing, return_exceptions=True)
+            await asyncio.gather(*running, return_exceptions=True)
             await store.aclose()
 
     made = APIRouter(lifespan=lifespan)
@@ -387,6 +438,11 @@ def router(queue: Queue, *, token: str | None = None) -> "APIRouter":
         given = request.headers.get("authorization", "")
         if wanted and not _same(given, f"Bearer {wanted}"):
             raise HTTPException(401, f"Send {TOKEN_ENV} as a Bearer token.")
+        need_ready()
+
+    def need_ready() -> None:
+        if not ready.is_set():
+            raise HTTPException(503, "The queue's database can't be reached yet.")
 
     def ours(name: str) -> None:
         if name != queue.name:
@@ -406,7 +462,7 @@ def router(queue: Queue, *, token: str | None = None) -> "APIRouter":
         ours(a.queue)
         call = Call(a.call_id, a.room, a.identity, a.name, a.number)
         answer = await store.join(
-            call, a.token, callback_id=a.callback_id, offer=queue.offers_callbacks
+            call, a.token, callback_id=a.callback_id, offer=queue.dialer is not None
         )
         return answer.json()
 
@@ -414,7 +470,9 @@ def router(queue: Queue, *, token: str | None = None) -> "APIRouter":
     async def beat(request: Request, call_id: str, b: Beat) -> dict[str, Any]:
         guard(request)
         ours(b.queue)
-        answer = await store.beat(call_id, b.token, offer=queue.offers_callbacks)
+        answer = await store.beat(
+            call_id, b.token, offer=queue.dialer is not None, keyed=b.keyed
+        )
         return answer.json()
 
     @made.post("/calls/{call_id}/callback")
@@ -449,6 +507,14 @@ def router(queue: Queue, *, token: str | None = None) -> "APIRouter":
     async def change(request: Request, c: RuleChange) -> dict[str, Any]:
         guard(request)
         changes = c.model_dump(exclude_unset=True)
+        for key in ("seats", "announce_every", "callback_countries"):
+            if key in changes and changes[key] is None:
+                raise HTTPException(422, f"{key} can't be null.")
+        countries = changes.get("callback_countries") or []
+        if not all(x.isdigit() and 1 <= len(x) <= 3 for x in countries):
+            raise HTTPException(
+                422, 'callback_countries are codes such as "1" or "44".'
+            )
         if changes.get("offer_callback_after") is not None and queue.dialer is None:
             raise HTTPException(
                 409, "No callbacks without a dialer: set SHIPVOICE_QUEUE_SIP_TRUNK."
@@ -482,6 +548,7 @@ def router(queue: Queue, *, token: str | None = None) -> "APIRouter":
             ) from error
         if event.event != "call.ended" and not event.person:
             raise HTTPException(422, "Name the person this call is for.")
+        need_ready()
         await board.take(event)
 
     @made.post("/livekit", status_code=204)
@@ -501,6 +568,7 @@ def router(queue: Queue, *, token: str | None = None) -> "APIRouter":
         except Exception as error:  # what LiveKit raises for a bad token or body varies
             raise HTTPException(401, "LiveKit did not sign this.") from error
         if event.event == "room_finished":
+            need_ready()
             await store.room_closed(event.room.name)
             kick.set()
 

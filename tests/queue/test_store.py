@@ -45,15 +45,15 @@ def test_an_address_picks_the_store(tmp_path, monkeypatch):
         open_store("q", rules, "redis://127.0.0.1")
 
 
-async def test_a_restart_puts_back_the_seats_in_the_code(tmp_path):
+async def test_a_restart_keeps_the_rules_patch_changed(tmp_path):
     path = tmp_path / "q.db"
     first = SQLiteStore("q", Rules(seats=1), path)
     await first.open()
-    await first.change_rules(seats=4)
-    assert (await first.current_rules()).seats == 4
-    again = SQLiteStore("q", Rules(seats=2), path)
+    await first.change_rules(seats=4, blocked_numbers=("+1900*",))
+    again = SQLiteStore("q", Rules(seats=2), path)  # a new worker, or a restart
     await again.open()
-    assert (await again.current_rules()).seats == 2
+    rules = await again.current_rules()
+    assert (rules.seats, rules.blocked_numbers) == (4, ("+1900*",))
 
 
 async def test_a_full_line_turns_the_next_caller_away(tmp_path):

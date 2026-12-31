@@ -118,3 +118,19 @@ def test_blocked_numbers_are_whole_numbers_or_prefixes():
         check_patterns(["900*"])
     with pytest.raises(ValueError, match="prefix"):
         check_patterns(["+1"])
+
+
+@pytest.mark.parametrize(
+    "given", ["442071234567", "1900555", "+1416555014", "+141655501422"]
+)
+def test_a_north_american_number_is_1_and_ten_digits(given):
+    assert e164(given) is None
+
+
+def test_an_opening_a_week_or_more_away_is_said_with_its_date():
+    zone, now = "America/Toronto", at("2026-12-30T12:00")
+    assert spoken_time(at("2027-01-05T09:00"), zone, now) == "on Tuesday at 9 AM"
+    assert (
+        spoken_time(at("2027-01-06T09:00"), zone, now)
+        == "on Wednesday, January 6 at 9 AM"
+    )

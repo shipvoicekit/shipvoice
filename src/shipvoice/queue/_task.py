@@ -151,6 +151,10 @@ class QueueTask(AgentTask[bool]):
             if action == "end":
                 line.stop()
                 reason = answer.get("reason", "")
+                if reason == "callback":  # booked, though the reply to the 1 was lost
+                    await self._stop_hold()
+                    await self._said(self._say(self._goodbye))
+                    return "callback"
                 if reason == "closed":
                     await self._stop_hold()
                     await self._said(self._say(answer.get("text", "")))
@@ -169,14 +173,30 @@ class QueueTask(AgentTask[bool]):
         return "hung_up"
 
     async def _offer(self, line: _Line, room: rtc.Room, text: str) -> bool:
-        """Say the offer and listen for 1, then settle the number. True: booked."""
-        keys = _Keys(room, str(line.call["identity"]))
+        """Say the offer and listen for 1, then settle the number. True: booked.
+
+        The 1 books the caller ID at once, so a caller who hangs up while the agent
+        reads the number back still gets the call. Pressing 2 then changes it.
+        """
+        keys = _Keys(room, str(line.call["identity"]), line.pressed)
         try:
             await self._said(self._say(text))
             if await keys.next(self._press_wait) != "1":
                 await self._book(line, False)
                 return False
-            keyed = await self._number(keys, str(line.call["number"] or ""))
+            caller_id = str(line.call["number"] or "")
+            booked = False
+            if e164(caller_id, self._country_code) is not None:
+                reply = await self._book(line, True)
+                booked = bool(reply.get("booked"))
+                if booked:
+                    last = " ".join(caller_id[-3:])
+                    await self._said(self._say(CONFIRM.format(last=last)))
+                    if await keys.next(self._press_wait) != "2":
+                        return True  # 1, or no key: their own number
+                elif reply.get("reason") not in ("invalid", "blocked"):
+                    return False  # the call moved on; the next beat says how
+            keyed = await self._keyed(keys)
             for again in range(3):
                 if again:
                     await self._said(self._say(BAD_NUMBER))
@@ -186,25 +206,17 @@ class QueueTask(AgentTask[bool]):
                 number = e164(keyed, self._country_code)
                 if number is None:
                     continue
-                booked = await self._book(line, True, number)
-                if booked.get("booked"):
+                reply = await self._book(line, True, number)
+                if reply.get("booked"):
                     return True
-                if booked.get("reason") not in ("invalid", "blocked"):
-                    return False
+                if reply.get("reason") not in ("invalid", "blocked"):
+                    return booked
+            if booked:
+                return True  # the caller ID stays booked
             await self._book(line, False)
             return False
         finally:
             keys.close()
-
-    async def _number(self, keys: _Keys, caller_id: str) -> str | None:
-        """The caller ID once they confirm it, or the number they key in instead."""
-        if e164(caller_id, self._country_code) is None:
-            return await self._keyed(keys)
-        last = " ".join(caller_id[-3:])
-        await self._said(self._say(CONFIRM.format(last=last)))
-        if await keys.next(self._press_wait) == "2":
-            return await self._keyed(keys)
-        return caller_id  # 1, or no key: their own number
 
     async def _keyed(self, keys: _Keys) -> str | None:
         """The digits keyed in, up to the pound key or a pause. None for none."""
@@ -290,16 +302,19 @@ class QueueTask(AgentTask[bool]):
 
 
 class _Keys:
-    """The caller's keypad, one key at a time."""
+    """The caller's keypad, one key at a time. ``pressed`` hears of each key."""
 
-    def __init__(self, room: rtc.Room, identity: str) -> None:
-        self._room, self._identity = room, identity
+    def __init__(
+        self, room: rtc.Room, identity: str, pressed: Any = lambda: None
+    ) -> None:
+        self._room, self._identity, self._pressed_hook = room, identity, pressed
         self._pressed: asyncio.Queue[str] = asyncio.Queue()
         room.on("sip_dtmf_received", self._on_digit)
 
     def _on_digit(self, event: rtc.SipDTMF) -> None:
         if event.participant is None or event.participant.identity == self._identity:
             self._pressed.put_nowait(event.digit)
+            self._pressed_hook()
 
     async def next(self, wait: float) -> str | None:
         try:
@@ -350,6 +365,7 @@ class _Line:
             "callback_id": _callback_id(ctx),
         }
         self.over = asyncio.Event()
+        self.keyed = False  # a key since the last beat
         self._answers: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
         self._beating: asyncio.Task[None] | None = None
         self._first: dict[str, Any] | None = None
@@ -402,13 +418,17 @@ class _Line:
                 await asyncio.wait_for(self.over.wait(), BEAT_S)
                 return
             try:
-                answer = await self.api.beat(self.queue, self.id, self.token)
+                keyed, self.keyed = self.keyed, False
+                answer = await self.api.beat(self.queue, self.id, self.token, keyed)
             except Exception as error:  # a missed beat is fine: the lease is five long
                 log.warning("queue: a beat was missed (%s)", type(error).__name__)
                 continue
             self._answers.put_nowait(answer)
             if answer.get("action") == "end":
                 return
+
+    def pressed(self) -> None:
+        self.keyed = True
 
     def stop(self) -> None:
         """No more beats: the backend already moved this call on (a callback, an end)."""

@@ -16,6 +16,7 @@ from livekit import api
 
 from shipvoice.queue import Booked, Queue, _server, signature
 from shipvoice.queue._server import make_app, serve
+from shipvoice.queue.testing import opens_soon
 
 SECRET = "a-test-secret"
 KEY, KEY_SECRET = "devkey", "secret-that-is-long-enough-for-tests"
@@ -38,10 +39,12 @@ class Dialer:
 
     def __init__(self, fail: int = 0) -> None:
         self.rang: list[Booked] = []
+        self.at: list[float] = []
         self.fail = fail
 
     async def __call__(self, booked: Booked) -> str:
         self.rang.append(booked)
+        self.at.append(time.monotonic())
         if self.fail:
             self.fail -= 1
             raise TimeoutError
@@ -166,7 +169,10 @@ def test_a_callback_keeps_the_place_and_rings_when_a_seat_frees(tmp_path):
 
 def test_a_callback_nobody_answers_is_tried_again_then_dropped(tmp_path):
     dialer = Dialer(fail=5)
-    with app_for(tmp_path, seats=1, offer_callback_after=0, dialer=dialer) as client:
+    with app_for(
+        tmp_path, seats=1, offer_callback_after=0, dialer=dialer,
+        callback_retry_after=1.5,
+    ) as client:  # fmt: skip
         join(client, "a")
         join(client, "b", number="+14165550134")
         act(client, "b", "callback", accepted=True)
@@ -175,7 +181,29 @@ def test_a_callback_nobody_answers_is_tried_again_then_dropped(tmp_path):
         until(lambda: board(client)["callbacks"] == [])
         time.sleep(0.1)
         assert len(dialer.rang) == 2
+        assert (
+            dialer.at[1] - dialer.at[0] >= 1.5
+        )  # a busy line is not rung straight back
         assert board(client)["seats"]["inUse"] == 0
+
+
+def test_callback_tries_1_rings_once_and_gives_up(tmp_path):
+    dialer = Dialer(fail=5)
+    with app_for(
+        tmp_path, seats=1, offer_callback_after=0, dialer=dialer, callback_tries=1
+    ) as client:
+        join(client, "a")
+        join(client, "b", number="+14165550134")
+        act(client, "b", "callback", accepted=True)
+        act(client, "a", "left")
+        until(lambda: board(client)["callbacks"] == [])
+        time.sleep(0.3)
+        assert len(dialer.rang) == 1
+
+
+def test_a_callback_rings_at_least_once():
+    with pytest.raises(ValueError, match="at least once"):
+        Queue("q", seats=1, dialer=None, callback_tries=0)
 
 
 def test_seats_change_while_it_runs(tmp_path):
@@ -344,9 +372,9 @@ def test_bad_hours_and_numbers_are_refused_with_the_reason(tmp_path):
 
 def test_closed_a_caller_is_offered_a_callback_that_rings_at_opening(tmp_path):
     dialer = Dialer()
-    never = {"timezone": "UTC", "weekly": {}}
+    soon = opens_soon().json()
     with app_for(tmp_path, seats=1, offer_callback_after=60, dialer=dialer) as client:
-        client.patch("/queue-api/queue/rules", json={"hours": never}, headers=AUTH)
+        client.patch("/queue-api/queue/rules", json={"hours": soon}, headers=AUTH)
         assert board(client)["hours"]["open"] is False
         offer = join(client, "a", number="+14165550134")
         assert offer["action"] == "offer_callback" and offer["reason"] == "closed"
@@ -373,3 +401,81 @@ def test_the_caller_keys_in_the_number_the_callback_rings(tmp_path):
         assert made["booked"] is True
         (waiting,) = board(client)["callbacks"]
         assert waiting["number"] == "+16475550199"
+
+
+def test_a_slow_webhook_receiver_never_holds_up_a_callback(tmp_path, monkeypatch):
+    from shipvoice.queue import _webhooks
+
+    async def slow(self) -> None:
+        await asyncio.sleep(5)  # a receiver that takes its time
+
+    monkeypatch.setattr(_webhooks.Sender, "send", slow)
+    dialer = Dialer()
+    with app_for(tmp_path, seats=1, offer_callback_after=0, dialer=dialer) as client:
+        join(client, "a")
+        join(client, "b", number="+14165550110")
+        act(client, "b", "callback", accepted=True)
+        act(client, "a", "left")
+        until(lambda: dialer.rang, s=1.5)
+
+
+def test_patch_can_turn_the_callback_offer_on(tmp_path):
+    dialer = Dialer()
+    with app_for(tmp_path, seats=0, offer_callback_after=None, dialer=dialer) as client:
+        assert join(client, "a", number="+14165550111")["action"] != "offer_callback"
+        client.patch(
+            "/queue-api/queue/rules", json={"offer_callback_after": 0}, headers=AUTH
+        )
+        assert act(client, "a", "beat")["action"] == "offer_callback"
+
+
+def test_patch_refuses_null_where_a_value_is_needed(tmp_path):
+    with app_for(tmp_path, seats=1) as client:
+        for body in (
+            {"seats": None},
+            {"announce_every": None},
+            {"callback_countries": ["x"]},
+        ):
+            answer = client.patch("/queue-api/queue/rules", json=body, headers=AUTH)
+            assert answer.status_code == 422, (body, answer.text)
+
+
+def test_a_database_that_is_down_does_not_hold_up_the_app(monkeypatch):
+    monkeypatch.setattr(_server, "OPEN_WAIT_S", 0.2)
+    queue = Queue(
+        "front-desk", seats=1, dialer=None, db="postgresql://nobody@127.0.0.1:1/none"
+    )
+    app = FastAPI()
+
+    @app.get("/ping")
+    async def ping() -> dict[str, bool]:
+        return {"ok": True}
+
+    app.include_router(queue.router(), prefix="/queue-api")
+    started = time.monotonic()
+    with TestClient(app, base_url="http://localhost") as client:
+        assert time.monotonic() - started < 2
+        assert client.get("/ping").json() == {"ok": True}
+        assert client.get("/queue-api/queue", headers=AUTH).status_code == 503
+
+
+def test_the_router_in_an_app_with_its_own_lifespan(tmp_path):
+    import contextlib
+
+    ran: list[str] = []
+
+    @contextlib.asynccontextmanager
+    async def own(_: FastAPI):
+        ran.append("start")
+        yield
+        ran.append("stop")
+
+    queue = Queue(
+        "front-desk", seats=1, dialer=None, db=f"sqlite:///{tmp_path / 'q.db'}"
+    )
+    app = FastAPI(lifespan=own)
+    app.include_router(queue.router(), prefix="/queue-api")
+    with TestClient(app, base_url="http://localhost") as client:
+        assert join(client, "a") == {"action": "seat"}
+        assert board(client)["seats"] == {"inUse": 1, "max": 1}
+    assert ran == ["start", "stop"]

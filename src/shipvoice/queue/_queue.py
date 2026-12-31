@@ -46,6 +46,13 @@ class Queue:
     opens. Callers already waiting at closing time are still served. ``blocked_numbers``
     are numbers a callback never rings, such as your own lines: whole E.164 numbers, or
     prefixes ending in "*". Both can change while it runs, by PATCH /queue/rules.
+    ``callback_tries`` is how many times a callback rings before it counts as missed,
+    ``callback_retry_after`` seconds apart. A callback rings only numbers in
+    ``callback_countries`` (country codes; North America by default), so a number
+    keyed in as "00882..." is refused. Ended calls, finished callbacks and sent events
+    are deleted after ``keep_for`` seconds. These rules are written to the database
+    the first time the queue starts; after that the stored ones win, so a restart
+    keeps what PATCH /queue/rules changed.
     """
 
     def __init__(
@@ -65,9 +72,22 @@ class Queue:
         blocked_numbers: Iterable[str] = (),
         closed_text: Callable[[str], str] | None = None,
         closed_offer_text: Callable[[str], str] | None = None,
+        callback_tries: int = 2,
+        callback_retry_after: float = 600.0,
+        callback_countries: Iterable[str] = ("1",),
+        keep_for: float = 7 * 86400.0,
     ) -> None:
         if not name or seats < 0:
             raise ValueError("A queue needs a name and a number of seats.")
+        if callback_tries < 1:
+            raise ValueError("A callback rings at least once: callback_tries >= 1.")
+        countries = tuple(callback_countries)
+        if not countries or not all(
+            c.isdigit() and 1 <= len(c) <= 3 for c in countries
+        ):
+            raise ValueError(
+                'callback_countries are country codes such as "1" or "44".'
+            )
         self.name = name
         self.dialer = dialer_from_env() if dialer is _FROM_ENV else dialer
         self.rules = Rules(
@@ -79,10 +99,13 @@ class Queue:
             announce_every=announce_every,
             hours=hours,
             blocked_numbers=check_patterns(blocked_numbers),
+            callback_tries=callback_tries,
+            callback_retry_s=callback_retry_after,
+            callback_countries=countries,
+            keep_s=keep_for,
         )
-        self.offers_callbacks = (
-            self.dialer is not None and offer_callback_after is not None
-        )
+        # With a dialer the offer can be turned on later, by PATCH /queue/rules.
+        self.offers_callbacks = self.dialer is not None
         self.db = db
         self.said = Said(position=announce, offer=offer_text)
         if closed_text:

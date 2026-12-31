@@ -5,8 +5,8 @@ router runs. Each POST carries X-Shipvoice-Signature, the hex HMAC-SHA256 of the
 with the secret. Events wait in the store's outbox, so each goes out once however many
 workers run, and one that fails is tried three more times. None of it holds up a call.
 
-    call.waiting  call.seated  call.left  queue.full  queue.rules_changed
-    call.callback_booked  call.callback_dialed  call.callback_missed
+    call.waiting  call.seated  call.left  call.closed  queue.full  queue.rules_changed
+    call.callback_booked  call.callback_changed  call.callback_dialed  call.callback_missed
 """
 
 from __future__ import annotations

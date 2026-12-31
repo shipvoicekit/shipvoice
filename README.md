@@ -212,18 +212,23 @@ class FrontDesk(Agent):
 - **Callbacks**: after `offer_callback_after` seconds a caller can press 1 and hang up, and keeps their
   place. The backend rings them back through your LiveKit outbound trunk when a seat frees. Set
   `SHIPVOICE_QUEUE_SIP_TRUNK` and `SHIPVOICE_QUEUE_AGENT`; without them, no one is offered a callback.
-- **The callback number**: after pressing 1 the caller confirms the number it rings, or presses 2 and
-  keys in another. `blocked_numbers=["+18005550100", "+1900*"]` are never rung, such as your own lines.
+  A callback nobody answers rings again `callback_retry_after` seconds later (10 minutes), up to
+  `callback_tries` times. A voicemail that answers counts as answered: the queue does not detect one.
+- **The callback number**: pressing 1 books the caller ID at once, then the caller confirms it or
+  presses 2 and keys in another. One callback per number. `blocked_numbers=["+18005550100", "+1900*"]`
+  are never rung, such as your own lines, and only `callback_countries` (North America by default)
+  are, so a keyed "00882..." is refused.
 - **Opening hours**: `Queue(..., hours=Hours.weekdays("09:00", "17:00", timezone="America/Toronto",
   closed=["2026-12-25"]))`. Outside them a caller hears that you are closed and when you open, and can
   press 1 for a callback that rings once you do. Callers already waiting at closing time are still served.
 - **Seats, hours and blocked numbers change while it runs**: `PATCH /queue/rules` with `{"seats": 12}`,
   `{"hours": {"timezone": "America/Toronto", "weekly": {"mon": [["09:00", "17:00"]]}}}` or
-  `{"hours": null}`. A restart puts back what the code says.
+  `{"hours": null}`. The rules are stored, so a restart or a new worker keeps what PATCH changed.
 - **Webhooks** tell your systems who waits, who got through, who left, who called while closed
-  (`call.closed`), and each callback: booked, dialed, missed. Set `SHIPVOICE_QUEUE_WEBHOOK_URL` and `SHIPVOICE_QUEUE_WEBHOOK_SECRET` where the backend runs.
+  (`call.closed`), and each callback: booked, changed, dialed, missed. Set `SHIPVOICE_QUEUE_WEBHOOK_URL` and `SHIPVOICE_QUEUE_WEBHOOK_SECRET` where the backend runs.
 
 A held call has been answered, so your phone company bills it. Cap the line with `max_waiting`.
+Ended calls, callbacks and sent webhooks are deleted after `keep_for` seconds (a week).
 
 To watch it live, draw `GET /queue` with the
 React blocks in [`@shipvoice/queue-ui`](https://github.com/shipvoicekit/shipvoice/tree/main/shipvoice-queue-ui):
