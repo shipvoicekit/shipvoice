@@ -131,6 +131,27 @@ jobs:
       - name: Pytest
         run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/learning
 
+  # The autoscale decision on a fake clock, and its Redis store, lease and scaler loop.
+  autoscale:
+    name: autoscale (pytest)
+    runs-on: ubuntu-24.04
+    services:
+      redis:
+        image: redis:7.4.2-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-retries 30
+    env:
+      SHIPVOICE_TEST_REDIS: "redis://127.0.0.1:6379/0"
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: astral-sh/setup-uv@v6.8.0
+      - name: Sync with the autoscale extra
+        run: uv sync --locked --extra autoscale
+      - name: Pytest
+        run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/autoscale
+
   # The npm package integrations build their console page on.
   sdk-ui:
     name: sdk-ui (tsc, prettier, vitest, build)
