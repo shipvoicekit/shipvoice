@@ -1,0 +1,21 @@
+# Moss: `shipvoice.vectordb.moss`
+
+Indexes in your own [Moss](https://moss.dev) project, as a `VectorDB` that `Knowledge` keeps your pages in. You bring the project id and key; nothing runs on our side.
+
+```bash
+pip install "shipvoice[moss]"
+```
+
+```python
+from shipvoice.vectordb.moss import Moss
+
+db = Moss()  # SHIPVOICE_MOSS_PROJECT_ID, SHIPVOICE_MOSS_PROJECT_KEY
+```
+
+Each collection is one Moss index, made on first write. Moss embeds the text itself, with the index's model (`moss-minilm` unless you pass `model=`), so it needs no OpenAI key and takes no `embed=`.
+
+The first search of a collection downloads its index into the worker's memory. After that a search runs on the worker with no network call, in a few milliseconds. A loaded index checks Moss for a newer version every 5 minutes (`refresh=`), and a write from the same worker is picked up before its next search. Pass `cache_path=` to keep indexes on disk, so a restarted worker skips the download while nothing changed. Call `await db.close()` when the worker stops, to send Moss its final usage report.
+
+Pair it with [`KnowledgeAgent`](../knowledge/agent.md), which searches before every reply, to make the most of the fast search.
+
+Entry point: `knowledge.moss`. Depends on `moss==1.30.0`, pinned exactly. The `moss` SDK is under the PolyForm Shield License 1.0.0, not an open source licence: you may use it for anything except a product that competes with Moss.
