@@ -78,6 +78,10 @@ async def test_forty_callers_at_once_over_two_workers(served):
         assert len(shown["callers"]) == 35
 
 
+@pytest.mark.skipif(
+    not os.environ.get("SHIPVOICE_LOAD_TEST"),
+    reason="a timing benchmark: set SHIPVOICE_LOAD_TEST=1 on a machine with cores to spare",
+)
 async def test_two_hundred_callers_at_once_and_everyone_beating(served):
     """The load test: 200 joins at once, then every call beats at once, twice.
 
