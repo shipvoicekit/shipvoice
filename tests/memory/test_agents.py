@@ -15,7 +15,7 @@ pytest.importorskip("livekit.agents")
 from livekit.agents import llm
 
 from shipvoice.memory import MemoryRecord
-from shipvoice.memory.agent import NOTES, _capped
+from shipvoice.memory.agent import NOTES, NOTES_CHARS, _capped
 from shipvoice.memory.mem0 import Mem0Agent
 from shipvoice.memory.zep import ZepAgent
 from tests.plugins.service import Service
@@ -219,6 +219,118 @@ def test_the_notes_are_a_few_whole_notes():
     assert _capped("- " + "y" * 5000) is None
 
 
+def test_per_turn_search_runs_when_the_reply_is_drafted_before_the_turn_ends(
+    monkeypatch,
+):
+    store = FakeMemory()
+    store.kept["phone-14165550142"] = ["prefers email"]
+    agent = mem0_agent(monkeypatch, KAI, store, memory_per_turn=True)
+
+    async def call():
+        await agent.on_enter()
+        await agent._start  # only this turn's own search can find what follows
+        store.kept["phone-14165550142"].append("Friday is the dog's day")
+        # llm_node first, as with LiveKit's kept early draft; the turn hook later.
+        ctx = llm.ChatContext()
+        message = llm.ChatMessage(role="user", content=["Friday"])
+        ctx.items.append(message)
+        built = await agent._with_notes(ctx)
+        await agent.on_user_turn_completed(ctx.copy(), message)
+        await agent.drain()
+        return built.items[1]
+
+    note = asyncio.run(call())
+    assert "- Friday is the dog's day" in note.text_content
+    # One search for the turn, started by the reply, not again by the hook.
+    assert store.searched.count(("phone-14165550142", "Friday")) == 1
+
+
+def test_each_kind_of_note_keeps_room_in_the_reply():
+    turn_hits = "- this turn 1\n- this turn 2"
+    profile = "\n".join(f"- profile {i}" for i in range(10))
+    latest = "\n".join(f"- latest {i}" for i in range(10))
+    kept = _capped(turn_hits, f"{profile}\n\n{latest}")
+    assert kept is not None
+    lines = kept.splitlines()
+    assert len(lines) == NOTES
+    assert lines[0] == "- this turn 1"  # this turn's own hits come first
+    assert any(line.startswith("- profile") for line in lines)
+    assert any(line.startswith("- latest") for line in lines)
+    assert "- this turn 2" in lines
+    assert len(kept) <= NOTES_CHARS
+
+
+def test_mem0s_latest_memories_are_not_pushed_out_by_its_profile_matches(
+    monkeypatch,
+):
+    store = FakeMemory()
+    # Ten profile matches, then the newest memory, which only get_all finds.
+    store.kept["phone-14165550142"] = [f"profile fact {i}" for i in range(10)]
+    agent = mem0_agent(monkeypatch, KAI, store)
+
+    async def search(user_id, query, limit=5):
+        rows = [r for r in store.kept[user_id] if r.startswith("profile")]
+        return [MemoryRecord(id=t, text=t) for t in rows][:limit]
+
+    async def get_all(user_id, limit=50):
+        return [MemoryRecord(id="new", text="booked Friday at ten")]
+
+    monkeypatch.setattr(store, "search", search)
+    monkeypatch.setattr(store, "get_all", get_all)
+
+    async def call():
+        await agent.on_enter()
+        (note,), _ = await turn(agent, "Hello")
+        await agent.drain()
+        return note
+
+    note = asyncio.run(call())
+    assert "- booked Friday at ten" in note.text_content
+
+
+def test_a_hanging_service_holds_only_the_first_reply(monkeypatch, caplog):
+    store = FakeMemory(delay=3600)  # never answers during the call
+    agent = mem0_agent(monkeypatch, KAI, store, memory_wait=0.2, memory_per_turn=True)
+
+    async def call():
+        await agent.on_enter()
+        waits, ctx = [], None
+        for words in ["Hi", "Friday?", "At ten"]:
+            loop = asyncio.get_running_loop()
+            start = loop.time()
+            added, ctx = await turn(agent, words, ctx)
+            waits.append(loop.time() - start)
+            assert added == []
+        hanging = list(agent._pending)
+        for task in hanging:
+            task.cancel()
+        await asyncio.gather(*hanging, return_exceptions=True)
+        return waits
+
+    first, second, third = asyncio.run(call())
+    assert 0.15 < first < 1.0  # the first reply waits its memory_wait once
+    assert second < 0.05 and third < 0.05  # then never again
+    assert caplog.text.count("took over 0.2s") == 1
+
+
+def test_after_a_slow_start_replies_wait_again_once_memory_answers(monkeypatch):
+    store = FakeMemory(delay=0.3)
+    store.kept["phone-14165550142"] = ["prefers email"]
+    agent = mem0_agent(monkeypatch, KAI, store, memory_wait=0.05)
+
+    async def call():
+        await agent.on_enter()
+        _, ctx = await turn(agent, "Hi")
+        assert agent._stalled
+        await asyncio.sleep(0.4)  # the start answers late
+        assert not agent._stalled
+        (note,), _ = await turn(agent, "Friday?", ctx)
+        await agent.on_exit()
+        return note
+
+    assert "- prefers email" in asyncio.run(call()).text_content
+
+
 def test_a_builders_own_hook_still_runs_through_super(monkeypatch):
     seen = []
 
@@ -321,20 +433,33 @@ def test_zep_reads_the_callers_facts_once_and_keeps_the_call_as_one_thread(
     assert second.body["messages"][0]["content"] == "Friday please"
 
 
-def test_zep_per_turn_waits_for_the_threads_context(monkeypatch, service: Service):
-    zep_call(service, context="Kai is due a renewal in March.")
+def test_zep_per_turn_searches_the_graph_and_writes_only_confirmed_turns(
+    monkeypatch, service: Service
+):
+    zep_call(service)
+    renewal = {**FACT, "uuid": "e-2", "fact": "Kai is due a renewal in March."}
+
+    def edges(call):
+        query = call.body["query"]
+        return 200, {"items": [renewal] if "renewal" in query else [FACT]}
+
+    service.on("POST", f"{GRAPH}/search/edges", edges)
     agent = zep_agent(monkeypatch, service, memory_per_turn=True)
 
     async def call():
         await agent.on_enter()
-        (note,), _ = await turn(agent, "Hi, it's Kai")
+        # LiveKit's early draft: the reply is built before the turn is final.
+        draft = llm.ChatContext()
+        draft.items.append(llm.ChatMessage(role="user", content=["about my renewal"]))
+        built = await agent._with_notes(draft)
         await agent.drain()
-        return note
+        return built.items[1]
 
     note = asyncio.run(call())
     assert "renewal in March" in note.text_content
-    (sent,) = service.made("POST", f"{API}/threads/t-1/messages")
-    assert sent.body["return_context"] is True
+    searched = [c.body["query"] for c in service.made("POST", f"{GRAPH}/search/edges")]
+    assert "about my renewal" in searched
+    assert service.made("POST", f"{API}/threads/t-1/messages") == []  # a draft
 
 
 def test_two_first_calls_at_once_make_one_zep_user(monkeypatch, service: Service):

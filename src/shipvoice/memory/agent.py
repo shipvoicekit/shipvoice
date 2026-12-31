@@ -7,8 +7,10 @@ greets the caller, and every reply reuses those notes, so once they are in,
 memory adds no wait to a reply. The wait has moved to the greeting, and the
 first reply waits only for what is left of it. With `memory_per_turn=True`
 each turn is also searched by what the caller just said, as each service's own
-LiveKit guide does, at the cost of one lookup per reply. Either way each caller
-turn is still saved in the background.
+LiveKit guide does, at the cost of one lookup per reply: that search starts
+inside the reply (`llm_node`), keyed by the caller's words, so it also runs when
+LiveKit keeps its early draft and the turn hook has not run yet. Either way each
+caller turn is still saved in the background, only once the turn is confirmed.
 
 The notes go in inside the reply (`llm_node`), on a copy of the chat, right
 after the caller's last message: the history stays clean, the notes stay the
@@ -19,7 +21,9 @@ The caller is the phone number LiveKit SIP gives the call, and nothing else:
 with no number, or a withheld one, memory is off and nothing is read or saved.
 A reply waits at most `memory_wait` seconds for memory; past that, or when the
 service fails, it answers without notes and the lookup goes on in the
-background for later replies. Saves still running when the call ends get
+background for later replies. Once memory has been too slow, later replies no
+longer wait at all: they use the notes only if they have come in by then, until
+the service answers in time again. Saves still running when the call ends get
 `DRAIN` more seconds. Nothing a caller said and no key reaches the logs, only
 the type of a failure.
 
@@ -57,7 +61,9 @@ WAIT = 2.0
 # How long saves still running at the end of a call may take to finish.
 DRAIN = 5.0
 #: The most notes a reply gets, and their most characters: a few short notes
-#: serve the model better than many long ones.
+#: serve the model better than many long ones. When notes come in several
+#: groups (this turn's own search, then the caller's profile, then their latest
+#: memories), each group gets its turn, so no group crowds out the others.
 NOTES = 5
 NOTES_CHARS = 1200
 NOTES_LABEL = (
@@ -69,20 +75,44 @@ NOTES_LABEL = (
 )
 
 
-def _capped(notes: str | None) -> str | None:
-    """At most NOTES notes and NOTES_CHARS characters, cut at a whole note."""
-    if not notes:
-        return None
+def _units(block: str) -> list[str]:
+    """The whole notes in a block: a note is a "- " line and the lines under it."""
+    units: list[str] = []
+    for line in block.splitlines():
+        if not line.strip():
+            continue
+        if line.startswith("- ") or not units:
+            units.append(line)
+        else:
+            units[-1] += "\n" + line
+    return units
+
+
+def _capped(*parts: str | None) -> str | None:
+    """At most NOTES whole notes and NOTES_CHARS characters, taken in turn from
+    each group (a part, or a blank-line-separated block of one), first group
+    first, and each note once."""
+    groups = [
+        units
+        for part in parts
+        for block in (part or "").split("\n\n")
+        if (units := _units(block))
+    ]
     kept: list[str] = []
-    count = size = 0
-    for line in notes.splitlines():
-        if line.startswith("- "):
-            count += 1
-        if count > NOTES or size + len(line) + 1 > NOTES_CHARS:
-            break
-        kept.append(line)
-        size += len(line) + 1
-    return "\n".join(kept).strip() or None
+    size = 0
+    while groups and len(kept) < NOTES:
+        for group in groups:
+            while group and group[0] in kept:
+                group.pop(0)
+            if not group or len(kept) >= NOTES:
+                continue
+            unit = group.pop(0)
+            if size + len(unit) + 1 > NOTES_CHARS:
+                continue  # too long for what is left; try the others
+            kept.append(unit)
+            size += len(unit) + 1
+        groups = [group for group in groups if group]
+    return "\n".join(kept) or None
 
 
 def _last_user(chat_ctx: llm.ChatContext) -> tuple[int, str] | None:
@@ -130,6 +160,8 @@ class MemoryAgent(Agent):
         # The call-start lookup, and the last turn's own search.
         self._start: asyncio.Task[str | None] | None = None
         self._searched: tuple[str, asyncio.Task[str | None]] | None = None
+        # Set once memory was too slow for a reply: later replies do not wait.
+        self._stalled = False
         self.store: Any = None
         if key:
             self.store = self.plugin.build(SimpleNamespace(key=SecretStr(key), url=url))
@@ -198,10 +230,19 @@ class MemoryAgent(Agent):
             self._begin(user)
             self._later(self._save(user, text))
             if self._per_turn:
-                self._searched = (text, self._later(self._search(user, text)))
+                self._turn_search(user, text)
         await super().on_user_turn_completed(turn_ctx, new_message)
 
+    def _turn_search(self, user: str, text: str) -> asyncio.Task[str | None]:
+        """This turn's own search, started once for these words, by whichever
+        runs first: the reply (`llm_node`) or the end of the turn."""
+        if self._searched is None or self._searched[0] != text:
+            self._searched = (text, self._later(self._search(user, text)))
+        return self._searched[1]
+
     async def _waited(self, task: asyncio.Task[str | None], what: str) -> str | None:
+        if self._stalled and not task.done():
+            return None  # memory was too slow before: never hold a reply again
         try:
             return await asyncio.wait_for(asyncio.shield(task), self._wait)
         except TimeoutError:
@@ -211,6 +252,8 @@ class MemoryAgent(Agent):
                 what,
                 self._wait,
             )
+            self._stalled = True
+            task.add_done_callback(self._caught_up)
         except Exception as error:  # never break the call
             log.warning(
                 "%s %s failed (%s); replying without it",
@@ -220,17 +263,21 @@ class MemoryAgent(Agent):
             )
         return None
 
+    def _caught_up(self, task: asyncio.Task[Any]) -> None:
+        """A lookup that was too slow has answered: replies may wait again."""
+        if not task.cancelled() and task.exception() is None:
+            self._stalled = False
+
     async def notes(self, text: str) -> str | None:
-        """The notes for a reply to these words, or None."""
-        if self._start is None or self.memory_user() is None:
+        """The notes for a reply to these words, or None: this turn's own search
+        first (with `memory_per_turn=True`), then what the call started with."""
+        user = self.memory_user()
+        if self._start is None or user is None:
             return None
+        searched = self._turn_search(user, text) if self._per_turn else None
         notes = await self._waited(self._start, "memory")
-        if self._per_turn and self._searched and self._searched[0] == text:
-            more = await self._waited(self._searched[1], "memory search")
-            have = set((notes or "").splitlines())
-            new = [line for line in (more or "").splitlines() if line not in have]
-            notes = "\n".join(filter(None, [notes, *new]))
-        return _capped(notes)
+        more = await self._waited(searched, "memory search") if searched else None
+        return _capped(more, notes)
 
     async def _with_notes(self, chat_ctx: llm.ChatContext) -> llm.ChatContext:
         """A copy of the chat with the notes right after the caller's last
@@ -289,6 +336,14 @@ class MemoryAgent(Agent):
         task = asyncio.ensure_future(run())
         self._pending.add(task)
         task.add_done_callback(self._done)
+        if inspect.iscoroutine(work):
+            coro = work
+
+            def close(done: asyncio.Task[Any]) -> None:
+                if done.cancelled():  # cancelled before it ran: no warning
+                    coro.close()
+
+            task.add_done_callback(close)
         return task
 
     def _done(self, task: asyncio.Task[Any]) -> None:

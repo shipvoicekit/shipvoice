@@ -87,15 +87,22 @@ class MemantoAgent(MemoryAgent):
             key=lambda r: str((r.metadata or {}).get("created_at") or ""),
             reverse=True,
         )
-        lines: list[str] = []
+        # Two groups, profile matches first, so neither crowds out the other.
+        shown = {r.id for r in matching}
+        groups = [list(matching), [r for r in newest if r.id not in shown]]
+        blocks: list[str] = []
         room = NOTES_CHARS
-        for record in self._known:
-            line = _line(record)
-            if len(line) + 1 > room:
-                break
-            lines.append(line)
-            room -= len(line) + 1
-        return "\n".join(lines) or None
+        for group in groups:
+            lines: list[str] = []
+            for record in group:
+                line = _line(record)
+                if len(line) + 1 > room:
+                    break
+                lines.append(line)
+                room -= len(line) + 1
+            if lines:
+                blocks.append("\n".join(lines))
+        return "\n\n".join(blocks) or None
 
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage

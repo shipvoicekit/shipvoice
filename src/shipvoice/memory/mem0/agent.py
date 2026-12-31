@@ -49,7 +49,10 @@ class Mem0Agent(MemoryAgent):
             self.store.search(user, START_QUERY, limit=LOADED),
             self.store.get_all(user, limit=LOADED),
         )
-        return _lines([*matching, *latest])
+        # Two groups, so the latest memories keep their place in the notes.
+        shown = {r.id or r.text for r in matching}
+        rest = [r for r in latest if (r.id or r.text) not in shown]
+        return "\n\n".join(filter(None, [_lines(matching), _lines(rest)])) or None
 
     async def _save(self, user: str, text: str) -> None:
         await self.store.add(user, text)
