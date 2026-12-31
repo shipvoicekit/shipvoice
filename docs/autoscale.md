@@ -92,16 +92,22 @@ The arrival rate is measured, so it cannot see a burst coming: `min_spare x seat
 the biggest burst you expect.
 
 An empty worker is stopped after it has run `min_uptime_s` (120) and been empty `idle_grace_s`
-(60), and only while the rule still holds without it.
+(60), and only while the rule still holds without it. If a call lands on it before it stops,
+the stop is called off.
+
+A worker up `max_uptime_s` (20 hours) is retired before its host ends it (Modal caps one run
+at 24 hours): its seats stop counting, so a replacement starts first; once registered workers
+cover the rule without it, the old worker takes no new call, finishes its live ones and exits.
+One worker retires at a time.
 
 Measured on Modal with one core per worker, LiveKit Inference models and 4 seats:
 
-| Test                          | Spares | Waited over 5 s | Stopped with a call |
-| ----------------------------- | ------ | --------------- | ------------------- |
-| 12 calls, one every 3 s       | 1      | 1 of 12         | 0                   |
-| 12 calls, one every 3 s       | 2      | 0 of 12         | 0                   |
-| 10 calls at once              | 2      | 3 of 10         | 0                   |
-| 10 calls at once              | 3      | 0 of 10         | 0                   |
+| Test                          | Spares | Waited over 5 s  | Stopped with a call |
+| ----------------------------- | ------ | ---------------- | ------------------- |
+| 12 calls, one every 3 s       | 1      | 1 of 12          | 0                   |
+| 12 calls, one every 3 s       | 2      | 0 of 12          | 0                   |
+| 10 calls at once              | 2      | 3 of 10          | 0                   |
+| 10 calls at once              | 3      | 1 of 10 (5.28 s) | 0                   |
 
 ## How many seats
 
@@ -132,9 +138,11 @@ The backend reads these; arguments to `Autoscale` and `enable` win.
 | `SHIPVOICE_AUTOSCALE_MAX_WORKERS`    | 20        | Never more workers than this                    |
 | `SHIPVOICE_AUTOSCALE_MIN_UPTIME_S`   | 120       | A worker runs at least this long                |
 | `SHIPVOICE_AUTOSCALE_IDLE_GRACE_S`   | 60        | Empty this long before it may stop              |
+| `SHIPVOICE_AUTOSCALE_MAX_UPTIME_S`   | 72000     | Up this long, it is replaced and drains         |
 | `SHIPVOICE_AUTOSCALE_PROVIDER`       | none      | `modal` to start workers on Modal               |
 | `SHIPVOICE_AUTOSCALE_MODAL_APP`      |           | The deployed Modal app                          |
 | `SHIPVOICE_AUTOSCALE_MODAL_FUNCTION` | `worker`  | Its worker function                             |
+| `SHIPVOICE_AUTOSCALE_MODAL_NONPREEMPTIBLE` | off | `1`: Modal never preempts workers (3x price) |
 
 ## On Modal
 
@@ -155,7 +163,12 @@ secrets = [modal.Secret.from_name("front-desk")]  # LiveKit keys, the token, the
 
 
 @app.function(
-    image=image, secrets=secrets, cpu=(1.0, 1.0), memory=2048, timeout=24 * 3600
+    image=image,
+    secrets=secrets,
+    cpu=(1.0, 1.0),
+    memory=2048,
+    timeout=24 * 3600,
+    **autoscale_modal.worker_options(),
 )
 def worker(worker_id: str) -> int:
     return autoscale_modal.serve("/root/agent.py", worker_id)
@@ -166,6 +179,20 @@ stops; the container is not reused. Your backend uses `SHIPVOICE_AUTOSCALE_PROVI
 `SHIPVOICE_AUTOSCALE_MODAL_APP=front-desk` to start workers by spawning that function. Modal's
 own autoscaling is not used for workers: it counts function inputs, not calls, and would stop
 a container with a live call.
+
+In the 10-at-once run with 3 spares, one call joined at 5.28 s: every call landed on a worker
+already up, so that is LiveKit handing out 10 calls in the same second, not a boot.
+
+A backend that runs outside Modal starts workers with a Modal token: set `MODAL_TOKEN_ID`
+and `MODAL_TOKEN_SECRET` (from `modal token new`) in its environment. Inside Modal it needs
+nothing.
+
+Modal may preempt a function: it sends the container a stop signal, gives it a short grace
+period and runs it again. For a worker that ends its live calls (the rerun boots a fresh
+worker). `worker_options()` adds `nonpreemptible=True` when
+`SHIPVOICE_AUTOSCALE_MODAL_NONPREEMPTIBLE=1` (or `worker_options(nonpreemptible=True)`);
+Modal then never preempts the workers, and bills their CPU and memory at 3x the list price.
+It is off by default.
 
 If the backend itself may be down for long, `autoscale_modal.run_fallback("front-desk")` on a
 schedule makes one decision straight against the database, so the minimum comes back.

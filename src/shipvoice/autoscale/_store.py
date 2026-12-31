@@ -29,6 +29,9 @@ from ._fleet import Plan, Policy, Worker, arrival_rate, decide
 
 DB_ENV = "SHIPVOICE_AUTOSCALE_DB"
 STALE_S = 10.0  # a worker silent this long is gone
+# stop_asked: 0 = no, STOP = stop once it has no call, RETIRE = drain now (finish live calls)
+STOP = 1
+RETIRE = 2
 
 
 class Tx(Protocol):
@@ -57,7 +60,7 @@ def _worker(row: dict[str, Any]) -> Worker:
         seats=int(row["seats"]),
         active=int(row["active"]),
         booting=row["beat_at"] is None,
-        draining=bool(row["draining"]),
+        draining=bool(row["draining"]) or int(row["stop_asked"]) == RETIRE,
         started_at=float(row["started_at"]),
         idle_since=row["idle_since"],
     )
@@ -86,15 +89,26 @@ class Store:
         active: int,
         draining: bool,
         jobs: Sequence[str] = (),
-    ) -> bool:
-        """A worker's report. True when it should stop now: asked to, and no call."""
+    ) -> str:
+        """A worker's report. ``"stop"``: stop now (asked to, and no call); ``"retire"``:
+        drain now, finishing the live calls; ``""``: keep going."""
         async with self.tx() as tx:
             found = await tx.rows(
                 "SELECT idle_since, stop_asked FROM shipvoice_autoscale_workers"
                 " WHERE fleet = ? AND id = ?",
                 self.fleet, worker_id,
             )  # fmt: skip
-            stop = bool(found and found[0]["stop_asked"]) and active == 0
+            asked = int(found[0]["stop_asked"]) if found else 0
+            if asked == RETIRE:
+                order = "retire"
+            elif asked == STOP and active == 0:
+                order = "stop"
+            else:
+                order = ""
+            if asked == STOP and active:
+                # a call landed after the stop was decided: the seats may be needed, so
+                # the next decision looks at this worker again
+                asked = 0
             if active:
                 idle_since = None
             elif found and found[0]["idle_since"] is not None:
@@ -104,9 +118,10 @@ class Store:
             if found:
                 await tx.run(
                     "UPDATE shipvoice_autoscale_workers SET seats = ?, active = ?,"
-                    " draining = ?, idle_since = ?, beat_at = ? WHERE fleet = ? AND id = ?",
-                    seats, active, int(draining or stop), idle_since, tx.now,
-                    self.fleet, worker_id,
+                    " draining = ?, idle_since = ?, beat_at = ?, stop_asked = ?"
+                    " WHERE fleet = ? AND id = ?",
+                    seats, active, int(draining or bool(order)), idle_since, tx.now,
+                    asked, self.fleet, worker_id,
                 )  # fmt: skip
             else:
                 await tx.run(
@@ -122,7 +137,7 @@ class Store:
                     " VALUES (?, ?, ?) ON CONFLICT (fleet, job) DO NOTHING",
                     self.fleet, job, tx.now,
                 )  # fmt: skip
-            return stop
+            return order
 
     async def gone(self, worker_id: str) -> None:
         async with self.tx() as tx:
@@ -171,11 +186,13 @@ class Store:
                     " VALUES (?, ?, ?, 0, 0, ?, ?, NULL, 0)",
                     self.fleet, wid, policy.seats, now, now,
                 )  # fmt: skip
-            for wid in plan.stop:
+            for wid, asked in [(w, STOP) for w in plan.stop] + [
+                (w, RETIRE) for w in plan.retire
+            ]:
                 await tx.run(
-                    "UPDATE shipvoice_autoscale_workers SET stop_asked = 1"
+                    "UPDATE shipvoice_autoscale_workers SET stop_asked = ?"
                     " WHERE fleet = ? AND id = ?",
-                    self.fleet, wid,
+                    asked, self.fleet, wid,
                 )  # fmt: skip
             return Step(plan, start, rate, workers)
 

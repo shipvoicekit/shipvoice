@@ -3,8 +3,11 @@
 Three pieces for your Modal app:
 
 - ``serve("agent.py", worker_id)`` inside the worker function: runs your agent as
-  ``python agent.py start`` (or ``python -m <module> start`` for a module) with the id it was started with, and returns when the worker
-  stops itself. The container is not reused, so every worker boots clean.
+  ``python agent.py start`` (or ``python -m <module> start`` for a module) with the id it
+  was started with, and returns when the worker stops itself. The container is not reused,
+  so every worker boots clean.
+- ``worker_options()``: extra ``@app.function`` arguments for the worker, so far whether
+  Modal may preempt it.
 - ``ModalProvider``: how the scaler starts a worker, by spawning that function by name.
 - ``run_fallback()``, optional, on a schedule: one decision straight against the database,
   so the minimum comes back even while the backend is down.
@@ -24,6 +27,27 @@ from collections.abc import Sequence
 from typing import Any
 
 from ._fleet import Plan
+
+NONPREEMPTIBLE_ENV = "SHIPVOICE_AUTOSCALE_MODAL_NONPREEMPTIBLE"
+
+
+def worker_options(
+    *, nonpreemptible: bool | None = None, environ: Any = None
+) -> dict[str, Any]:
+    """Arguments for the worker's ``@app.function``.
+
+    Modal preempts functions now and then: a stop signal, a short grace period, then a rerun.
+    For a worker that ends its live calls. ``nonpreemptible`` (or
+    ``SHIPVOICE_AUTOSCALE_MODAL_NONPREEMPTIBLE=1``) stops that, at 3x the list price for CPU
+    and memory. Off by default."""
+    if nonpreemptible is None:
+        env = os.environ if environ is None else environ
+        nonpreemptible = env.get(NONPREEMPTIBLE_ENV, "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+    return {"nonpreemptible": True} if nonpreemptible else {}
 
 
 class ModalProvider:

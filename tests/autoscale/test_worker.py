@@ -51,8 +51,9 @@ def test_policy_from_env_and_arguments() -> None:
 
 
 class _Answer:
-    def __init__(self, stop: bool) -> None:
+    def __init__(self, stop: bool, retire: bool = False) -> None:
         self.stop = stop
+        self.retire = retire
 
     async def __aenter__(self) -> _Answer:
         return self
@@ -64,17 +65,18 @@ class _Answer:
         return None
 
     async def json(self) -> dict[str, Any]:
-        return {"stop": self.stop}
+        return {"stop": self.stop, "retire": self.retire}
 
 
 class FakeHTTP:
     def __init__(self) -> None:
         self.sent: list[tuple[str, dict[str, Any]]] = []
         self.stop = False
+        self.retire = False
 
     def post(self, url: str, json: dict[str, Any]) -> _Answer:
         self.sent.append((url, json))
-        return _Answer(self.stop)
+        return _Answer(self.stop, self.retire)
 
 
 def reporter(server: FakeServer) -> tuple[Reporter, FakeHTTP]:
@@ -144,3 +146,31 @@ def test_serve_runs_a_file_or_a_module(monkeypatch: Any) -> None:
     assert autoscale_modal.serve("app.agent", "w2", reuse_container=True) == 0
     assert ran[0][1:] == ["/root/agent.py", "start"]
     assert ran[1][1:] == ["-m", "app.agent", "start"]
+
+
+async def test_retire_drains_even_with_calls(monkeypatch: Any) -> None:
+    killed: list[int] = []
+    monkeypatch.setattr(_worker.os, "kill", lambda pid, sig: killed.append(sig))
+    server = FakeServer()
+    server.take("job-a")
+    r, http = reporter(server)
+    http.stop = http.retire = True
+    await r.beat()
+    # SIGTERM: LiveKit's CLI takes no new call and lets job-a finish
+    assert len(killed) == 1 and r.stopping
+    assert http.sent[-1][1]["active"] == 1
+
+
+def test_max_uptime_comes_from_the_environment() -> None:
+    env = {"SHIPVOICE_AUTOSCALE_MAX_UPTIME_S": "3600"}
+    assert policy_from_env(environ=env).max_uptime_s == 3600
+    assert policy_from_env(environ={}).max_uptime_s == 20 * 3600
+
+
+def test_worker_options_preemption_is_off_unless_asked() -> None:
+    from shipvoice.autoscale.modal import worker_options
+
+    assert worker_options(environ={}) == {}
+    on = {"SHIPVOICE_AUTOSCALE_MODAL_NONPREEMPTIBLE": "1"}
+    assert worker_options(environ=on) == {"nonpreemptible": True}
+    assert worker_options(nonpreemptible=False, environ=on) == {}

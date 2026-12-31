@@ -133,6 +133,35 @@ async def test_a_busy_worker_is_not_told_to_stop(store: Store) -> None:
     assert not await store.beat("a", seats=4, active=1, draining=False)
 
 
+async def test_a_call_after_the_stop_cancels_it(store: Store) -> None:
+    clock = Clock(store)
+    for w in ("a", "b", "c"):
+        await store.beat(w, seats=4, active=0, draining=False)
+    clock.at += 1
+    assert (await store.step(P, ids())).plan.stop == ["a"]
+    # a took a call before its next report: it keeps going after that call too
+    assert not await store.beat("a", seats=4, active=1, draining=False)
+    clock.at += 1
+    assert not await store.beat("a", seats=4, active=0, draining=False)
+
+
+async def test_an_old_worker_is_retired_with_its_calls(store: Store) -> None:
+    clock = Clock(store)
+    old = Policy(seats=4, min_spare=2, boot_s=15, min_uptime_s=120, max_uptime_s=1000)
+    await store.beat("a", seats=4, active=2, draining=False)
+    clock.at += 500
+    for w in ("b", "c"):
+        await store.beat(w, seats=4, active=0, draining=False)
+    clock.at += 501
+    for w, calls in (("a", 2), ("b", 0), ("c", 0)):
+        await store.beat(w, seats=4, active=calls, draining=False)
+    step = await store.step(old, ids())
+    assert step.plan.retire == ["a"]
+    assert await store.beat("a", seats=4, active=2, draining=False) == "retire"
+    again = await store.step(old, ids())
+    assert again.plan.retire == [] and again.start == []  # one at a time, a is draining
+
+
 def client(tmp_path: Path, spawns: Spawns) -> tuple[TestClient, Autoscale]:
     scaler = Autoscale(
         "front-desk", policy=P, provider=spawns, db=f"sqlite:///{tmp_path / 'b.db'}"
@@ -179,7 +208,7 @@ def test_the_loop_starts_workers_and_the_routes_report(
             json={"seats": 4, "active": 1, "jobs": ["j1"]},
             headers=AUTH,
         )
-        assert r.json() == {"stop": False}
+        assert r.json() == {"stop": False, "retire": False}
         fleet = c.get("/autoscale/fleet", headers=AUTH).json()
         assert {w["id"] for w in fleet["workers"]} >= set(spawns.ids)
         assert c.post(

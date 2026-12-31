@@ -9,7 +9,8 @@
   job holds its seat about 20 s more, until LiveKit closes the empty room.
 - **Report.** With ``SHIPVOICE_AUTOSCALE_API`` (where the backend's router answers), the
   worker sends its seats every second. The worker keeps no state and makes no decision:
-  when the backend answers ``stop`` (only ever with no call), it drains and exits.
+  when the backend answers ``stop`` (only ever with no call), it drains and exits; on
+  ``retire`` (up ``max_uptime_s``) it takes no new call, finishes the live ones and exits.
 """
 
 from __future__ import annotations
@@ -85,7 +86,8 @@ def _env_float(env: Any, key: str, default: float) -> float:
 
 def policy_from_env(seats: int | None = None, environ: Any = None, **kw: Any) -> Policy:
     """``SHIPVOICE_AUTOSCALE_SEATS``, ``_MIN_SPARE``, ``_BOOT_S``, ``_MAX_WORKERS``,
-    ``_MIN_UPTIME_S``, ``_IDLE_GRACE_S``; arguments win over the environment."""
+    ``_MIN_UPTIME_S``, ``_IDLE_GRACE_S``, ``_MAX_UPTIME_S``; arguments win over the
+    environment."""
     env = os.environ if environ is None else environ
     p = "SHIPVOICE_AUTOSCALE_"
     values: dict[str, Any] = {
@@ -95,6 +97,7 @@ def policy_from_env(seats: int | None = None, environ: Any = None, **kw: Any) ->
         "max_workers": _env_int(env, p + "MAX_WORKERS", 20),
         "min_uptime_s": _env_float(env, p + "MIN_UPTIME_S", 120.0),
         "idle_grace_s": _env_float(env, p + "IDLE_GRACE_S", 60.0),
+        "max_uptime_s": _env_float(env, p + "MAX_UPTIME_S", 20 * 3600.0),
     }
     values.update({k: v for k, v in kw.items() if v is not None})
     return Policy(**values)
@@ -152,11 +155,18 @@ class Reporter:
             f"{self.url}/workers/{self.id}/beat", json=body
         ) as r:
             r.raise_for_status()
-            stop = bool((await r.json()).get("stop"))
-        if stop and body["active"] == 0 and not self.stopping:
+            answer = await r.json()
+        stop = bool(answer.get("stop"))
+        retire = bool(answer.get("retire"))
+        if stop and (retire or body["active"] == 0) and not self.stopping:
             self.stopping = True
-            logger.info("stopping: the backend asked, and no call is live")
-            # the CLI's own SIGTERM handler drains (no call to wait for) and closes
+            if retire:
+                logger.info(
+                    "retiring: up long enough; finishing %d calls", body["active"]
+                )
+            else:
+                logger.info("stopping: the backend asked, and no call is live")
+            # the CLI's own SIGTERM handler drains: no new call, the live ones finish
             os.kill(os.getpid(), signal.SIGTERM)
         return stop
 
