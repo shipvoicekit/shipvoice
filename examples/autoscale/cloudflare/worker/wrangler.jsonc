@@ -9,7 +9,7 @@
   // The fleet's policy, read by the backend and every worker. Change and deploy again.
   "vars": {
     "AGENT_NAME": "my-agent",
-    "SEATS": "4",
+    "SEATS": "3",
     "MIN_SPARE": "2",
     "BOOT_S": "15",
     "MAX_WORKERS": "8",

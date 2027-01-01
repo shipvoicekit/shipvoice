@@ -20,4 +20,4 @@ curl -X POST -H "Authorization: Bearer $SHIPVOICE_AUTOSCALE_TOKEN" https://<your
 
 The fleet's policy (seats, empty workers, start-up time, the most workers, worker size) is in `vars` in `worker/wrangler.jsonc`. `POST /fleet/down` stops the backend, then every worker finishes its calls and exits. `GET /autoscale/fleet` shows the workers and recent exits.
 
-A full, tested example with a load test and results is [serverless-livekit-cloudflare](https://github.com/shipvoicekit/serverless-livekit-cloudflare).
+Each call runs in its own process and loads its own models, so give a worker about 0.5 GiB plus 0.4 GiB per seat: the defaults are 3 seats on 1 vCPU and 2 GiB.

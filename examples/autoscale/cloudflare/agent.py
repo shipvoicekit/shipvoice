@@ -8,7 +8,7 @@ from livekit.plugins import silero
 from shipvoice import autoscale
 
 server = AgentServer()
-autoscale.enable(server, seats=int(os.environ.get("SHIPVOICE_AUTOSCALE_SEATS", "4")))
+autoscale.enable(server, seats=int(os.environ.get("SHIPVOICE_AUTOSCALE_SEATS", "3")))
 
 
 def prewarm(proc) -> None:  # type: ignore[no-untyped-def]
