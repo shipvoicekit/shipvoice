@@ -6,7 +6,7 @@
 # pytest==9.1.1 (see .github/workflows/ci.yml).
 [project]
 name = "shipvoice"
-version = "0.34.0"
+version = "0.35.0"
 description = "Open source building blocks for LiveKit voice agents: calendar booking (Cal.com, Google Calendar, Setmore), caller memory, a knowledge base, CRM, call queues and SIP phone lines."
 readme = "README.md"
 requires-python = ">=3.11"
