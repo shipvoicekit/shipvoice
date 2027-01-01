@@ -128,6 +128,7 @@ def test_unknown_provider_is_refused() -> None:
 
 
 def test_serve_runs_a_file_or_a_module(monkeypatch: Any) -> None:
+    from shipvoice.autoscale import _process
     from shipvoice.autoscale import modal as autoscale_modal
 
     ran: list[list[str]] = []
@@ -142,8 +143,8 @@ def test_serve_runs_a_file_or_a_module(monkeypatch: Any) -> None:
         def send_signal(self, _: int) -> None:
             return None
 
-    monkeypatch.setattr(autoscale_modal.subprocess, "Popen", Proc)
-    monkeypatch.setattr(autoscale_modal.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(_process.subprocess, "Popen", Proc)
+    monkeypatch.setattr(_process.signal, "signal", lambda *_: None)
     assert autoscale_modal.serve("/root/agent.py", "w1", reuse_container=True) == 0
     assert autoscale_modal.serve("app.agent", "w2", reuse_container=True) == 0
     assert ran[0][1:] == ["/root/agent.py", "start"]

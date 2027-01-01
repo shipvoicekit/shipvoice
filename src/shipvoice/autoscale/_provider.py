@@ -1,4 +1,5 @@
-"""Where new workers come from. Modal today; Railway or Fly can be another ``Provider``."""
+"""Where new workers come from: Modal or Cloudflare Containers; another host is another
+``Provider``."""
 
 from __future__ import annotations
 
