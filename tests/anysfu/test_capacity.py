@@ -2,6 +2,7 @@
 
 import asyncio
 import math
+import os
 
 import pytest
 from aiohttp import web
@@ -140,6 +141,27 @@ async def test_first_signal_drains_then_stops_and_a_second_stops_at_once():
         signal_received()
         await asyncio.sleep(0.01)
         signal_received()  # Ctrl-C twice: don't wait
+        assert stopped.is_set()
+
+
+@pytest.mark.parametrize("host_first", [False, True])
+async def test_the_autoscalers_stop_and_the_hosts_together_cut_no_call(
+    host_first, monkeypatch
+):
+    server = AgentServer()
+    enable(server, seats=2, api="https://backend/autoscale", token="tok")
+    c = Capacity.from_env(server, {})
+    reporter = enabled(server).reporter(c)
+    c.call_started()
+    stopped = asyncio.Event()
+    with on_stop_signals(c, stopped.set) as signal_received:
+        monkeypatch.setattr(os, "kill", lambda *_: signal_received())
+        both = [reporter.leave, signal_received]
+        for stop in reversed(both) if host_first else both:
+            stop()
+            await asyncio.sleep(0.01)
+        assert c.draining and not stopped.is_set()
+        signal_received()  # the host again: now
         assert stopped.is_set()
 
 

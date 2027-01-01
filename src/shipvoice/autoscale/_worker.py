@@ -194,9 +194,12 @@ class Reporter:
                 )
             else:
                 logger.info("stopping: the backend asked, and no call is live")
-            # the CLI's own SIGTERM handler drains: no new call, the live ones finish
-            os.kill(os.getpid(), signal.SIGTERM)
+            self.leave()
         return stop
+
+    def leave(self) -> None:
+        # the CLI's own SIGTERM handler drains: no new call, the live ones finish
+        os.kill(os.getpid(), signal.SIGTERM)
 
     async def close(self) -> None:
         if self._task is not None:
@@ -233,6 +236,12 @@ class CallReporter(Reporter):
     def sent(self, body: dict[str, Any]) -> None:
         for job in body["jobs"]:
             self.calls.arrivals.pop(job, None)
+
+    def leave(self) -> None:
+        if self.calls.draining:
+            return  # the host's stop came first; a second signal would end the calls
+        self.calls.asked_to_leave = True  # so the host's stop, if it follows, doesn't
+        super().leave()
 
 
 @dataclass(frozen=True)

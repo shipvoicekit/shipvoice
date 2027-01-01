@@ -208,7 +208,8 @@ hand it calls. `enable` works there too, with no other change to your agent:
 - the seats are the worker's call cap, counted from the moment it says yes. `MAX_CALLS` wins
   if you set it;
 - the worker reports that same count, once it is ready for calls;
-- `stop` and `retire` drain it as a deploy does: no new call, the live ones finish.
+- `stop` and `retire` drain it as a deploy does: no new call, the live ones finish, also if
+  the host stops the worker while they do.
 
 To share the calls between the workers, give them all the same Redis
 ([the dispatcher](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/many-servers#without-a-load-balancer-of-your-own-experimental)).
@@ -230,5 +231,8 @@ each one to a worker through Redis. It is not listed in `GET /fleet` and is neve
 A caller turned away because every worker is full counts in the arrival rate, once per call
 for phone calls. A browser that tries again counts again. A refused outgoing call does not
 count.
+
+Not on Cloudflare Containers: the container's own health check listens on the port this agent
+needs.
 
 One RealtimeKit meeting per worker (`mode="meeting"`) is not reported, so do not autoscale it.

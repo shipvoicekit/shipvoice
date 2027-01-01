@@ -85,6 +85,8 @@ class Capacity:
         self.load_threshold = load_threshold
         self.drain_timeout = drain_timeout
         self.draining = False
+        # the autoscaler's own stop signal: the next one is the host's first
+        self.asked_to_leave = False
         self.running = 0
         self.started = 0
         self.refused: Counter[str] = Counter()
