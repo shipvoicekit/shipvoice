@@ -1,7 +1,7 @@
 // The fleet on Cloudflare: one Worker, a Durable Object per container.
 //
-//   Backend      one small always-on container: your FastAPI backend with shipvoice's
-//                autoscale router. It decides, once a second, how many workers to keep.
+//   Backend      one small always-on container with shipvoice's autoscale router.
+//                It decides, once a second, how many workers to keep.
 //   AgentWorker  one container per LiveKit worker, started when the backend asks for it.
 //
 // Routes (all need SHIPVOICE_AUTOSCALE_TOKEN as a Bearer token):
@@ -20,18 +20,9 @@ interface Env {
   BACKEND: DurableObjectNamespace<Backend>;
   AGENT_WORKER: DurableObjectNamespace<AgentWorker>;
   SHIPVOICE_AUTOSCALE_TOKEN: string;
-  LIVEKIT_URL: string;
-  LIVEKIT_API_KEY: string;
-  LIVEKIT_API_SECRET: string;
-  AGENT_NAME: string;
-  SEATS: string;
-  MIN_SPARE: string;
-  BOOT_S: string;
-  MAX_WORKERS: string;
-  MIN_UPTIME_S: string;
-  IDLE_GRACE_S: string;
-  WORKER_VCPU: string;
-  WORKER_MEMORY_MIB: string;
+  AUTOSCALE_AGENT_NAME: string;
+  AUTOSCALE_WORKER_VCPU: string;
+  AUTOSCALE_WORKER_MEMORY_MIB: string;
 }
 
 const PORT = 8080;
@@ -40,17 +31,11 @@ const PORT = 8080;
 const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 const READY_TIMEOUT_MS = 120_000;
 
-function policy(env: Env): Record<string, string> {
-  return {
-    AGENT_NAME: env.AGENT_NAME,
-    SHIPVOICE_AUTOSCALE_SEATS: env.SEATS,
-    SHIPVOICE_AUTOSCALE_MIN_SPARE: env.MIN_SPARE,
-    SHIPVOICE_AUTOSCALE_BOOT_S: env.BOOT_S,
-    SHIPVOICE_AUTOSCALE_MAX_WORKERS: env.MAX_WORKERS,
-    SHIPVOICE_AUTOSCALE_MIN_UPTIME_S: env.MIN_UPTIME_S,
-    SHIPVOICE_AUTOSCALE_IDLE_GRACE_S: env.IDLE_GRACE_S,
-    SHIPVOICE_AUTOSCALE_TOKEN: env.SHIPVOICE_AUTOSCALE_TOKEN,
-  };
+// The containers get every var and secret of this Worker, your model keys included.
+function settings(env: Env): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  );
 }
 
 async function waitForPort(container: Container, deadline: number): Promise<number> {
@@ -93,11 +78,11 @@ export class Backend extends DurableObject<Env> {
         instance: "basic",
         // the same image as the workers, running the backend instead of the agent
         entrypoint: [
-          "python", "-m", "uvicorn", "backend:app",
+          "python", "-m", "uvicorn", "shipvoice.autoscale.cloudflare:backend", "--factory",
           "--host", "0.0.0.0", "--port", String(PORT),
         ],
         env: {
-          ...policy(this.env),
+          ...settings(this.env),
           SHIPVOICE_AUTOSCALE_PROVIDER: "cloudflare",
           SHIPVOICE_AUTOSCALE_CLOUDFLARE_URL: url,
           PORT: String(PORT),
@@ -153,15 +138,12 @@ export class AgentWorker extends DurableObject<Env> {
       image: container.images.base,
       enableInternet: true,
       instance: {
-        vcpu: Number(this.env.WORKER_VCPU),
-        memoryMib: Number(this.env.WORKER_MEMORY_MIB),
+        vcpu: Number(this.env.AUTOSCALE_WORKER_VCPU),
+        memoryMib: Number(this.env.AUTOSCALE_WORKER_MEMORY_MIB),
         diskMb: 4000,
       },
       env: {
-        ...policy(this.env),
-        LIVEKIT_URL: this.env.LIVEKIT_URL,
-        LIVEKIT_API_KEY: this.env.LIVEKIT_API_KEY,
-        LIVEKIT_API_SECRET: this.env.LIVEKIT_API_SECRET,
+        ...settings(this.env),
         SHIPVOICE_AUTOSCALE_ID: id,
         SHIPVOICE_AUTOSCALE_API: `${origin}/autoscale`,
         SHIPVOICE_AUTOSCALE_CLOUDFLARE_URL: origin,
@@ -206,7 +188,10 @@ export class AgentWorker extends DurableObject<Env> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (request.headers.get("authorization") !== `Bearer ${env.SHIPVOICE_AUTOSCALE_TOKEN}`) {
+    if (
+      !env.SHIPVOICE_AUTOSCALE_TOKEN ||
+      request.headers.get("authorization") !== `Bearer ${env.SHIPVOICE_AUTOSCALE_TOKEN}`
+    ) {
       return new Response("send SHIPVOICE_AUTOSCALE_TOKEN as a Bearer token", { status: 401 });
     }
     const url = new URL(request.url);

@@ -14,9 +14,10 @@
 </p>
 
 
-ShipVoice is the open source toolkit for [LiveKit](https://docs.livekit.io/agents/) voice agents. Every
-team rebuilds the same pieces around the model, so I build them once, in the open. You keep your own
-agent and add only the parts you need.
+ShipVoice is the open source toolkit for [LiveKit](https://docs.livekit.io/agents/) voice agents. Your
+agent can book in Cal.com, Google Calendar or Setmore, remember each caller, answer from your own
+documents, update your CRM and hold callers in a queue. Every team rebuilds these pieces around the
+model, so I build them once, in the open. You keep your own agent and add only the parts you need.
 
 <p align="center">
   <picture>
@@ -256,8 +257,8 @@ and [try the example](https://github.com/shipvoicekit/shipvoice/tree/main/exampl
 
 Each worker takes a fixed number of calls and says no to the next, which LiveKit gives to
 another worker at once. A seat frees the moment the caller hangs up. Your backend keeps enough
-empty seats for the calls that arrive while a new worker boots, starts workers on Modal, and
-stops only workers with no call.
+empty seats for the calls that arrive while a new worker boots, starts workers on Modal or
+Cloudflare, and stops only workers with no call.
 
 ```sh
 pip install "shipvoice[autoscale]"
