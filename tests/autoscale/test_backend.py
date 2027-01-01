@@ -98,6 +98,18 @@ async def test_a_call_starts_another_and_counts_an_arrival(store: Store) -> None
     assert (await store.step(P, new)).start == []
 
 
+async def test_a_front_door_counts_callers_but_is_no_worker(store: Store) -> None:
+    Clock(store)
+    new = ids()
+    await store.step(P, new)
+    jobs = [f"j{n}" for n in range(60)]
+    order = await store.beat("door", seats=0, active=0, draining=False, jobs=jobs)
+    assert order == ""
+    assert [w.id for w in await store.workers()] == ["w0", "w1"]
+    # one a second for the last minute: 15 seats for one boot, 8 are on their way
+    assert len((await store.step(P, new)).start) == 2
+
+
 async def test_silent_workers_and_dead_boots_are_dropped(store: Store) -> None:
     clock = Clock(store)
     await store.step(P, ids())

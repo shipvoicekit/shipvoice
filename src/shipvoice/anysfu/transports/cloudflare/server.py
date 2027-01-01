@@ -431,6 +431,7 @@ def create_app(
             await st.dispatch.start(private)
             if st.phone is not None:
                 st.phone.dispatch = st.dispatch
+        st.runner.report()  # after the dispatcher: now calls can reach this worker
 
     async def shutdown(_: web.Application) -> None:
         if st.phone is not None:

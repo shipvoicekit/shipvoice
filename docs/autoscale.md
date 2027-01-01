@@ -98,6 +98,7 @@ the stop is called off.
 A worker up `max_uptime_s` (20 hours) is retired before its host ends it (Modal caps one run
 at 24 hours): its seats stop counting, so a replacement starts first; once registered workers
 cover the rule without it, the old worker takes no new call, finishes its live ones and exits.
+If the host stops it while it does (a redeploy), the live calls still finish.
 One worker retires at a time. Each worker reports its own age, so a backend that loses its
 database (a redeploy with the default SQLite file) still retires workers on time.
 
@@ -230,3 +231,40 @@ command sets the memory from `--seats`. When you deploy again, each running work
 15 minutes to finish its calls.
 
 A provider is one method, `async spawn(worker_id)`; Railway or Fly can be another.
+
+## Calls on Cloudflare's SFU
+
+A worker served by `shipvoice.anysfu` (`cloudflare.run_app(server)`) has no LiveKit server to
+hand it calls. `enable` works there too, with no other change to your agent:
+
+- the seats are the worker's call cap, counted from the moment it says yes. `MAX_CALLS` wins
+  if you set it;
+- the worker reports that same count, once it is ready for calls;
+- `stop` and `retire` drain it as a deploy does: no new call, the live ones finish, also if
+  the host stops the worker while they do.
+
+To share the calls between the workers, give them all the same Redis
+([the dispatcher](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/many-servers#without-a-load-balancer-of-your-own-experimental)).
+Each part has one job: the backend decides how many workers there are, and the dispatcher
+picks a worker with a free seat for each call. It never starts or stops one.
+
+```sh
+SHIPVOICE_DISPATCH_URL=redis://...                             # the same on every worker
+SHIPVOICE_AUTOSCALE_API=https://backend.example.com/autoscale
+SHIPVOICE_AUTOSCALE_TOKEN=...
+SHIPVOICE_AUTOSCALE_SEATS=4
+CF_TRANSPORT=webrtc
+```
+
+Workers come and go, so `PUBLIC_URL` needs something that stays. Run the same agent once more,
+outside the autoscaler, with `MAX_CALLS=0`: a front door that takes no call itself and passes
+each one to a worker through Redis. It is not listed in `GET /fleet` and is never stopped.
+
+A caller turned away because every worker is full counts in the arrival rate, once per call
+for phone calls. A browser that tries again counts again. A refused outgoing call does not
+count.
+
+Not on Cloudflare Containers: the container's own health check listens on the port this agent
+needs.
+
+One RealtimeKit meeting per worker (`mode="meeting"`) is not reported, so do not autoscale it.

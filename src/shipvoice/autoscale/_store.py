@@ -94,8 +94,12 @@ class Store:
         """A worker's report. ``"stop"``: stop now (asked to, and no call); ``"retire"``:
         drain now, finishing the live calls; ``""``: keep going. ``uptime``, the worker's
         own age in seconds, sets its start time, so a lost database does not make an old
-        worker young again."""
+        worker young again. A worker with no seats (a front door) is not part of the
+        fleet: only its arrivals count."""
         async with self.tx() as tx:
+            await self._arrived(tx, jobs)
+            if seats == 0:
+                return ""
             found = await tx.rows(
                 "SELECT idle_since, stop_asked FROM shipvoice_autoscale_workers"
                 " WHERE fleet = ? AND id = ?",
@@ -136,13 +140,15 @@ class Store:
                     self.fleet, worker_id, seats, active, int(draining),
                     tx.now if started is None else started, idle_since, tx.now,
                 )  # fmt: skip
-            for job in jobs:
-                await tx.run(
-                    "INSERT INTO shipvoice_autoscale_arrivals (fleet, job, at)"
-                    " VALUES (?, ?, ?) ON CONFLICT (fleet, job) DO NOTHING",
-                    self.fleet, job, tx.now,
-                )  # fmt: skip
             return order
+
+    async def _arrived(self, tx: Tx, jobs: Sequence[str]) -> None:
+        for job in jobs:
+            await tx.run(
+                "INSERT INTO shipvoice_autoscale_arrivals (fleet, job, at)"
+                " VALUES (?, ?, ?) ON CONFLICT (fleet, job) DO NOTHING",
+                self.fleet, job, tx.now,
+            )  # fmt: skip
 
     async def gone(self, worker_id: str) -> None:
         async with self.tx() as tx:

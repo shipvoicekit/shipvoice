@@ -48,7 +48,8 @@ log = logging.getLogger("shipvoice.autoscale")
 
 
 class Beat(BaseModel):
-    seats: int = Field(ge=1, le=1000)
+    # 0: a front door, which passes every call on and only reports who called
+    seats: int = Field(ge=0, le=1000)
     active: int = Field(ge=0, le=1000)
     draining: bool = False
     jobs: list[str] = Field(default_factory=list, max_length=1000)

@@ -128,6 +128,7 @@ async def serve_room(
     try:
         await bot.join()
         logger.info("agent joined %s", room_url)
+        runner.report()
         # browsers take the token in the link; daily-python takes it as meeting_token
         print(f"\nJoin the call: {room_url}?t={guest_token}\n", flush=True)
         waits = [asyncio.create_task(stop.wait()), asyncio.create_task(bot.gone.wait())]
