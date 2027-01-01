@@ -143,6 +143,14 @@ anysfu = ["shipvoice[cloudflare,daily,dispatch]"]
 # Registers: a LiveKit agent that speaks in the register the caller, the topic and
 # the moment call for. LiveKit Agents 1.9.1 brings the decision models it can use.
 registers = ["livekit-agents>=1.9.1,<2"]
+# Decisions: a decision model inside the agent server, one extra per model. A narrow LiveKit
+# range: they build on its private _InferenceRunner, which tests/decisions watches.
+# MOBIUS-1 Flash's engine, vllm-srun, is not on PyPI, which refuses git requirements, so
+# examples/decisions installs it.
+mobius = ["livekit-agents>=1.9.6,<1.10"]
+strands = ["livekit-agents>=1.9.6,<1.10", "strands-decider==0.6.0"]
+# vela3.1-pico runs on a CPU. Its own loader needs torch and transformers.
+vela-pico = ["livekit-agents>=1.9.6,<1.10", "onnxruntime>=1.31.1,<2", "huggingface-hub>=1.5,<3", "torch>=2.7,<3", "transformers>=5.17,<6"]
 # Learning what the agent could not answer. asyncpg keeps it in your Postgres.
 learning = ["livekit-agents>=1.9.1,<2", "asyncpg==0.31.0"]
 # The call queue: hold music and a place in line, one Redis for several servers, and
@@ -159,6 +167,16 @@ sipline = ["fastapi>=0.112.2,<1", "livekit-api>=2.0.1,<3", "aiosipua==0.7.1"]
 # Transcript redaction in this process: the WebAssembly redactor in wasmtime.
 redact = ["wasmtime==51.0.0"]
 all = ["shipvoice[livekit,serve,plugins,models,anysfu,registers,queue,livekit-cloud,sipline,redact,learning]"]
+
+[tool.uv]
+# strands-decider needs fastapi<0.142. Locked on its own, so the rest keeps the newest.
+conflicts = [
+    [{ extra = "strands" }, { extra = "serve" }],
+    [{ extra = "strands" }, { extra = "queue" }],
+    [{ extra = "strands" }, { extra = "autoscale" }],
+    [{ extra = "strands" }, { extra = "sipline" }],
+    [{ extra = "strands" }, { extra = "all" }],
+]
 
 [project.urls]
 Homepage = "https://shipvoice.dev"
@@ -247,6 +265,10 @@ shipvoice-sdk = "shipvoice.sdk.cli:main"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# The model engine's own way to find a model family (shipvoice.decisions).
+[project.entry-points."vllm_srun.families"]
+mobius_fused = "shipvoice.decisions.kernels:MobiusFused"
+
 [tool.hatch.build.targets.wheel]
 # No __init__.py in shipvoice/, shipvoice/plugins/, shipvoice/models/,
 # shipvoice/anysfu/ or shipvoice/anysfu/transports/: other
@@ -279,6 +301,7 @@ strict = true
 packages = [
     "shipvoice.sdk",
     "shipvoice.memory",
+    "shipvoice.decisions",
     "shipvoice.knowledge",
     "shipvoice.vectordb",
     "shipvoice.storage",
@@ -315,7 +338,7 @@ explicit_package_bases = true
 # the SDK itself never imports LiveKit. xdk ships no type information; its
 # answers are read field by field.
 [[tool.mypy.overrides]]
-module = ["livekit", "livekit.*", "xdk", "xdk.*", "mem0", "mem0.*", "asyncpg", "asyncpg.*", "pymilvus", "pymilvus.*", "boto3", "boto3.*", "botocore", "botocore.*"]
+module = ["livekit", "livekit.*", "xdk", "xdk.*", "mem0", "mem0.*", "asyncpg", "asyncpg.*", "pymilvus", "pymilvus.*", "boto3", "boto3.*", "botocore", "botocore.*", "vllm_srun", "vllm_srun.*", "strands_decider", "strands_decider.*", "onnxruntime", "torch", "transformers", "huggingface_hub"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

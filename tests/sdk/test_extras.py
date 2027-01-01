@@ -128,7 +128,7 @@ def test_require_names_the_extra_when_a_package_is_missing():
 
 def test_every_plugin_of_ours_is_ready_with_every_extra_installed():
     if find_spec("mem0") is None or find_spec("livekit.plugins.deepgram") is None:
-        pytest.skip("needs every extra: uv sync --all-extras")
+        pytest.skip("needs the extras that the README's Contribute section installs")
     ours = [i for i in discover() if i.package == "shipvoice"]
     assert len(ours) == 70
     assert [i.name for i in ours if not i.ready] == []
