@@ -15,6 +15,9 @@ From your own backend, ``DispatchAPI`` places calls and lists or ends the live o
     async with DispatchAPI() as dispatch:
         call = await dispatch.dial("+15551234567", metadata={"name": "John Doe"})
 
+The dispatcher never starts or stops a worker. With ``shipvoice.autoscale.enable(server)`` your
+backend does, from the same count of calls each worker shares here.
+
 Redis holds which workers are up and which worker has which call. Numbers and metadata pass
 through it on the way to a worker and are not stored. Install with the ``dispatch`` extra.
 """

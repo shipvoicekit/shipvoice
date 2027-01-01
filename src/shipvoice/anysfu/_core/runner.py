@@ -47,6 +47,8 @@ from livekit.agents.types import NOT_GIVEN
 from livekit.agents.voice.room_io import RoomOptions
 from livekit.agents.worker import JobExecutorType, ServerEnvOption
 
+from shipvoice.autoscale._worker import CallReporter, enabled
+
 from .capacity import Capacity
 from .session import Transport, attach
 
@@ -420,6 +422,7 @@ class CallRunner:
         self.capacity = capacity or Capacity.from_env(server)
         self._task: asyncio.Task[None] | None = None
         self._calls: set[asyncio.Task[None]] = set()
+        self._reporter: CallReporter | None = None
 
     async def start(self) -> None:
         """Start ``server`` without a LiveKit server. Returns once it accepts jobs."""
@@ -428,8 +431,10 @@ class CallRunner:
         # one event loop per job, in this process: the job reaches the call's sockets
         self.server._job_executor_type = JobExecutorType.THREAD
         # devmode keeps no warm job; keep one so a call doesn't wait for setup_fnc (VAD load)
+        # (one per seat with autoscale.enable, as on a LiveKit server)
         if isinstance(self.server._num_idle_processes, ServerEnvOption):
-            self.server._num_idle_processes = 1
+            seats = enabled(self.server)
+            self.server._num_idle_processes = seats.seats if seats else 1
         ready = asyncio.Event()
         self.server.once("worker_started", lambda *_: ready.set())
         self._task = asyncio.create_task(
@@ -442,6 +447,17 @@ class CallRunner:
         if self._task in done:
             self._task.result()  # raises the server's startup error
             raise RuntimeError("agent server stopped while starting")
+
+    def report(self) -> None:
+        """Start the reports to the autoscaler, if ``autoscale.enable`` was given a backend.
+        Call it once calls can reach this worker: until then the backend counts it as
+        booting."""
+        seats = enabled(self.server)
+        if seats is None or self._reporter is not None:
+            return
+        self._reporter = seats.reporter(self.capacity)
+        if self._reporter is not None:
+            self._reporter.start()
 
     async def run_call(
         self,
@@ -544,6 +560,8 @@ class CallRunner:
         return task
 
     async def aclose(self) -> None:
+        if self._reporter is not None:
+            await self._reporter.close()
         for task in list(self._calls):
             task.cancel()
         if self._calls:

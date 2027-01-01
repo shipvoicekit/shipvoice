@@ -594,7 +594,7 @@ class PhoneLine:
                 self._spawn(self._answer(call_id, d.held, dial=d))
         elif kind == "sip.incoming_call":
             try:
-                held = await self.runner.capacity.reserve()
+                held = await self.runner.capacity.reserve(call_id)
             except Full as e:
                 if self.shared:
                     # not taken here: Cloudflare retries a 503, and the load balancer sends
@@ -870,7 +870,9 @@ class PhoneLine:
             meta = metadata
         else:
             meta = json.dumps({"phone_number": number, **(metadata or {})})
-        held = await self.runner.capacity.reserve()  # Full goes to the caller
+        held = await self.runner.capacity.reserve(
+            outgoing=True
+        )  # Full goes to the caller
         t: Any = (
             WebRTCPhoneTransport(self.sfu, "")
             if isinstance(self.adapters, CloudflareWebRTC)

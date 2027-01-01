@@ -9,6 +9,8 @@ answers for itself, with the same knobs read off the same ``AgentServer``:
   live, or when ``load_fnc`` is above ``load_threshold``. The load check is off unless you
   set ``load_threshold`` on the ``AgentServer`` or ``LOAD_THRESHOLD`` in the environment, so
   a single box behaves as it always has. Set 0.7 for LiveKit's production behaviour.
+  ``shipvoice.autoscale.enable(server, seats=4)`` sets the cap too (``MAX_CALLS`` wins),
+  and with it the worker reports this count to the autoscaler.
 - **Health.** ``/healthz`` answers 200 while the process serves. ``/readyz`` answers 503
   while the box would refuse a call, so a load balancer sends new calls elsewhere.
   ``/metrics`` is Prometheus text (``prometheus_client``, which LiveKit Agents installs).
@@ -28,6 +30,7 @@ import inspect
 import logging
 import math
 import os
+import secrets
 import time
 from collections import Counter
 from typing import Any
@@ -36,10 +39,13 @@ from aiohttp import web
 from livekit.agents import AgentServer
 from livekit.agents.worker import ServerEnvOption
 
+from shipvoice.autoscale._worker import enabled
+
 logger = logging.getLogger("shipvoice.anysfu")
 
 RESERVE_TTL_S = 60.0
 RETRY_AFTER_S = 10
+ARRIVALS_KEPT = 1000
 LOAD_CACHE_S = 1.0  # LiveKit's own CPU load is a 2.5 s moving average
 
 
@@ -89,6 +95,8 @@ class Capacity:
         self._load_at = -math.inf
         # set while this box shares its calls with others (shipvoice.anysfu.dispatch)
         self.dispatcher: Any = None
+        # calls that came and are not reported to the autoscaler yet, oldest first
+        self.arrivals: dict[str, None] = {}
 
     def _changed(self) -> None:
         if self.dispatcher is not None:
@@ -97,11 +105,18 @@ class Capacity:
     @classmethod
     def from_env(cls, server: AgentServer, environ: Any = None) -> Capacity:
         """``MAX_CALLS``, ``LOAD_THRESHOLD`` and ``DRAIN_TIMEOUT``, else the server's own
-        ``load_threshold`` (only if you set it) and ``drain_timeout``."""
+        ``load_threshold`` (only if you set it) and ``drain_timeout``. The seats of
+        ``autoscale.enable`` are ``max_calls``: an exact count, where its ``load_fnc`` is
+        read at most once a second and misses calls about to start."""
         env = os.environ if environ is None else environ
-        max_calls = int(env["MAX_CALLS"]) if env.get("MAX_CALLS") else None
+        seats = enabled(server)
+        max_calls = seats.seats if seats is not None else None
+        if env.get("MAX_CALLS"):
+            max_calls = int(env["MAX_CALLS"])
         if env.get("LOAD_THRESHOLD"):
             threshold = float(env["LOAD_THRESHOLD"])
+        elif seats is not None:
+            threshold = math.inf
         else:
             opt = server._load_threshold
             threshold = math.inf if isinstance(opt, ServerEnvOption) else float(opt)
@@ -147,20 +162,35 @@ class Capacity:
 
     async def reason_full(self) -> str | None:
         """Why the box would refuse a call now, or None."""
+        # the load first: it waits, and nothing may come between the count and the answer
+        loaded = (
+            not math.isinf(self.load_threshold)
+            and await self.load() > self.load_threshold
+        )
         if self.draining:
             return "draining"
         if self.max_calls is not None and self.active >= self.max_calls:
             return "max_calls"
-        if (
-            not math.isinf(self.load_threshold)
-            and await self.load() > self.load_threshold
-        ):
-            return "load"
-        return None
+        return "load" if loaded else None
 
-    async def reserve(self) -> Reservation:
-        """Hold a place for a new call, or raise ``Full``."""
+    def _arrived(self, key: str) -> None:
+        self.arrivals[key or secrets.token_hex(8)] = None
+        while len(self.arrivals) > ARRIVALS_KEPT:
+            del self.arrivals[next(iter(self.arrivals))]
+
+    async def reserve(self, key: str = "", *, outgoing: bool = False) -> Reservation:
+        """Hold a place for a new call, or raise ``Full``.
+
+        The autoscaler hears of a caller turned away too, or the demand would look lowest
+        when every worker is full. ``key``: the call's own id if it has one, so a call
+        offered again, here or to another worker, counts once. A refused ``outgoing`` call
+        does not count: whoever places it tries again, as often as they like.
+
+        Nor does a caller refused while draining, on purpose: that worker is leaving, and
+        the one that takes the call counts it."""
         reason = await self.reason_full()
+        if reason is None or (reason != "draining" and not outgoing):
+            self._arrived(key)
         if reason is not None:
             self.refused[reason] += 1
             logger.warning("refusing a call: %s (%d live)", reason, self.active)

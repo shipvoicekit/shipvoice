@@ -11,6 +11,10 @@
   worker sends its seats every second. The worker keeps no state and makes no decision:
   when the backend answers ``stop`` (only ever with no call), it drains and exits; on
   ``retire`` (up ``max_uptime_s``) it takes no new call, finishes the live ones and exits.
+
+With ``shipvoice.anysfu`` no LiveKit server hands out the calls, so the worker counts them
+itself (``anysfu._core.capacity``). ``enable`` leaves its settings for it (``enabled``): the
+seats become its call cap, and ``CallReporter`` reports that same count.
 """
 
 from __future__ import annotations
@@ -23,7 +27,9 @@ import signal
 import socket
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any
+from weakref import WeakKeyDictionary
 
 import aiohttp
 from livekit import rtc
@@ -119,7 +125,7 @@ class Reporter:
     """Sends this worker's seats to the backend every second; stops when told to."""
 
     def __init__(
-        self, server: AgentServer, seats: int, api: str, token: str, worker_id: str
+        self, server: Any, seats: int, api: str, token: str, worker_id: str
     ) -> None:
         self.server = server
         self.seats = seats
@@ -148,6 +154,13 @@ class Reporter:
                 logger.warning("autoscale: no beat (%s)", type(error).__name__)
             await asyncio.sleep(BEAT_S)
 
+    def ready(self) -> bool:
+        """False while still booting: the backend counts the booting row."""
+        return bool(self.server.id != "unregistered")
+
+    def sent(self, body: dict[str, Any]) -> None:
+        """The backend has this report."""
+
     def body(self) -> dict[str, Any]:
         jobs = [j.job.id for j in self.server.active_jobs]
         new = [j for j in jobs if j not in self.seen]
@@ -162,14 +175,15 @@ class Reporter:
 
     async def beat(self) -> bool:
         """One report; True if the backend asked this worker to stop."""
-        if self.server.id == "unregistered" or self._http is None:
-            return False  # still booting: the backend counts the booting row
+        if not self.ready() or self._http is None:
+            return False
         body = self.body()
         async with self._http.post(
             f"{self.url}/workers/{self.id}/beat", json=body
         ) as r:
             r.raise_for_status()
             answer = await r.json()
+        self.sent(body)
         stop = bool(answer.get("stop"))
         retire = bool(answer.get("retire"))
         if stop and (retire or body["active"] == 0) and not self.stopping:
@@ -194,6 +208,60 @@ class Reporter:
                 async with self._http.post(f"{self.url}/workers/{self.id}/gone"):
                     pass
             await self._http.close()
+
+
+class CallReporter(Reporter):
+    """The same reports for a worker that counts its own calls: ``calls`` is the
+    ``Capacity`` of ``shipvoice.anysfu``, the count its dispatcher shares too."""
+
+    def __init__(self, calls: Any, api: str, token: str, worker_id: str) -> None:
+        super().__init__(calls.server, calls.max_calls, api, token, worker_id)
+        self.calls = calls
+
+    def ready(self) -> bool:
+        return True  # started once the worker takes calls
+
+    def body(self) -> dict[str, Any]:
+        return {
+            "seats": self.calls.max_calls,
+            "active": self.calls.active,
+            "draining": self.stopping or self.calls.draining,
+            "jobs": list(self.calls.arrivals),
+            "uptime": round(max(time.time() - self.born, 0.0), 1),
+        }
+
+    def sent(self, body: dict[str, Any]) -> None:
+        for job in body["jobs"]:
+            self.calls.arrivals.pop(job, None)
+
+
+@dataclass(frozen=True)
+class Enabled:
+    """What ``enable`` was told, for a worker that counts its own calls."""
+
+    seats: int
+    api: str
+    token: str
+
+    def reporter(self, calls: Any) -> CallReporter | None:
+        """Reports for ``calls``, or None without a backend."""
+        if not self.api:
+            return None
+        return CallReporter(calls, self.api, self.token, _worker_id())
+
+
+_enabled: WeakKeyDictionary[AgentServer, Enabled] = WeakKeyDictionary()
+
+
+def enabled(server: AgentServer) -> Enabled | None:
+    """The settings of ``enable(server)``, or None if it was not called."""
+    return _enabled.get(server)
+
+
+def _worker_id() -> str:
+    return os.environ.get("SHIPVOICE_AUTOSCALE_ID") or (
+        f"{socket.gethostname()}-{os.getpid()}"
+    )
 
 
 def _idle_processes_for_seats(server: AgentServer, seats: int) -> None:
@@ -229,6 +297,7 @@ def enable(
     _idle_processes_for_seats(server, n)
     url = api if api is not None else os.environ.get(API_ENV, "")
     key = token if token is not None else os.environ.get(TOKEN_ENV, "")
+    _enabled[server] = Enabled(n, url, key)
     original_run = server.run
 
     async def run(*, devmode: bool = False, unregistered: bool = False) -> None:
@@ -240,10 +309,7 @@ def enable(
             server._entrypoint_fnc = FreeAtHangup(server._entrypoint_fnc)
         reporter: Reporter | None = None
         if url and not unregistered:
-            wid = os.environ.get("SHIPVOICE_AUTOSCALE_ID") or (
-                f"{socket.gethostname()}-{os.getpid()}"
-            )
-            reporter = Reporter(server, n, url, key, wid)
+            reporter = Reporter(server, n, url, key, _worker_id())
             started = reporter.start
             server.on("worker_started", lambda *_: started())
         try:

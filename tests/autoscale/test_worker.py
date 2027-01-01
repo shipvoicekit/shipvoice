@@ -219,3 +219,57 @@ def test_idle_processes_you_set_are_kept() -> None:
     server = _empty_server(num_idle_processes=2)
     _worker.enable(server, seats=4)
     assert server._num_idle_processes == 2
+
+
+# -- workers that count their own calls (shipvoice.anysfu) ------------------------------------
+
+
+@dataclass
+class Calls:
+    """What the reports read off ``anysfu``'s ``Capacity``."""
+
+    server: Any = None
+    max_calls: int = 4
+    active: int = 0
+    draining: bool = False
+    arrivals: dict[str, None] = field(default_factory=dict)
+
+
+async def test_a_worker_that_counts_its_own_calls_reports_them() -> None:
+    from shipvoice.autoscale._worker import CallReporter
+
+    # LiveKit's side says "unregistered" for ever here: no LiveKit server is asked
+    calls = Calls(server=FakeServer(id="unregistered"), active=2)
+    calls.arrivals = {"a": None, "b": None}
+    r = CallReporter(calls, "https://backend/autoscale", "tok", "w-1")
+    http: Any = FakeHTTP()
+
+    class Away(FakeHTTP):
+        def post(self, url: str, json: dict[str, Any]) -> _Answer:
+            raise OSError("backend away")
+
+    r._http = Away()  # type: ignore[assignment]
+    with pytest.raises(OSError):
+        await r.beat()
+    assert list(calls.arrivals) == ["a", "b"]  # kept until the backend has them
+    r._http = http
+    await r.beat()
+    await r.beat()
+    body = http.sent[0][1]
+    assert body.pop("uptime") >= 0
+    assert body == {"seats": 4, "active": 2, "draining": False, "jobs": ["a", "b"]}
+    assert http.sent[1][1]["jobs"] == []
+
+
+def test_enable_leaves_its_settings_for_such_a_worker(monkeypatch: Any) -> None:
+    monkeypatch.setenv("SHIPVOICE_AUTOSCALE_ID", "w-9")
+    server = _empty_server()
+    assert _worker.enabled(server) is None
+    _worker.enable(server, seats=3, api="https://backend/a", token="tok")
+    found = _worker.enabled(server)
+    assert found is not None and found.seats == 3
+    r = found.reporter(Calls(server=server))
+    assert r is not None and (r.id, r.url) == ("w-9", "https://backend/a")
+    _worker.enable(server, seats=3, api="", token="")
+    found = _worker.enabled(server)
+    assert found is not None and found.reporter(Calls(server=server)) is None

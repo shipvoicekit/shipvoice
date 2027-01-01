@@ -318,6 +318,12 @@ jobs:
         run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/anysfu/test_livekit_internals.py
       - name: Pytest
         run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/anysfu
+      # The dispatcher with the autoscaler's backend; above, without its extra, it is skipped.
+      - name: Pytest with the autoscale extra
+        if: matrix.transport == 'cloudflare'
+        run: |
+          uv sync --locked --extra cloudflare --extra dispatch --extra autoscale
+          uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 --with uvicorn==0.58.0 pytest -q tests/anysfu/test_dispatch_autoscale.py
 
   # The call queue, with its own extra alone and a real Redis.
   queue:
