@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import subprocess
+import sys
+import threading
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -30,6 +35,7 @@ class Executor:
     def __init__(self, status: int = 200, fail: str = "") -> None:
         self.status, self.fail = status, fail
         self.asked: list[tuple[str, dict[str, Any]]] = []
+        self.answer: dict[str, Any] = {"type": "noul", "noul": 0.94}
 
     async def do_inference(self, method: str, data: bytes) -> bytes:
         self.asked.append((method, json.loads(data)))
@@ -37,7 +43,7 @@ class Executor:
             raise RuntimeError(self.fail)
         body = {
             "model": "small",
-            "answers": {"person": {"type": "noul", "noul": 0.94}},
+            "answers": {"person": self.answer},
         }
         return json.dumps({"status": self.status, "body": body}).encode()
 
@@ -60,6 +66,56 @@ async def test_it_answers_through_livekits_inference_process(
     assert method in _InferenceRunner.registered_runners
     assert request["state"] == "user: A person, please."
     assert list(request["questions"]) == ["person"]
+
+
+async def test_the_engine_gets_livekits_time_limit(executor: Executor) -> None:
+    await Mobius().evaluate(input="hi", decisions=PERSON, conn_options=ONCE)
+    assert executor.asked[0][1]["options"] == {"deadline_ms": 2000.0}
+
+
+async def test_a_failed_question_keeps_the_engines_reason(executor: Executor) -> None:
+    executor.answer = {"type": "noul", "error": "deadline_exceeded"}
+    answer = await Mobius().evaluate(input="hi", decisions=PERSON)
+    assert answer.errors == {"person": "deadline_exceeded"}
+    assert not answer.results
+
+
+def test_a_slow_engine_gives_livekits_thread_back() -> None:
+    async def call(*_: Any) -> None:
+        await asyncio.sleep(30)
+
+    runner = mobius._Runner()
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    runner._runtime, runner._loop = SimpleNamespace(call=call), loop
+    start = time.monotonic()
+    with pytest.raises(RuntimeError, match="time limit"):
+        runner.run(b'{"options": {"deadline_ms": 50}}')
+    assert time.monotonic() - start < 5
+    loop.call_soon_threadsafe(loop.stop)
+    thread.join(5)
+
+
+def test_the_package_alone_imports_no_livekit() -> None:
+    """The engine loads shipvoice.decisions.kernels off the main thread."""
+    code = "import sys, shipvoice.decisions; sys.exit('livekit.agents' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
+
+
+def test_the_fused_kernels_are_for_flash_on_nvidia_and_can_be_turned_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    flash = "vllm-sr/mobius-1-flash-FP8"
+    monkeypatch.delenv("SHIPVOICE_DECISION_KERNELS", raising=False)
+    assert mobius._family(flash, "cuda:0") == "mobius_fused"
+    assert mobius._family(flash, "cpu") is None
+    assert mobius._family("small", "cuda") is None
+    monkeypatch.setenv("SHIPVOICE_DECISION_KERNELS", "engine")
+    assert mobius._family(flash, "cuda") is None
+    monkeypatch.setenv("SHIPVOICE_DECISION_KERNELS", "fast")
+    with pytest.raises(ValueError, match="fused or engine"):
+        mobius._family(flash, "cuda")
 
 
 async def test_a_failed_model_is_a_livekit_error(executor: Executor) -> None:

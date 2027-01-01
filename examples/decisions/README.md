@@ -8,7 +8,7 @@ All of the code is in [`agent.py`](agent.py), with the new lines marked.
 
 ## Run
 
-You need an NVIDIA card with more than 12 GB.
+You need a 16 GB NVIDIA card.
 
 ```sh
 cp .env.example .env   # fill in your LiveKit project's keys
@@ -46,6 +46,11 @@ model = inference.DecisionModel(
   Slower cards may miss that limit often.
 - `Mobius()` also goes to `Register(..., decision_model=Mobius())`. The guardrail asks
   first and the register after it, so a turn waits for both.
+- Import `Mobius` at the top of your file. Inside the entrypoint is too late for LiveKit to
+  load the model.
+- On NVIDIA cards the model uses the engine's fused kernels, which the engine itself turns
+  on only for AMD. `SHIPVOICE_DECISION_KERNELS=engine` turns them off.
+- LiveKit may log a memory warning for the process that holds the model. That is expected.
 - Download the model first: LiveKit gives a model five minutes to load.
 - If the model does not load, LiveKit logs `error initializing inference runner`, the
   server still takes calls, and the checks do nothing. Watch for that line.

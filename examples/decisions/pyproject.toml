@@ -6,7 +6,7 @@ license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
     "shipvoice[mobius]",
-    "python-dotenv>=1.0",
+    "python-dotenv==1.2.4",
     # The model's engine: not on PyPI yet, so it comes from its repository.
     # multimodal: it imports its media readers even for text.
     "vllm-srun[multimodal]",

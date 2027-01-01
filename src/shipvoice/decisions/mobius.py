@@ -36,6 +36,16 @@ def _settings() -> tuple[str, str]:
     )
 
 
+def _family(model: str, device: str) -> str | None:
+    """The engine family to load: ours with the fused kernels, or None for the engine's own."""
+    kernels = os.environ.get("SHIPVOICE_DECISION_KERNELS") or "fused"
+    if kernels not in ("fused", "engine"):
+        raise ValueError("SHIPVOICE_DECISION_KERNELS must be fused or engine")
+    flash = model.startswith("vllm-sr/mobius-1-flash")
+    on = kernels == "fused" and flash and device.startswith("cuda")
+    return "mobius_fused" if on else None
+
+
 def _question(text: str) -> dict[str, Any]:
     return dict(wire.encode_question(llm.Probability(text)))
 
@@ -54,12 +64,11 @@ class _Runner(_InferenceRunner):
 
         name, device = _settings()
         model, _, revision = name.partition("@")
-        fused = device.startswith("cuda") and model.startswith("vllm-sr/mobius-1-flash")
         config = ModelConfig(
             model=model,
             revision=revision or None,
             device=device,
-            family="mobius_fused" if fused else None,
+            family=_family(model, device),
         )
         # Text questions about one turn: no media workers, and no answer is asked for twice.
         runtime = Runtime(
@@ -91,8 +100,16 @@ class _Runner(_InferenceRunner):
     def run(self, data: bytes) -> bytes:
         if not hasattr(self, "_runtime"):
             raise RuntimeError("the decision model did not load, see the log at start")
-        call = self._runtime.call("decisions", json.loads(data), len(data))
-        status, body = asyncio.run_coroutine_threadsafe(call, self._loop).result()
+        request = json.loads(data)
+        limit = request.get("options", {}).get("deadline_ms")
+        call = self._runtime.call("decisions", request, len(data))
+        answer = asyncio.run_coroutine_threadsafe(call, self._loop)
+        try:
+            # LiveKit's thread is shared with its turn detector: never hold it past the limit.
+            status, body = answer.result(limit and limit / 1000)
+        except TimeoutError:
+            answer.cancel()
+            raise RuntimeError("no answer within the time limit") from None
         return json.dumps({"status": status, "body": body}).encode()
 
 
@@ -132,7 +149,13 @@ class Mobius(llm.DecisionModel):
         audio: rtc.AudioFrame | None = None,
     ) -> llm.DecisionResponse:
         questions = {name: wire.encode_question(d) for name, d in decisions.items()}
-        request = json.dumps({"state": input, "questions": questions}).encode()
+        request = json.dumps(
+            {
+                "state": input,
+                "questions": questions,
+                "options": {"deadline_ms": conn_options.timeout * 1000},
+            }
+        ).encode()
         try:
             raw = await self._executor.do_inference(_Runner.INFERENCE_METHOD, request)
         except RuntimeError as error:
@@ -143,5 +166,14 @@ class Mobius(llm.DecisionModel):
                 "the decision model refused the request", body=reply, retryable=False
             )
         parsed = wire.Response.model_validate(reply["body"])
-        results, errors = wire.decode_answers(parsed.answers)
-        return llm.DecisionResponse(results=results, errors=errors, model=parsed.model)
+        # The engine says why one question failed. LiveKit's reader would call it invalid.
+        failed = {
+            name: str(answer["error"])
+            for name, answer in parsed.answers.items()
+            if "error" in answer
+        }
+        answered = {n: a for n, a in parsed.answers.items() if n not in failed}
+        results, errors = wire.decode_answers(answered)
+        return llm.DecisionResponse(
+            results=results, errors=errors | failed, model=parsed.model
+        )
