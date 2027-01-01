@@ -49,7 +49,8 @@ model = inference.DecisionModel(
 - Import `Mobius` at the top of your file. Inside the entrypoint is too late for LiveKit to
   load the model.
 - On NVIDIA cards the model uses the engine's fused kernels, which the engine itself turns
-  on only for AMD. `SHIPVOICE_DECISION_KERNELS=engine` turns them off.
+  on only for AMD. They can move a probability slightly: on one L40S, 0 of 228 decisions
+  changed, and the largest move was 0.057. `SHIPVOICE_DECISION_KERNELS=engine` turns them off.
 - LiveKit may log a memory warning for the process that holds the model. That is expected.
 - Download the model first: LiveKit gives a model five minutes to load.
 - If the model does not load, LiveKit logs `error initializing inference runner`, the
