@@ -6,22 +6,14 @@ import asyncio
 import json
 import os
 import threading
-from collections.abc import Mapping
-from typing import Any
 
-from livekit import rtc
-from livekit.agents import (
-    APIConnectionError,
-    APIConnectOptions,
-    APIError,
-    get_job_context,
-    llm,
-)
-
-# Private in LiveKit "until we stabilize the API": the extra keeps a narrow range.
 from livekit.agents.inference_runner import _InferenceRunner
-from livekit.agents.llm import _systemone as wire
 
+from shipvoice.decisions._process import (
+    InProcess,
+    question,
+    split_revision,
+)
 from shipvoice.registers.engine import MODEL_MOMENTS
 
 DEFAULT_MODEL = "vllm-sr/mobius-1-flash-FP8@1605cd405eba4a812ff7204cc465950428260278"
@@ -46,10 +38,6 @@ def _family(model: str, device: str) -> str | None:
     return "mobius_fused" if on else None
 
 
-def _question(text: str) -> dict[str, Any]:
-    return dict(wire.encode_question(llm.Probability(text)))
-
-
 class _Runner(_InferenceRunner):
     """One model per agent server, in LiveKit's inference process."""
 
@@ -63,10 +51,10 @@ class _Runner(_InferenceRunner):
             raise RuntimeError(_ENGINE) from error
 
         name, device = _settings()
-        model, _, revision = name.partition("@")
+        model, revision = split_revision(name)
         config = ModelConfig(
             model=model,
-            revision=revision or None,
+            revision=revision,
             device=device,
             family=_family(model, device),
         )
@@ -84,9 +72,7 @@ class _Runner(_InferenceRunner):
         """The first request of each new size compiles on a GPU, so ask those sizes now:
         what shipvoice.registers asks, and one to four questions on a short and a long text."""
         turn = "agent: How can I help you today?\ncaller: I need to move my cleaning.\n"
-        asked = {
-            f"moment_{key}": _question(text) for key, text in MODEL_MOMENTS.items()
-        }
+        asked = {f"moment_{key}": question(text) for key, text in MODEL_MOMENTS.items()}
         for said in ("user: hi", turn, turn * 6):
             for count in range(1, len(asked) + 1):
                 request = {
@@ -116,64 +102,11 @@ class _Runner(_InferenceRunner):
 _InferenceRunner.register_runner(_Runner)
 
 
-class Mobius(llm.DecisionModel):
-    """A LiveKit decision model that runs on this agent server's own GPU.
+class Mobius(InProcess):
+    """MOBIUS-1 Flash on this agent server's own GPU.
 
     Make it inside the entrypoint: it reaches the model through the call's job context.
     """
 
     def __init__(self) -> None:
-        super().__init__(
-            capabilities=llm.DecisionCapabilities(
-                decision_kinds=["probability", "choice", "score"]
-            )
-        )
-        self._executor = get_job_context().inference_executor
-        self._model = _settings()[0]
-
-    @property
-    def model(self) -> str:
-        return self._model
-
-    @property
-    def provider(self) -> str:
-        return "shipvoice"
-
-    async def _evaluate_impl(
-        self,
-        *,
-        input: str,
-        decisions: Mapping[str, llm.Decision],
-        conn_options: APIConnectOptions,
-        extra_headers: Mapping[str, str],
-        audio: rtc.AudioFrame | None = None,
-    ) -> llm.DecisionResponse:
-        questions = {name: wire.encode_question(d) for name, d in decisions.items()}
-        request = json.dumps(
-            {
-                "state": input,
-                "questions": questions,
-                "options": {"deadline_ms": conn_options.timeout * 1000},
-            }
-        ).encode()
-        try:
-            raw = await self._executor.do_inference(_Runner.INFERENCE_METHOD, request)
-        except RuntimeError as error:
-            raise APIConnectionError(f"the decision model failed: {error}") from error
-        reply = json.loads(raw or b"{}")
-        if reply.get("status") != 200:
-            raise APIError(
-                "the decision model refused the request", body=reply, retryable=False
-            )
-        parsed = wire.Response.model_validate(reply["body"])
-        # The engine says why one question failed. LiveKit's reader would call it invalid.
-        failed = {
-            name: str(answer["error"])
-            for name, answer in parsed.answers.items()
-            if "error" in answer
-        }
-        answered = {n: a for n, a in parsed.answers.items() if n not in failed}
-        results, errors = wire.decode_answers(answered)
-        return llm.DecisionResponse(
-            results=results, errors=errors | failed, model=parsed.model
-        )
+        super().__init__(_Runner.INFERENCE_METHOD, _settings()[0])

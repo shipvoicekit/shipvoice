@@ -23,7 +23,7 @@ from livekit.agents import (
 )
 from livekit.agents.inference_runner import _InferenceRunner
 
-from shipvoice.decisions import Mobius, mobius
+from shipvoice.decisions import Mobius, _process, mobius
 
 ONCE = APIConnectOptions(max_retry=0, timeout=2.0)
 PERSON = {"person": llm.Probability("The caller asks to speak with a person.")}
@@ -52,7 +52,7 @@ class Executor:
 def executor(monkeypatch: pytest.MonkeyPatch) -> Executor:
     found = Executor()
     monkeypatch.setattr(
-        mobius, "get_job_context", lambda: SimpleNamespace(inference_executor=found)
+        _process, "get_job_context", lambda: SimpleNamespace(inference_executor=found)
     )
     return found
 

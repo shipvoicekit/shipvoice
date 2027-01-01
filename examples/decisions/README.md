@@ -16,7 +16,30 @@ uv run hf download vllm-sr/mobius-1-flash-FP8 --revision 1605cd405eba4a812ff7204
 uv run agent.py console
 ```
 
-Say "Can I talk to a real person?". No GPU? Uncomment the small model in `.env`.
+Say "Can I talk to a real person?".
+
+## Another model
+
+Each model has its own class and its own extra. Change the extra in `pyproject.toml` and the
+class in `agent.py`; the rest of the agent stays the same.
+
+| Model | Extra | Class | Runs on |
+| --- | --- | --- | --- |
+| [MOBIUS-1 Flash](https://huggingface.co/vllm-sr/mobius-1-flash) | `shipvoice[mobius]` and its engine | `Mobius()` | a 16 GB NVIDIA card |
+| [Strands Decider E4B](https://huggingface.co/StrandsAgents/strands-decider-E4B-gemma4-v2-2611) | `shipvoice[strands]` | `Strands()` | an NVIDIA card, see below |
+| [vela3.1-pico](https://huggingface.co/vllm-sr/vela3.1-pico-150m) | `shipvoice[vela-pico]` | `VelaPico()` | a CPU |
+
+- **Strands** used 15.2 GB on a 48 GB L40S. Its makers ask for a 40 GB card. Smaller cards
+  are not tested. Typed calls: 47 to 77 ms for the guardrail's question and 84 to 107 ms for
+  the register's four. It answers one request at a time: when four callers finish a turn
+  together, the register's questions take 224 to 345 ms, past its 0.2 s limit.
+- **vela3.1-pico** is small, so test it on your own calls before you trust it. On 57 made-up
+  turns, with a cut-off of 0.5, it caught 4 of the 5 callers who asked for a person, and was
+  wrong on 4 of the other 52. `agent.py` uses 0.8, so pick yours from your own calls.
+  Typed calls on 4 CPU cores took about 35 ms for the guardrail's question. Four turns at
+  the same instant can pass the register's 0.2 s limit. On Linux, install torch from
+  [its CPU index](https://docs.astral.sh/uv/guides/integration/pytorch/), or you get the
+  much larger CUDA build.
 
 ## Agents on machines without a GPU
 

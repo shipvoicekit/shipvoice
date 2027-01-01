@@ -18,8 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
+      # Not strands and vela-pico: they bring a CUDA torch of several GB.
       - name: Sync every extra
-        run: uv sync --locked --all-extras
+        run: uv sync --locked --all-extras --no-extra strands --no-extra vela-pico
       - name: Ruff
         run: uv run --no-sync --with ruff==0.16.4 ruff check . && uv run --no-sync --with ruff==0.16.4 ruff format --check .
       - name: Mypy
@@ -363,6 +364,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
+      # The three decision extras need the same LiveKit, and the tests stand in for the models,
+      # so this one is enough.
       - name: Sync the mobius extra
         run: uv sync --locked --extra mobius
       - name: Pick livekit-agents
@@ -453,8 +456,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4.4.0
       - uses: astral-sh/setup-uv@v6.8.0
+      # Not strands and vela-pico: they bring a CUDA torch of several GB.
       - name: Sync every extra
-        run: uv sync --locked --all-extras
+        run: uv sync --locked --all-extras --no-extra strands --no-extra vela-pico
       - name: shipvoice-sdk check
         run: uv run --no-sync shipvoice-sdk check shipvoice
       - name: Build the wheel
