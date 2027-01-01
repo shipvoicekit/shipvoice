@@ -34,11 +34,14 @@ class in `agent.py`; the rest of the agent stays the same.
   the register's four. It answers one request at a time: when four callers finish a turn
   together, the register's questions take 224 to 345 ms, past its 0.2 s limit.
 - **vela3.1-pico** is small, so test it on your own calls before you trust it. On 57 made-up
-  turns, with a cut-off of 0.5, it caught 4 of the 5 callers who asked for a person, and was
-  wrong on 4 of the other 52. `agent.py` uses 0.8, so pick yours from your own calls.
-  Typed calls on 4 CPU cores took about 35 ms for the guardrail's question. Four turns at
-  the same instant can pass the register's 0.2 s limit. On Linux, install torch from
-  [its CPU index](https://docs.astral.sh/uv/guides/integration/pytorch/), or you get the
+  turns, with the question, the whole call and the 0.8 cut-off that `agent.py` uses, it
+  caught 4 of the 5 callers who asked for a person, and was wrong on 1 of the other 52. The
+  question's wording matters: a shorter one, on the caller's last turn alone, was wrong on 3.
+  Typed calls showed the same: it did not act on "What are your hours on Friday?", but it also
+  missed "Could somebody human take over from here?". Pick your cut-off from your own calls.
+  On 4 CPU cores one check took 57 ms (median), and 95 in 100 took 122 ms or less.
+  Four turns at the same instant can pass the register's 0.2 s limit. On Linux, install torch
+  from [its CPU index](https://docs.astral.sh/uv/guides/integration/pytorch/), or you get the
   much larger CUDA build.
 
 ## Agents on machines without a GPU

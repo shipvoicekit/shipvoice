@@ -55,7 +55,12 @@ async def entrypoint(ctx: JobContext) -> None:
     guardrail = DecisionGuardrail(session, model=Mobius())  # new
 
     @guardrail.on_user_turn(  # new
-        decisions={"person": llm.Probability("The caller asks to speak with a person.")}
+        decisions={
+            "person": llm.Probability(
+                "In their last message the caller asks to speak with a person."
+            )
+        },
+        input="history",
     )
     def route(turn):
         if turn.get("person", 0.0) > 0.8:
