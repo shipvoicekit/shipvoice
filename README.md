@@ -466,7 +466,7 @@ Found a bug, or missing a plugin? [Open an issue](https://github.com/shipvoiceki
 
 ```sh
 git clone https://github.com/shipvoicekit/shipvoice && cd shipvoice
-uv sync --all-extras
+uv sync --all-extras --no-extra strands --no-extra vela-pico
 uv run --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest
 ```
 
