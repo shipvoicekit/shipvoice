@@ -14,9 +14,10 @@
 </p>
 
 
-ShipVoice is the open source toolkit for [LiveKit](https://docs.livekit.io/agents/) voice agents. Every
-team rebuilds the same pieces around the model, so I build them once, in the open. You keep your own
-agent and add only the parts you need.
+ShipVoice is the open source toolkit for [LiveKit](https://docs.livekit.io/agents/) voice agents. Your
+agent can book in Cal.com, Google Calendar or Setmore, remember each caller, answer from your own
+documents, update your CRM and hold callers in a queue. Every team rebuilds these pieces around the
+model, so I build them once, in the open. You keep your own agent and add only the parts you need.
 
 <p align="center">
   <picture>
