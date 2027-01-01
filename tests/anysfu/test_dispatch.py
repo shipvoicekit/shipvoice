@@ -33,6 +33,7 @@ from shipvoice.anysfu.transports import cloudflare
 from shipvoice.anysfu.transports.cloudflare import phone as cf_phone
 from shipvoice.anysfu.transports.cloudflare.phone import WEBHOOK_PATH
 from shipvoice.anysfu.transports.cloudflare.server import _STATE
+from shipvoice.autoscale import enable
 from tests.anysfu.test_cloudflare_dial import AUTH_TOKEN, CUSTOMER, TOKEN, FakeTwilio
 from tests.anysfu.test_cloudflare_dial import make_config as dial_config
 from tests.anysfu.test_cloudflare_phone import (
@@ -124,7 +125,7 @@ class Fleet:
         return self.st(name).dispatch
 
     def running(self) -> list[int]:
-        return [self.capacity(n).running for n in NAMES if n in self.apps]
+        return [c[CAPACITY].running for c in self.apps.values()]
 
     def owner(self, call_id: str) -> str:
         """The worker running a phone call, by its Cloudflare id."""
@@ -134,8 +135,19 @@ class Fleet:
     def others(self, name: str) -> list[str]:
         return [n for n in self.apps if n != name]
 
-    async def add(self, name: str, sfu, *, phone: bool, max_calls: int | None) -> None:
+    async def add(
+        self,
+        name: str,
+        sfu,
+        *,
+        phone: bool,
+        max_calls: int | None = None,
+        autoscale: dict | None = None,
+    ) -> None:
+        """``autoscale``: the arguments of ``enable``, whose seats are then the limit."""
         server = AgentServer()
+        if autoscale is not None:
+            enable(server, **autoscale)
 
         @server.rtc_session(agent_name=self.agent)
         async def entrypoint(ctx: JobContext):
@@ -166,11 +178,14 @@ class Fleet:
         srv = TestServer(app)
         await srv.start_server()
         self.servers[name], self.apps[name] = srv, app
-        self.capacity(name).max_calls = max_calls
-        self.capacity(name)._changed()
+        if autoscale is None:
+            self.capacity(name).max_calls = max_calls
+            self.capacity(name)._changed()
         self.balancer.boxes[name] = str(srv.make_url("")).rstrip("/")
 
-    async def start(self, sfu, *, phone: bool, max_calls: int | None = 10) -> None:
+    async def start(
+        self, sfu, *, phone: bool, max_calls: int | None = 10, names: tuple = NAMES
+    ) -> None:
         self.balancer = RandomBalancer({"-": ""})
         self.balancer.boxes.clear()
         lb_app = web.Application()
@@ -180,7 +195,7 @@ class Fleet:
         self.base = str(lb.make_url("")).rstrip("/")
         self.lb = TestClient(lb)
         await self.lb.start_server()
-        for name in NAMES:
+        for name in names:
             await self.add(name, sfu, phone=phone, max_calls=max_calls)
         await asyncio.sleep(0.1)  # the new limits are in Redis
 

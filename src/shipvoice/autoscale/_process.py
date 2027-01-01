@@ -19,9 +19,11 @@ def run_agent(
     env: dict[str, str] | None = None,
 ) -> int:
     """Run ``agent`` (a file, or a module run with ``python -m``) to its end; returns its
-    exit code. A SIGTERM or SIGINT here is passed on once, so the worker drains: it takes no
-    new call and waits for the live ones. This also works as a container's PID 1, which
-    gets no default signal handlers."""
+    exit code. Each SIGTERM or SIGINT here is passed on: on the first, the worker drains (it
+    takes no new call and waits for the live ones); a second from the host ends them at once,
+    as LiveKit's CLI does. The worker's own retire drain is not signalled, so it does not use
+    up the first. This also works as a container's PID 1, which gets no default signal
+    handlers."""
     child_env = dict(os.environ, **(env or {}))
     child_env["SHIPVOICE_AUTOSCALE_ID"] = worker_id
     # the host's run limit counts from here; the worker reports its age from this moment

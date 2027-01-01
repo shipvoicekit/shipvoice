@@ -98,6 +98,7 @@ the stop is called off.
 A worker up `max_uptime_s` (20 hours) is retired before its host ends it (Modal caps one run
 at 24 hours): its seats stop counting, so a replacement starts first; once registered workers
 cover the rule without it, the old worker takes no new call, finishes its live ones and exits.
+If the host stops it while it does (a redeploy), the live calls still finish.
 One worker retires at a time. Each worker reports its own age, so a backend that loses its
 database (a redeploy with the default SQLite file) still retires workers on time.
 
@@ -140,7 +141,7 @@ The backend reads these; arguments to `Autoscale` and `enable` win.
 | `SHIPVOICE_AUTOSCALE_MIN_UPTIME_S`   | 120       | A worker runs at least this long                |
 | `SHIPVOICE_AUTOSCALE_IDLE_GRACE_S`   | 60        | Empty this long before it may stop              |
 | `SHIPVOICE_AUTOSCALE_MAX_UPTIME_S`   | 72000     | Up this long, it is replaced and drains         |
-| `SHIPVOICE_AUTOSCALE_PROVIDER`       | none      | `modal` to start workers on Modal               |
+| `SHIPVOICE_AUTOSCALE_PROVIDER`       | none      | `modal`, or `cloudflare` (set for you there)    |
 | `SHIPVOICE_AUTOSCALE_MODAL_APP`      |           | The deployed Modal app                          |
 | `SHIPVOICE_AUTOSCALE_MODAL_FUNCTION` | `worker`  | Its worker function                             |
 
@@ -198,4 +199,72 @@ It is off by default.
 If the backend itself may be down for long, `autoscale_modal.run_fallback("front-desk")` on a
 schedule makes one decision straight against the database, so the minimum comes back.
 
+## On Cloudflare
+
+You need the Workers Paid plan, Docker and Node.js. Your packages are in `requirements.txt` or
+`uv.lock`, with `shipvoice[autoscale]` among them, and your keys are in `.env.local`, with a
+`SHIPVOICE_AUTOSCALE_TOKEN` you make up. In your agent's folder:
+
+```bash
+shipvoice-sdk autoscale cloudflare agent.py --name front-desk --seats 3
+cd cloudflare
+npm install
+npx wrangler login
+npx wrangler deploy --secrets-file ../.env.local
+```
+
+The first command writes a `cloudflare` folder and changes none of your files: a Worker, its
+settings in `wrangler.jsonc`, and a Dockerfile that installs your packages and copies your
+folder without your `.env` files. Everything in `.env.local` becomes a secret of that Worker
+and reaches your agent, so your model keys work as they do on your machine.
+
+The backend runs there too, in one small container, so you don't add the router to an app of
+your own. Your first request starts it, and two empty workers come up:
+
+```bash
+curl -H "Authorization: Bearer $SHIPVOICE_AUTOSCALE_TOKEN" https://front-desk-autoscale.<you>.workers.dev/autoscale/fleet
+```
+
+`POST /fleet/down` stops it all: live calls finish first. `POST /fleet/up` starts it again.
+Each call runs in its own process, so a worker needs about 0.5 GiB and 0.4 GiB per seat; the
+command sets the memory from `--seats`. When you deploy again, each running worker gets up to
+15 minutes to finish its calls.
+
 A provider is one method, `async spawn(worker_id)`; Railway or Fly can be another.
+
+## Calls on Cloudflare's SFU
+
+A worker served by `shipvoice.anysfu` (`cloudflare.run_app(server)`) has no LiveKit server to
+hand it calls. `enable` works there too, with no other change to your agent:
+
+- the seats are the worker's call cap, counted from the moment it says yes. `MAX_CALLS` wins
+  if you set it;
+- the worker reports that same count, once it is ready for calls;
+- `stop` and `retire` drain it as a deploy does: no new call, the live ones finish, also if
+  the host stops the worker while they do.
+
+To share the calls between the workers, give them all the same Redis
+([the dispatcher](https://github.com/shipvoicekit/shipvoice/tree/main/examples/anysfu/many-servers#without-a-load-balancer-of-your-own-experimental)).
+Each part has one job: the backend decides how many workers there are, and the dispatcher
+picks a worker with a free seat for each call. It never starts or stops one.
+
+```sh
+SHIPVOICE_DISPATCH_URL=redis://...                             # the same on every worker
+SHIPVOICE_AUTOSCALE_API=https://backend.example.com/autoscale
+SHIPVOICE_AUTOSCALE_TOKEN=...
+SHIPVOICE_AUTOSCALE_SEATS=4
+CF_TRANSPORT=webrtc
+```
+
+Workers come and go, so `PUBLIC_URL` needs something that stays. Run the same agent once more,
+outside the autoscaler, with `MAX_CALLS=0`: a front door that takes no call itself and passes
+each one to a worker through Redis. It is not listed in `GET /fleet` and is never stopped.
+
+A caller turned away because every worker is full counts in the arrival rate, once per call
+for phone calls. A browser that tries again counts again. A refused outgoing call does not
+count.
+
+Not on Cloudflare Containers: the container's own health check listens on the port this agent
+needs.
+
+One RealtimeKit meeting per worker (`mode="meeting"`) is not reported, so do not autoscale it.

@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "@@NAME@@-autoscale",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-30",
+  "observability": { "enabled": true },
+  // Wakes the backend every minute, so the workers come back on their own after a restart.
+  "triggers": { "crons": ["* * * * *"] },
+  // Change these and deploy again.
+  "vars": {
+    // The agent_name in your agent.
+    "AUTOSCALE_AGENT_NAME": "@@NAME@@",
+    // Calls one worker takes: the same number as in autoscale.enable().
+    "SHIPVOICE_AUTOSCALE_SEATS": "@@SEATS@@",
+    // Empty workers to keep ready.
+    "SHIPVOICE_AUTOSCALE_MIN_SPARE": "2",
+    // Never more workers than this.
+    "SHIPVOICE_AUTOSCALE_MAX_WORKERS": "8",
+    // The size of one worker: about 512 MiB, plus 410 for each seat.
+    "AUTOSCALE_WORKER_VCPU": "1",
+    "AUTOSCALE_WORKER_MEMORY_MIB": "@@MEMORY@@"
+  },
+  // Every secret you upload reaches your agent. These have to be there.
+  "secrets": {
+    "required": ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "SHIPVOICE_AUTOSCALE_TOKEN"]
+  },
+  "containers": [
+    {
+      "class_name": "AgentWorker",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile", "build_context": ".." } }
+    },
+    {
+      "class_name": "Backend",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile", "build_context": ".." } }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "AGENT_WORKER", "class_name": "AgentWorker" },
+      { "name": "BACKEND", "class_name": "Backend" }
+    ]
+  },
+  "exports": {
+    "AgentWorker": { "type": "durable-object", "storage": "sqlite" },
+    "Backend": { "type": "durable-object", "storage": "sqlite" }
+  }
+}

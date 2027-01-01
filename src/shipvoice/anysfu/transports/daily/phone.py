@@ -361,7 +361,7 @@ class PhoneLine:
         sid = params["CallSid"]
         caller = caller_from_twilio(params)
         call = await self._prepare(
-            caller, sid=sid, held=await self.runner.capacity.reserve()
+            caller, sid=sid, held=await self.runner.capacity.reserve(sid)
         )
         return dial_twiml(call.sip_endpoint, self.refer_url)
 
@@ -472,7 +472,7 @@ class PhoneLine:
             meta = json.dumps({"phone_number": number, **(metadata or {})})
         frm = self.config.twilio_phone_number
         caller = caller_from_twilio({"From": number, "To": frm})
-        held = await self.runner.capacity.reserve()
+        held = await self.runner.capacity.reserve(outgoing=True)
         call = await self._prepare(caller, metadata=meta, outbound=True, held=held)
         dial_id = secrets.token_urlsafe(9)
         self.dialing[dial_id] = call

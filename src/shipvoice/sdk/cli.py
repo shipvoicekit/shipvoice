@@ -1,5 +1,5 @@
 """The 'shipvoice-sdk' command: check a plugin package, start a new one, serve a queue,
-review what an agent could not answer."""
+put a LiveKit agent on autoscaled workers, review what an agent could not answer."""
 
 from __future__ import annotations
 
@@ -57,6 +57,19 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="a site whose pages may read it, such as https://console.example.com",
     )
+    autoscale = commands.add_parser(
+        "autoscale", help="run your LiveKit agent on workers that come and go"
+    )
+    cloudflare = autoscale.add_subparsers(dest="host", required=True).add_parser(
+        "cloudflare", help="write what Cloudflare needs, beside your agent"
+    )
+    cloudflare.add_argument("agent", help="your agent's file, such as agent.py")
+    cloudflare.add_argument(
+        "--name", required=True, help="the agent_name in your agent, such as front-desk"
+    )
+    cloudflare.add_argument(
+        "--seats", type=int, default=3, help="calls one worker takes (default: 3)"
+    )
     learning = commands.add_parser(
         "learning", help="answer and approve what your agent could not"
     )
@@ -77,6 +90,17 @@ def main(argv: list[str] | None = None) -> int:
         if refused:
             print(refused, file=sys.stderr)
         return 1 if refused else 0
+
+    if args.command == "autoscale":
+        from shipvoice.sdk.autoscale import HostError, write_cloudflare
+
+        try:
+            folder = write_cloudflare(Path.cwd(), args.agent, args.name, args.seats)
+        except HostError as error:
+            print(error, file=sys.stderr)
+            return 1
+        print(f"Wrote {folder.name}/. Next: cd {folder.name} && npm install")
+        return 0
 
     if args.command == "queue":
         try:

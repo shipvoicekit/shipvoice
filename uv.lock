@@ -5779,7 +5779,7 @@ wheels = [
 
 [[package]]
 name = "shipvoice"
-version = "0.32.0"
+version = "0.34.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -5893,6 +5893,7 @@ autoscale = [
     { name = "modal" },
     { name = "psycopg", extra = ["binary"], marker = "extra == 'extra-9-shipvoice-all' or extra == 'extra-9-shipvoice-autoscale' or extra == 'extra-9-shipvoice-queue' or extra == 'extra-9-shipvoice-serve' or extra == 'extra-9-shipvoice-sipline' or extra != 'extra-9-shipvoice-strands'" },
     { name = "psycopg-pool" },
+    { name = "uvicorn" },
 ]
 azure-search = [
     { name = "aiohttp" },
@@ -6397,6 +6398,7 @@ requires-dist = [
     { name = "torch", marker = "extra == 'vela-pico'", specifier = ">=2.7,<3" },
     { name = "transformers", marker = "extra == 'vela-pico'", specifier = ">=5.17,<6" },
     { name = "turbopuffer", marker = "extra == 'turbopuffer'", specifier = "==3.5.1" },
+    { name = "uvicorn", marker = "extra == 'autoscale'", specifier = ">=0.40.0,<1" },
     { name = "uvicorn", marker = "extra == 'queue'", specifier = ">=0.40.0,<1" },
     { name = "wasmtime", marker = "extra == 'redact'", specifier = "==51.0.0" },
     { name = "weaviate-client", marker = "extra == 'weaviate'", specifier = "==4.25.1" },

@@ -80,6 +80,10 @@ others hang up its phone calls so nobody stays on a silent line. With Twilio, th
 `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` on every server. On Railway, set the health
 check to `/healthz` and `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=3600`.
 
+The servers share calls, but none of them starts another. To add and remove servers with the
+number of calls, use `shipvoice.autoscale`: see
+[Calls on Cloudflare's SFU](../../../docs/autoscale.md#calls-on-cloudflares-sfu).
+
 Place, list and end calls from your own backend:
 
 ```python

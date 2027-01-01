@@ -96,7 +96,8 @@ CAPACITY = web.AppKey("capacity", Capacity)
 @contextlib.contextmanager
 def on_stop_signals(capacity: Capacity | None, stop: Callable[[], None]) -> Any:
     """While inside: the first SIGTERM or SIGINT drains ``capacity`` (if any) and then calls
-    ``stop``; a second calls ``stop`` at once."""
+    ``stop``; a second calls ``stop`` at once. The autoscaler's own signal
+    (``asked_to_leave``) is not counted: a host that stops the worker after it cuts no call."""
     loop = asyncio.get_running_loop()
     draining: list[asyncio.Task[Any]] = []
 
@@ -106,6 +107,10 @@ def on_stop_signals(capacity: Capacity | None, stop: Callable[[], None]) -> Any:
         stop()
 
     def on_signal() -> None:
+        if capacity is not None and draining and capacity.asked_to_leave:
+            capacity.asked_to_leave = False
+            logger.info("the host is stopping this worker too; still draining")
+            return
         if capacity is None or draining:
             if draining:
                 logger.warning("second stop signal: ending live calls now")
