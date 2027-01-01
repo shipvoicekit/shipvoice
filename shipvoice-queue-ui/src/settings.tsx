@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@shipvoice/sdk-ui/kit";
 
 import { useQueue } from "./context.js";
+import { formatToday } from "./hours.js";
 import { Panel } from "./panel.js";
 
 const minutes = (s: number) =>
@@ -27,6 +28,18 @@ export function QueueSettings({ className }: { className?: string }) {
           {settings.maxWaitSeconds !== undefined && (
             <Row name="Longest wait" set="max_wait">
               {settings.maxWaitSeconds === null ? "No limit" : minutes(settings.maxWaitSeconds)}
+            </Row>
+          )}
+          {settings.callbackAfterSeconds !== undefined && (
+            <Row name="Offer a callback after" set="offer_callback_after">
+              {settings.callbackAfterSeconds === null
+                ? "No callbacks"
+                : minutes(settings.callbackAfterSeconds)}
+            </Row>
+          )}
+          {snapshot.hours && (
+            <Row name="Hours today" set="hours">
+              {formatToday(snapshot.hours)}, {snapshot.hours.timeZone}
             </Row>
           )}
         </dl>

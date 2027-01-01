@@ -1,139 +1,456 @@
-"""The tests a queue's store should pass, for a store of your own.
+"""The tests the queue's stores pass, for SQLite and Postgres alike.
 
-    import secrets
+    class TestMyPostgres(StoreTests):
+        def open(self, name, rules):
+            return PostgresStore(name, rules, "postgresql://...")
 
-    import pytest
-
-    from shipvoice.queue.testing import StoreTests
-
-
-    @pytest.mark.asyncio
-    class TestMyStore(StoreTests):
-        @pytest.fixture(autouse=True)
-        def a_new_queue(self):
-            self.name = secrets.token_hex(4)
-
-        def open(self, seats, lease_s):
-            return MyStore(self.name, seats, lease_s=lease_s)
-
-``open`` gives a store on this test's queue. A test opens several on the same
-rows, as several calls would, and some with a short lease to see it run out.
+``open`` gives a store, not opened yet. A test opens several on the same queue, as
+several backend workers would.
 """
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
+import secrets
 import time
 
-from ._store import LEASE_S, PERSON_S, Call, Person, Place, Store
-
-SEATED = ("seated", 0)
-SHORT_S = 0.3
+from ._hours import Hours
+from ._store import Call, Rules, Store
 
 
-def at(place: Place) -> tuple[str, int]:
-    return place.state, place.position
+def opens_soon(now: float | None = None) -> Hours:
+    """Closed now, and opening in three hours for one minute, every day (UTC)."""
+    t = time.gmtime((now or time.time()) + 3 * 3600)
+    end = t.tm_hour * 60 + t.tm_min + 1
+    closes = "24:00" if end >= 24 * 60 else f"{end // 60:02}:{end % 60:02}"
+    window = [(f"{t.tm_hour:02}:{t.tm_min:02}", closes)]
+    return Hours(
+        dict.fromkeys(("mon", "tue", "wed", "thu", "fri", "sat", "sun"), window)
+    )
 
 
 class StoreTests:
-    def open(self, seats: int, lease_s: float) -> Store:
+    def open(self, name: str, rules: Rules) -> Store:
         raise NotImplementedError
 
-    def _open(self, seats: int, lease_s: float = LEASE_S) -> contextlib.aclosing[Store]:
-        return contextlib.aclosing(self.open(seats, lease_s))
+    async def _new(self, seats: int = 1, **rules: object) -> Store:
+        store = self.open(f"q-{secrets.token_hex(4)}", Rules(seats=seats, **rules))  # type: ignore[arg-type]
+        await store.open()
+        return store
 
     async def test_seats_go_out_in_order_and_the_line_moves_up(self) -> None:
-        async with self._open(1) as store:
-            assert at(await store.step(Call("a"), "ta", join=True)) == SEATED
-            assert at(await store.step(Call("b"), "tb", join=True)) == ("waiting", 1)
-            assert at(await store.step(Call("c"), "tc", join=True)) == ("waiting", 2)
-            assert await store.leave("a", "ta")
+        store = await self._new(1)
+        try:
+            assert (await store.join(Call("a"), "token-a1")).action == "seat"
+            b = await store.join(Call("b"), "token-b1")
+            c = await store.join(Call("c"), "token-c1")
+            assert (b.action, b.position, c.position) == ("say", 1, 2)
+            assert await store.leave("a", "token-a1")
             # The free seat is b's, even when c asks first.
-            assert at(await store.step(Call("c"), "tc")) == ("waiting", 2)
-            assert at(await store.step(Call("b"), "tb")) == SEATED
-            assert at(await store.step(Call("c"), "tc")) == ("waiting", 1)
-
-    async def test_twenty_calls_at_once_never_take_more_than_the_seats(self) -> None:
-        stores = [self.open(3, LEASE_S) for _ in range(20)]
-        places = await asyncio.gather(
-            *(s.step(Call(str(n)), "t", join=True) for n, s in enumerate(stores))
-        )
-        for store in stores:
+            assert (await store.beat("c", "token-c1")).position == 2
+            assert (await store.beat("b", "token-b1")).action == "seat"
+            assert (await store.beat("c", "token-c1")).position == 1
+        finally:
             await store.aclose()
-        assert sum(at(p) == SEATED for p in places) == 3
-        line = sorted(p.position for p in places if at(p) != SEATED)
-        assert line == list(range(1, 18))
 
-    async def test_a_dead_call_loses_its_seat_and_a_dead_waiter_its_place(self) -> None:
-        async with self._open(1, SHORT_S) as dying, self._open(1) as store:
-            await dying.step(Call("dead"), "t", join=True)
-            await dying.step(Call("dead-waiter"), "t", join=True)
-            assert at(await store.step(Call("b"), "tb", join=True)) == ("waiting", 2)
-            await asyncio.sleep(2 * SHORT_S)
-            assert [e.call.id for e in await store.entries()] == ["b"]
-            assert at(await store.step(Call("b"), "tb")) == SEATED
-            assert [e.call.id for e in await store.entries()] == ["b"]
+    async def test_twenty_at_once_never_take_more_than_the_seats(self) -> None:
+        stores = [await self._new(3)]
+        name = stores[0].name
+        stores += [self.open(name, Rules(seats=3)) for _ in range(4)]
+        for store in stores[1:]:
+            await store.open()
+        try:
+            answers = await asyncio.gather(
+                *(stores[n % 5].join(Call(str(n)), f"token-{n:04}") for n in range(20))
+            )
+            assert sum(a.action == "seat" for a in answers) == 3
+            assert sorted(a.position for a in answers if a.action != "seat") == list(
+                range(1, 18)
+            )
+        finally:
+            for store in stores:
+                await store.aclose()
 
-    async def test_a_live_call_whose_lease_ran_out_keeps_talking(self) -> None:
-        async with self._open(1, SHORT_S) as late, self._open(1) as store:
-            await late.step(Call("a"), "ta", join=True)
-            await asyncio.sleep(2 * SHORT_S)
-            assert at(await store.step(Call("b"), "tb", join=True)) == SEATED
-            assert at(await store.step(Call("a"), "ta", seated=True)) == SEATED
-            # One too many now, so nobody else gets in until both have left.
-            assert at(await store.step(Call("c"), "tc", join=True)) == ("waiting", 1)
-            await store.leave("a", "ta")
-            assert at(await store.step(Call("c"), "tc")) == ("waiting", 1)
-            await store.leave("b", "tb")
-            assert at(await store.step(Call("c"), "tc")) == SEATED
+    async def test_a_late_call_keeps_what_it_had(self) -> None:
+        store = await self._new(1, lease_s=0.2)
+        try:
+            assert (await store.join(Call("a"), "token-a1")).action == "seat"
+            await asyncio.sleep(0.3)
+            # Someone else's step drops the late call...
+            assert (await store.join(Call("b"), "token-b1")).action == "seat"
+            # ...but a live conversation is never cut: it comes back seated.
+            assert (await store.beat("a", "token-a1")).action == "seat"
+        finally:
+            await store.aclose()
 
-    async def test_a_restarted_job_keeps_its_place_and_the_old_one_cannot_free_it(
+    async def test_a_restarted_job_takes_the_call_over(self) -> None:
+        store = await self._new(0)
+        try:
+            await store.join(Call("a"), "token-old")
+            assert (await store.join(Call("a"), "token-new")).position == 1
+            assert (await store.beat("a", "token-old")).reason == "replaced"
+            assert not await store.leave("a", "token-old")
+        finally:
+            await store.aclose()
+
+    async def test_a_callback_keeps_its_place_and_holds_a_seat(self) -> None:
+        store = await self._new(1, offer_callback_after=0)
+        try:
+            await store.join(Call("a"), "token-a1")
+            offer = await store.join(Call("b", number="+15550000202"), "token-b1")
+            assert offer.action == "offer_callback"
+            booked = (await store.book_callback("b", "token-b1")).callback_id
+            await store.leave("b", "token-b1")  # off the line: it may ring
+            assert booked is not None
+            await store.join(Call("c", number="+15550000303"), "token-c1")
+            assert (await store.beat("c", "token-c1")).position == 2
+            await store.leave("a", "token-a1")
+            (picked,) = await store.sweep()
+            assert picked.call.number == "+15550000202"
+            assert (await store.beat("c", "token-c1")).action != "seat"
+            assert (
+                await store.join(Call("job-2"), "token-j1", callback_id=booked)
+            ).action == "seat"
+            assert (await store.entries())[0].call.number == "+15550000202"
+        finally:
+            await store.aclose()
+
+    async def test_a_missed_callback_is_tried_again_then_given_up(self) -> None:
+        store = await self._new(
+            1, offer_callback_after=0, callback_tries=2, callback_retry_s=0
+        )
+        try:
+            await store.join(Call("a"), "token-a1")
+            await store.join(Call("b", number="+15550000202"), "token-b1")
+            assert await store.book_callback("b", "token-b1") is not None
+            await store.leave("b", "token-b1")  # off the line: it may ring
+            await store.leave("a", "token-a1")
+            for _ in range(2):
+                (picked,) = await store.sweep()
+                await store.missed(picked, "no answer")
+            assert await store.sweep() == []
+            events = [e.event for e in await store.outbox(100)]
+            assert events.count("call.callback_missed") == 2
+        finally:
+            await store.aclose()
+
+    async def test_each_event_goes_to_one_worker(self) -> None:
+        store = await self._new(5)
+        other = self.open(store.name, Rules(seats=5))
+        await other.open()
+        try:
+            for n in range(6):
+                await store.join(Call(str(n)), f"token-{n:04}")
+            first, second = await asyncio.gather(store.outbox(100), other.outbox(100))
+            ids = [e.id for e in first + second]
+            assert len(ids) == len(set(ids)) == 6  # 5 seated, 1 waiting
+        finally:
+            await store.aclose()
+            await other.aclose()
+
+    async def test_closed_a_caller_books_for_opening_and_it_rings_once_open(
         self,
     ) -> None:
-        async with self._open(1) as store:
-            await store.step(Call("a"), "ta", join=True)
-            await store.step(Call("b"), "old", join=True)
-            await store.step(Call("c"), "tc", join=True)
-            assert at(await store.step(Call("b"), "new", join=True)) == ("waiting", 1)
-            assert at(await store.step(Call("b"), "old")) == ("replaced", 0)
-            assert not await store.leave("b", "old")
-            assert at(await store.step(Call("b"), "new")) == ("waiting", 1)
+        store = await self._new(1, hours=opens_soon())
+        try:
+            offer = await store.join(Call("a", number="+15550000101"), "token-a1")
+            assert (offer.action, offer.reason) == ("offer_callback", "closed")
+            assert offer.text.startswith("We are closed right now.")
+            # Still choosing: it waits, it is not turned away.
+            assert (await store.beat("a", "token-a1")).action == "wait"
+            booked = await store.book_callback("a", "token-a1")
+            await store.leave("a", "token-a1")  # off the line: it may ring
+            assert booked.callback_id is not None
+            assert await store.sweep() == []
+            await store.change_rules(hours=None)
+            (picked,) = await store.sweep()
+            assert picked.call.number == "+15550000101"
+        finally:
+            await store.aclose()
 
-    async def test_a_waiting_call_that_stalled_gets_its_own_place_back(self) -> None:
-        async with self._open(1, SHORT_S) as late, self._open(1) as store:
-            await store.step(Call("a"), "ta", join=True)
-            before = await late.step(Call("b"), "tb", join=True)
-            await asyncio.sleep(2 * SHORT_S)
-            assert at(await store.step(Call("c"), "tc", join=True)) == ("waiting", 1)
-            again = await store.step(Call("b"), "tb", since=before.joined_at)
-            assert at(again) == ("waiting", 1)
-            assert at(await store.step(Call("c"), "tc")) == ("waiting", 2)
+    async def test_closed_with_no_callbacks_it_says_so_and_ends(self) -> None:
+        store = await self._new(1, hours=Hours({}))
+        try:
+            answer = await store.join(Call("a"), "token-a1", offer=False)
+            assert (answer.action, answer.reason) == ("end", "closed")
+            assert answer.text == "We are closed right now."
+            assert await store.entries() == []
+        finally:
+            await store.aclose()
 
-    async def test_entries_list_the_seated_then_the_line(self) -> None:
-        async with self._open(1) as store:
-            calls = [
-                Call(name, f"room-{name}", f"sip-{name}", "John Doe", "+14165550100")
-                for name in "abc"
+    async def test_letting_the_closed_offer_go_ends_the_call(self) -> None:
+        store = await self._new(1, hours=opens_soon())
+        try:
+            await store.join(Call("a", number="+15550000101"), "token-a1")
+            await store.decline("a", "token-a1")
+            answer = await store.beat("a", "token-a1")
+            assert (answer.action, answer.reason) == ("end", "closed")
+        finally:
+            await store.aclose()
+
+    async def test_callers_waiting_at_closing_time_are_still_served(self) -> None:
+        store = await self._new(1)
+        try:
+            await store.join(Call("a"), "token-a1")
+            assert (await store.join(Call("b"), "token-b1")).action == "say"
+            await store.change_rules(hours=Hours({}))
+            await store.leave("a", "token-a1")
+            assert (await store.beat("b", "token-b1")).action == "seat"
+        finally:
+            await store.aclose()
+
+    async def test_a_keyed_number_is_rung_and_a_blocked_one_is_refused(self) -> None:
+        store = await self._new(
+            0, offer_callback_after=0, blocked_numbers=("+18253603702",)
+        )
+        try:
+            await store.join(Call("a", number="+15550000101"), "token-a1")
+            refused = await store.book_callback("a", "token-a1", "8253603702")
+            assert (refused.callback_id, refused.reason) == (None, "blocked")
+            bad = await store.book_callback("a", "token-a1", "123")
+            assert bad.reason == "invalid"
+            made = await store.book_callback("a", "token-a1", "6475550199")
+            assert made.callback_id is not None and made.number == "+16475550199"
+            (booked,) = await store.callbacks()
+            assert booked.call.number == "+16475550199"
+        finally:
+            await store.aclose()
+
+    async def test_hours_and_blocked_numbers_change_while_it_runs(self) -> None:
+        store = await self._new(1)
+        try:
+            hours = Hours.weekdays("09:00", "17:00", timezone="America/Toronto")
+            rules = await store.change_rules(hours=hours, blocked_numbers=("+1900*",))
+            assert rules.hours == hours
+            assert rules.blocked_numbers == ("+1900*",)
+            assert (await store.change_rules(hours=None)).hours is None
+        finally:
+            await store.aclose()
+
+    # ---- what the Dec 31 review asked for ----
+
+    async def _count(self, store: Store, table: str) -> int:
+        async with store.tx() as tx:
+            (row,) = await tx.rows(
+                f"SELECT count(*) AS n FROM shipvoice_queue_{table} WHERE queue = ?",
+                store.name,
+            )
+        return int(row["n"])
+
+    async def test_closed_a_callback_for_opening_does_not_hold_back_a_live_caller(
+        self,
+    ) -> None:
+        store = await self._new(1, offer_callback_after=0)
+        try:
+            await store.join(Call("a"), "token-a1")  # has the seat
+            await store.join(Call("c", number="+14165550101"), "token-c1")
+            assert (await store.book_callback("c", "token-c1")).callback_id
+            await store.join(Call("b"), "token-b1")  # behind c's callback
+            await store.change_rules(hours=opens_soon())  # closes; b is still served
+            await store.leave("a", "token-a1")
+            assert (await store.beat("b", "token-b1")).action == "seat"
+        finally:
+            await store.aclose()
+
+    async def test_a_missed_callback_rests_before_it_rings_again(self) -> None:
+        store = await self._new(1, offer_callback_after=0, callback_retry_s=600)
+        try:
+            await store.join(Call("a"), "token-a1")
+            await store.join(Call("b", number="+14165550102"), "token-b1")
+            await store.book_callback("b", "token-b1")
+            await store.leave("b", "token-b1")  # off the line: it may ring
+            await store.join(Call("c"), "token-c1")
+            await store.leave("a", "token-a1")
+            (picked,) = await store.sweep()
+            await store.missed(picked, "busy")
+            assert await store.sweep() == []  # not straight back to a busy line
+            # Resting, it does not keep the next live caller from a free seat.
+            assert (await store.beat("c", "token-c1")).action == "seat"
+        finally:
+            await store.aclose()
+
+    async def test_a_number_from_another_country_is_refused(self) -> None:
+        store = await self._new(0, offer_callback_after=0)
+        try:
+            await store.join(Call("a", number="+14165550103"), "token-a1")
+            for keyed in ("00882123456789", "+442071234567"):
+                refused = await store.book_callback("a", "token-a1", keyed)
+                assert (refused.callback_id, refused.reason) == (None, "blocked")
+            await store.change_rules(callback_countries=("1", "44"))
+            assert (
+                await store.book_callback("a", "token-a1", "+442071234567")
+            ).callback_id
+        finally:
+            await store.aclose()
+
+    async def test_pressing_again_changes_the_number_once(self) -> None:
+        store = await self._new(0, offer_callback_after=0)
+        try:
+            await store.join(Call("a", number="+14165550104"), "token-a1")
+            first = await store.book_callback(
+                "a", "token-a1"
+            )  # the caller ID, on the 1
+            changed = await store.book_callback("a", "token-a1", "6475550199")
+            assert (changed.callback_id, changed.reason) == (
+                first.callback_id,
+                "changed",
+            )
+            again = await store.book_callback("a", "token-a1", "6475550199")
+            assert (again.callback_id, again.reason) == (first.callback_id, "")
+            (booked,) = await store.callbacks()
+            assert booked.call.number == "+16475550199"
+            events = [e.event for e in await store.outbox(100)]
+            assert events.count("call.callback_changed") == 1
+            assert (
+                await store.book_callback("a", "wrong-token", "6475550100")
+            ).reason == "gone"
+        finally:
+            await store.aclose()
+
+    async def test_one_callback_a_number(self) -> None:
+        store = await self._new(0, offer_callback_after=0)
+        try:
+            for name in ("a", "b"):
+                await store.join(Call(name, number="+14165550105"), f"token-{name}1")
+            first = await store.book_callback("a", "token-a1")
+            second = await store.book_callback("b", "token-b1")
+            assert (second.callback_id, second.reason) == (first.callback_id, "already")
+            assert len(await store.callbacks()) == 1
+            assert await store.entries() == []  # b left the line all the same
+        finally:
+            await store.aclose()
+
+    async def test_a_number_blocked_after_booking_is_not_rung(self) -> None:
+        store = await self._new(0, offer_callback_after=0)
+        try:
+            await store.join(Call("a", number="+14165550106"), "token-a1")
+            await store.book_callback("a", "token-a1")
+            await store.leave("a", "token-a1")  # off the line: it may ring
+            await store.change_rules(seats=1, blocked_numbers=("+1416555*",))
+            assert await store.sweep() == []
+            assert await store.callbacks() == []
+            missed = [
+                e for e in await store.outbox(100) if e.event == "call.callback_missed"
             ]
-            for call in calls:
-                await store.step(call, "t", join=True)
-            entries = await store.entries()
-        assert [e.call for e in entries] == calls
-        places = [(e.state, e.position) for e in entries]
-        assert places == [SEATED, ("waiting", 1), ("waiting", 2)]
-        first, second, _ = entries
-        assert first.seated_at and first.seated_at >= first.joined_at
-        assert second.seated_at is None
+            assert missed[0].payload["reason"] == "blocked"
+        finally:
+            await store.aclose()
 
-    async def test_who_a_teammate_talks_to_is_noted_and_ages_out(self) -> None:
-        async with self._open(1) as store:
-            now = time.time()
-            ringing = Person(Call("a"), "Kai", "ringing", now)
-            talking = Person(Call("b", name="John Doe"), "Kai", "with_person", now - 60)
-            forgotten = Person(Call("c"), "Kai", "with_person", now - PERSON_S - 1)
-            for person in (ringing, talking, forgotten):
-                await store.set_person(person.call.id, person)
-            assert await store.people() == [talking, ringing]
-            await store.set_person("a", None)
-            assert await store.people() == [talking]
+    async def test_a_key_gives_a_closed_caller_more_time(self) -> None:
+        store = await self._new(1, hours=opens_soon())
+        try:
+            await store.join(Call("a", number="+14165550109"), "token-a1")
+            async with store.tx() as tx:  # the offer was made 59 s ago
+                await tx.run(
+                    "UPDATE shipvoice_queue_calls SET offered_at = ? WHERE queue = ?",
+                    tx.now - 59, store.name,
+                )  # fmt: skip
+            assert (await store.beat("a", "token-a1", keyed=True)).action == "wait"
+            async with store.tx() as tx:
+                (row,) = await tx.rows(
+                    "SELECT offered_at FROM shipvoice_queue_calls WHERE queue = ?",
+                    store.name,
+                )
+                assert tx.now - row["offered_at"] < 5
+        finally:
+            await store.aclose()
+
+    async def test_closed_for_weeks_no_callback_is_promised(self) -> None:
+        store = await self._new(1, hours=Hours({}))  # no opening in sight
+        try:
+            answer = await store.join(Call("a", number="+14165550107"), "token-a1")
+            assert (answer.action, answer.reason) == ("end", "closed")
+        finally:
+            await store.aclose()
+
+    async def test_a_worker_that_cannot_dial_leaves_callbacks_alone(self) -> None:
+        store = await self._new(0, offer_callback_after=0)
+        try:
+            await store.join(Call("a", number="+14165550108"), "token-a1")
+            await store.book_callback("a", "token-a1")
+            await store.change_rules(seats=1)
+            assert await store.sweep(pick=False) == []
+            (booked,) = await store.callbacks()
+            assert (booked.state, booked.tries) == ("pending", 0)
+        finally:
+            await store.aclose()
+
+    async def test_what_is_over_is_deleted_after_the_rules_keep_it(self) -> None:
+        store = await self._new(1, offer_callback_after=0, keep_s=0)
+        try:
+            await store.join(Call("a"), "token-a1")
+            await store.leave("a", "token-a1")
+            for event in await store.outbox(100):
+                await store.sent(event, True)
+            await store.join(Call("b"), "token-b1")  # still on the line: kept
+            await asyncio.sleep(0.05)
+            store._purged = 0.0  # due now, not in a minute
+            await store.sweep()
+            assert [e.call.id for e in await store.entries()] == ["b"]
+            assert await self._count(store, "calls") == 1
+            sent = await self._count(store, "outbox")
+            assert sent == len(await store.outbox(100)) + 0  # only b's, not yet sent
+        finally:
+            await store.aclose()
+
+    async def test_a_worker_claims_a_few_events_at_a_time(self) -> None:
+        store = await self._new(20)
+        other = self.open(store.name, Rules(seats=20))
+        await other.open()
+        try:
+            for n in range(12):
+                await store.join(Call(str(n)), f"token-{n:04}")
+            first = await store.outbox()
+            second = await other.outbox()
+            assert len(first) == 5 and len(second) == 5
+            assert not {e.id for e in first} & {e.id for e in second}
+        finally:
+            await store.aclose()
+            await other.aclose()
+
+    async def test_a_callback_waits_until_its_call_hangs_up(self) -> None:
+        store = await self._new(1, offer_callback_after=0)
+        try:
+            await store.join(Call("a"), "token-a1")
+            await store.join(Call("b", number="+14165550113"), "token-b1")
+            await store.book_callback(
+                "b", "token-b1"
+            )  # the 1: the read-back still plays
+            await store.leave("a", "token-a1")  # a seat is free
+            assert await store.sweep() == []  # not while b is still on the line
+            assert (await store.beat("b", "token-b1")).action == "end"  # still holds it
+            assert await store.sweep() == []
+            await store.leave("b", "token-b1")
+            (picked,) = await store.sweep()
+            assert picked.call.number == "+14165550113"
+        finally:
+            await store.aclose()
+
+    async def test_a_callback_whose_agent_died_rings_once_the_lease_is_gone(
+        self,
+    ) -> None:
+        store = await self._new(1, offer_callback_after=0, lease_s=0.2)
+        try:
+            await store.join(Call("a"), "token-a1")
+            await store.join(Call("b", number="+14165550114"), "token-b1")
+            await store.book_callback("b", "token-b1")
+            await store.leave("a", "token-a1")
+            assert await store.sweep() == []
+            await asyncio.sleep(0.3)  # no beat, no hang-up: the agent is gone
+            (picked,) = await store.sweep()
+            assert picked.call.number == "+14165550114"
+        finally:
+            await store.aclose()
+
+    async def test_a_room_that_closes_lets_its_callback_ring(self) -> None:
+        store = await self._new(1, offer_callback_after=0)
+        try:
+            await store.join(Call("a"), "token-a1")
+            await store.join(Call("b", "room-b", number="+14165550115"), "token-b1")
+            await store.book_callback("b", "token-b1")
+            await store.leave("a", "token-a1")
+            await store.room_closed("room-b")
+            (picked,) = await store.sweep()
+            assert picked.call.number == "+14165550115"
+        finally:
+            await store.aclose()

@@ -1,8 +1,9 @@
-"""QueueTask in a real AgentSession, over a room that is not there."""
+"""QueueTask in a real AgentSession, over a room that is not there, asking a real store."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from types import SimpleNamespace
 from typing import Any
@@ -10,10 +11,10 @@ from typing import Any
 import pytest
 from livekit import rtc
 from livekit.agents import Agent, AgentSession
-from livekit.agents.voice import io
 
-from shipvoice.queue import Queue, QueueTask, _queue, _task
-from shipvoice.queue._store import Call, SQLiteStore
+from shipvoice.queue import Call, QueueTask, Rules, _task
+from shipvoice.queue._store import SQLiteStore
+from shipvoice.queue.testing import opens_soon
 
 
 class Room(rtc.EventEmitter):
@@ -27,19 +28,27 @@ class Room(rtc.EventEmitter):
         gone = self.remote_participants.pop(identity)
         self.emit("participant_disconnected", gone)
 
+    def press(self, digit: str) -> None:
+        caller = self.remote_participants["sip_1"]
+        self.emit(
+            "sip_dtmf_received",
+            SimpleNamespace(digit=digit, code=1, participant=caller),
+        )
+
 
 class Job:
     """The part of a JobContext the queue uses."""
 
-    def __init__(self) -> None:
+    def __init__(self, metadata: str = "") -> None:
         self.caller = SimpleNamespace(
             identity="sip_1",
             name="John Doe",
             attributes={"sip.phoneNumber": "+14165550134"},
         )
-        self.job = SimpleNamespace(id="job-1")
+        self.job = SimpleNamespace(id="job-1", metadata=metadata)
         self.room = Room(self.caller)
         self.on_shutdown: list[Any] = []
+        self.deleted = False
 
     def is_fake_job(self) -> bool:
         return False
@@ -49,6 +58,9 @@ class Job:
 
     def add_shutdown_callback(self, callback: Any) -> None:
         self.on_shutdown.append(callback)
+
+    async def delete_room(self) -> None:
+        self.deleted = True
 
     async def shut_down(self) -> None:
         for callback in self.on_shutdown:
@@ -68,16 +80,57 @@ class Player:
         Player.playing -= 1
 
 
+class StoreAPI:
+    """The four calls QueueTask makes, answered by a store in this process."""
+
+    def __init__(self, store: SQLiteStore) -> None:
+        self.store = store
+        self.gone: list[str] = []
+        self.keyed: list[bool] = []
+
+    async def join(self, queue: str, token: str, **c: Any) -> dict[str, Any]:
+        call = Call(c["call_id"], c["room"], c["identity"], c["name"], c["number"])
+        return (await self.store.join(call, token, callback_id=c["callback_id"])).json()
+
+    async def beat(
+        self, queue: str, call_id: str, token: str, keyed: bool = False
+    ) -> dict[str, Any]:
+        self.keyed.append(keyed)
+        return (await self.store.beat(call_id, token, keyed=keyed)).json()
+
+    async def callback(
+        self,
+        queue: str,
+        call_id: str,
+        token: str,
+        accepted: bool,
+        number: str | None = None,
+    ) -> dict[str, Any]:
+        if not accepted:
+            await self.store.decline(call_id, token)
+            return {"booked": False}
+        made = await self.store.book_callback(call_id, token, number)
+        return {
+            "booked": made.callback_id is not None,
+            "callback_id": made.callback_id,
+            "reason": made.reason,
+        }
+
+    async def left(self, queue: str, call_id: str, token: str, reason: str) -> None:
+        self.gone.append(call_id)
+        await self.store.leave(call_id, token, reason)
+
+
 class FrontDesk(Agent):
-    def __init__(self, queue: Queue) -> None:
+    def __init__(self, api: StoreAPI) -> None:
         super().__init__(instructions="Greet callers.")
-        self.queue = queue
+        self.api = api
         self.wait: QueueTask | None = None
         self.answer: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         self.music_at_answer = -1
 
     async def on_enter(self) -> None:
-        self.wait = QueueTask(self.queue)
+        self.wait = QueueTask("front-desk", api=self.api, press_wait=1)  # type: ignore[arg-type]
         try:
             got = await self.wait
         except BaseException as error:
@@ -93,37 +146,20 @@ def job(monkeypatch) -> Job:
     Player.playing = 0
     monkeypatch.setattr(_task, "get_job_context", lambda: made)
     monkeypatch.setattr(_task, "BackgroundAudioPlayer", Player)
-    monkeypatch.setattr(_task, "POLL_S", 0.02)
-    monkeypatch.setattr(_queue, "RENEW_S", 0.02)
+    monkeypatch.setattr(_task, "BEAT_S", 0.02)
     return made
 
 
-@pytest.fixture
-def told(monkeypatch) -> list[tuple[str, dict[str, Any]]]:
-    events: list[tuple[str, dict[str, Any]]] = []
-    monkeypatch.setattr(
-        _queue.Webhooks, "emit", lambda self, event, **f: events.append((event, f))
-    )
-    return events
+async def backend(tmp_path, **rules: Any) -> StoreAPI:
+    rules.setdefault("seats", 1)
+    store = SQLiteStore("front-desk", Rules(**rules), tmp_path / "q.db")
+    await store.open()
+    return StoreAPI(store)
 
 
-@pytest.fixture
-def queue(tmp_path) -> Queue:
-    return Queue("front-desk", seats=1, url=f"sqlite:///{tmp_path / 'q.db'}")
-
-
-async def fill(queue: Queue) -> SQLiteStore:
+async def fill(api: StoreAPI) -> None:
     """Somebody else has the only seat."""
-    store = SQLiteStore(queue.name, 1, _path(queue))
-    await store.step(Call("other"), "t", join=True)
-    return store
-
-
-def _path(queue: Queue) -> Any:
-    from pathlib import Path
-
-    assert queue.url
-    return Path(queue.url.removeprefix("sqlite:///"))
+    assert (await api.store.join(Call("other"), "token-other")).action == "seat"
 
 
 async def until(check: Any) -> None:
@@ -133,287 +169,292 @@ async def until(check: Any) -> None:
         await asyncio.sleep(0.01)
 
 
-async def states(queue: Queue) -> dict[str, str]:
-    store = SQLiteStore(queue.name, 1, _path(queue))
-    return {e.call.id: e.state for e in await store.entries()}
+async def states(api: StoreAPI) -> dict[str, str]:
+    return {e.call.id: e.state for e in await api.store.entries()}
 
 
-async def test_a_free_seat_is_taken_at_once_and_kept(job, queue, told):
+async def test_a_free_seat_is_taken_at_once_and_kept(job, tmp_path):
+    api = await backend(tmp_path)
     async with AgentSession() as session:
-        await session.start(agent := FrontDesk(queue))
+        await session.start(agent := FrontDesk(api))
         assert await asyncio.wait_for(agent.answer, 5) is True
         assert agent.wait and agent.wait.outcome == "seated"
         assert Player.playing == 0
-        assert await states(queue) == {"job-1": "seated"}
+        await asyncio.sleep(0.1)  # beats keep it
+        assert await states(api) == {"job-1": "seated"}
     await job.shut_down()
-    assert await states(queue) == {}
-    assert [event for event, _ in told] == ["call.seated", "call.left"]
-    assert told[0][1]["caller"] == {
-        "identity": "sip_1",
-        "name": "John Doe",
-        "number": "+14165550134",
-    }
-    assert told[1][1]["reason"] == "finished"
+    assert await states(api) == {}
+    assert api.gone == ["job-1"]
 
 
-async def test_a_caller_holds_until_the_seat_is_free(job, queue, told):
-    other = await fill(queue)
+async def test_a_caller_holds_until_the_seat_is_free(job, tmp_path):
+    api = await backend(tmp_path)
+    await fill(api)
     async with AgentSession() as session:
-        await session.start(agent := FrontDesk(queue))
+        await session.start(agent := FrontDesk(api))
         await until(lambda: Player.playing == 1)
         assert not agent.answer.done()
         assert isinstance(session.current_agent, QueueTask)
-        await other.leave("other", "t")
+        await api.store.leave("other", "token-other")
         assert await asyncio.wait_for(agent.answer, 5) is True
         # The music is off before the agent greets.
         assert agent.music_at_answer == 0
         assert session.current_agent is agent
     await job.shut_down()
-    assert [event for event, _ in told] == ["call.waiting", "call.seated", "call.left"]
-    assert told[0][1]["position"] == 1
 
 
-async def test_hanging_up_on_hold_is_false_and_frees_the_place(job, queue, told):
-    await fill(queue)
+async def test_hanging_up_on_hold_is_false_and_frees_the_place(job, tmp_path):
+    api = await backend(tmp_path)
+    await fill(api)
     async with AgentSession() as session:
-        await session.start(agent := FrontDesk(queue))
+        await session.start(agent := FrontDesk(api))
         await until(lambda: Player.playing == 1)
         job.room.hang_up()
         assert await asyncio.wait_for(agent.answer, 5) is False
         assert agent.wait and agent.wait.outcome == "hung_up"
     await job.shut_down()
-    assert await states(queue) == {"other": "seated"}
-    assert told[-1][0] == "call.left" and told[-1][1]["reason"] == "hung_up"
+    assert await states(api) == {"other": "seated"}
+    assert api.gone == ["job-1"]
 
 
-async def test_a_session_that_closes_on_hold_does_not_raise(job, queue):
-    await fill(queue)
+async def test_a_session_that_closes_on_hold_does_not_raise(job, tmp_path):
+    api = await backend(tmp_path)
+    await fill(api)
     session = AgentSession()
-    await session.start(agent := FrontDesk(queue))
+    await session.start(agent := FrontDesk(api))
     await until(lambda: Player.playing == 1)
     await asyncio.wait_for(session.aclose(), 5)
     assert await asyncio.wait_for(agent.answer, 5) is False
     await job.shut_down()
     assert Player.playing == 0
-    assert await states(queue) == {"other": "seated"}
+    assert await states(api) == {"other": "seated"}
 
 
-async def test_hanging_up_mid_call_frees_the_seat_before_the_job_ends(job, queue):
+async def test_hanging_up_mid_call_frees_the_seat_before_the_job_ends(job, tmp_path):
+    api = await backend(tmp_path)
     async with AgentSession() as session:
-        await session.start(agent := FrontDesk(queue))
+        await session.start(agent := FrontDesk(api))
         assert await asyncio.wait_for(agent.answer, 5) is True
         job.room.hang_up()
 
         async def free() -> bool:
-            return await states(queue) == {}
+            return await states(api) == {}
 
         await until(free)
-        await asyncio.sleep(0.1)  # and no renewal puts it back
-        assert await states(queue) == {}
+        await asyncio.sleep(0.1)  # and no beat puts it back
+        assert await states(api) == {}
     await job.shut_down()
+    assert api.gone == ["job-1"]
 
 
-async def test_someone_else_leaving_the_room_changes_nothing(job, queue):
-    job.room.remote_participants["kai"] = SimpleNamespace(identity="kai")
+async def test_pressing_1_books_the_callback_and_ends_the_call(job, tmp_path):
+    api = await backend(tmp_path, offer_callback_after=0)
+    await fill(api)
     async with AgentSession() as session:
-        await session.start(agent := FrontDesk(queue))
+        await session.start(agent := FrontDesk(api))
+        await until(lambda: Player.playing == 1)
+        await asyncio.sleep(0.1)
+        job.room.press("1")
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        assert agent.wait and agent.wait.outcome == "callback"
+    await job.shut_down()
+    assert job.deleted
+    (booked,) = await api.store.callbacks()
+    assert booked.call.number == "+14165550134" and booked.state == "pending"
+    # One "left", after the goodbye: it is what lets the callback ring.
+    assert api.gone == ["job-1"]
+
+
+async def test_not_pressing_keeps_the_caller_waiting(job, tmp_path):
+    api = await backend(tmp_path, offer_callback_after=0)
+    await fill(api)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(api))
+        await asyncio.sleep(1.3)  # press_wait is one second
+        assert not agent.answer.done()
+        assert await states(api) == {"other": "seated", "job-1": "waiting"}
+        await api.store.leave("other", "token-other")
         assert await asyncio.wait_for(agent.answer, 5) is True
-        job.room.hang_up("kai")
-        await asyncio.sleep(0.05)
-        assert await states(queue) == {"job-1": "seated"}
     await job.shut_down()
 
 
-async def test_a_full_line_and_a_long_wait_end_the_hold(job, queue, told):
-    await fill(queue)
-    queue.max_waiting = 0
+async def test_a_full_line_is_false_with_the_caller_still_there(job, tmp_path):
+    api = await backend(tmp_path, max_waiting=0)
+    await fill(api)
     async with AgentSession() as session:
-        await session.start(agent := FrontDesk(queue))
+        await session.start(agent := FrontDesk(api))
         assert await asyncio.wait_for(agent.answer, 5) is False
         assert agent.wait and agent.wait.outcome == "full"
-        queue.max_waiting, queue.max_wait = 5, 0.1
-        session.update_agent(second := FrontDesk(queue))
-        assert await asyncio.wait_for(second.answer, 5) is False
-        assert second.wait and second.wait.outcome == "timed_out"
-        assert Player.playing == 0
+        assert not job.deleted
     await job.shut_down()
-    assert [event for event, _ in told] == ["queue.full", "call.waiting", "call.left"]
-    assert told[-1][1]["reason"] == "timed_out"
+    assert api.gone == []
 
 
-async def test_a_second_agent_in_the_call_finds_the_seat_it_has(job, queue):
+async def test_the_callback_the_backend_rang_gets_its_seat(monkeypatch, tmp_path):
+    api = await backend(tmp_path, offer_callback_after=0)
+    await fill(api)
+    await api.store.join(Call("b", number="+14165550134"), "token-b1")
+    booked = (await api.store.book_callback("b", "token-b1")).callback_id
+    await api.store.leave("b", "token-b1")  # off the line: it may ring
+    await api.store.leave("other", "token-other")
+    (picked,) = await api.store.sweep()
+    made = Job(metadata=json.dumps({"shipvoice_queue_callback": booked}))
+    Player.playing = 0
+    monkeypatch.setattr(_task, "get_job_context", lambda: made)
+    monkeypatch.setattr(_task, "BackgroundAudioPlayer", Player)
+    monkeypatch.setattr(_task, "BEAT_S", 0.02)
     async with AgentSession() as session:
-        await session.start(agent := FrontDesk(queue))
+        await session.start(agent := FrontDesk(api))
         assert await asyncio.wait_for(agent.answer, 5) is True
-        session.update_agent(second := FrontDesk(queue))
-        assert await asyncio.wait_for(second.answer, 5) is True
-        assert await states(queue) == {"job-1": "seated"}
-    await job.shut_down()
+        assert Player.playing == 0
+    await made.shut_down()
+    assert picked.id == booked
 
 
-async def test_a_store_that_fails_ends_no_call_and_lets_nobody_in(
-    job, queue, monkeypatch
-):
-    down = True
-    real = SQLiteStore.step
-
-    async def step(self: Any, *args: Any, **kwargs: Any) -> Any:
-        if down:
-            raise ConnectionError("redis://:secret@host")
-        return await real(self, *args, **kwargs)
-
-    monkeypatch.setattr(SQLiteStore, "step", step)
+async def test_console_has_no_line_so_it_has_a_seat(job, tmp_path, monkeypatch):
+    monkeypatch.setattr(job, "is_fake_job", lambda: True)
+    api = await backend(tmp_path, seats=0)
     async with AgentSession() as session:
-        await session.start(agent := FrontDesk(queue))
+        await session.start(agent := FrontDesk(api))
+        assert await asyncio.wait_for(agent.answer, 5) is True
+    assert await states(api) == {}
+
+
+async def press_keys(job: Job, keys: str, gap: float = 0.05) -> None:
+    for key in keys:
+        job.room.press(key)
+        await asyncio.sleep(gap)
+
+
+async def test_pressing_2_rings_a_number_the_caller_keys_in(job, tmp_path):
+    api = await backend(tmp_path, offer_callback_after=0)
+    await fill(api)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(api))
         await until(lambda: Player.playing == 1)
         await asyncio.sleep(0.1)
-        assert not agent.answer.done()
-        down = False
-        assert await asyncio.wait_for(agent.answer, 5) is True
-        # Down for longer than the lease while they talk: the seat comes back.
-        down = True
-        await SQLiteStore(queue.name, 1, _path(queue)).leave("job-1", _token(job))
+        await press_keys(job, "12")  # yes, then: another number
+        await press_keys(job, "6475550199#")
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        assert agent.wait and agent.wait.outcome == "callback"
+    await job.shut_down()
+    (booked,) = await api.store.callbacks()
+    assert booked.call.number == "+16475550199"
+
+
+async def test_a_blocked_number_is_asked_for_again(job, tmp_path):
+    api = await backend(tmp_path, offer_callback_after=0, blocked_numbers=("+1900*",))
+    await fill(api)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(api))
+        await until(lambda: Player.playing == 1)
         await asyncio.sleep(0.1)
-        down = False
-
-        async def back() -> bool:
-            return await states(queue) == {"job-1": "seated"}
-
-        await until(back)
-        assert agent.answer.result() is True
+        await press_keys(job, "12")
+        await press_keys(job, "9005550100#")
+        await asyncio.sleep(0.2)
+        await press_keys(job, "4165550177#")
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        assert agent.wait and agent.wait.outcome == "callback"
     await job.shut_down()
+    (booked,) = await api.store.callbacks()
+    assert booked.call.number == "+14165550177"
 
 
-def _token(job: Job) -> str:
-    return job.on_shutdown[0].__self__._token
-
-
-async def test_a_store_of_your_own_holds_the_line_and_each_call_closes_its_own(
-    job, tmp_path
-):
-    opened: list[tuple[str, int]] = []
-    closed: list[object] = []
-
-    class Mine(SQLiteStore):
-        def __init__(self, name: str, seats: int) -> None:
-            opened.append((name, seats))
-            super().__init__(name, seats, tmp_path / "mine.db")
-
-        async def aclose(self) -> None:
-            closed.append(self)
-
-    queue = Queue("front-desk", seats=1, store=Mine)
-    assert opened == []
-    other = Mine("front-desk", 1)
-    await other.step(Call("other"), "t", join=True)
+async def test_a_caller_id_that_cannot_be_rung_goes_straight_to_keying(job, tmp_path):
+    job.caller.attributes = {"sip.phoneNumber": "anonymous"}
+    api = await backend(tmp_path, offer_callback_after=0)
+    await fill(api)
     async with AgentSession() as session:
-        await session.start(agent := FrontDesk(queue))
+        await session.start(agent := FrontDesk(api))
         await until(lambda: Player.playing == 1)
-        await other.leave("other", "t")
-        assert await asyncio.wait_for(agent.answer, 5) is True
-        assert closed == []
+        await asyncio.sleep(0.1)
+        await press_keys(job, "1")
+        await press_keys(job, "4165550188#")
+        assert await asyncio.wait_for(agent.answer, 5) is False
     await job.shut_down()
-    assert opened == [("front-desk", 1)] * 2
-    assert len(closed) == 1 and closed != [other]
-    assert await other.entries() == []
+    (booked,) = await api.store.callbacks()
+    assert booked.call.number == "+14165550188"
 
 
-def test_a_url_and_a_store_together_are_refused():
-    with pytest.raises(ValueError, match="not both"):
-        Queue("q", seats=1, url="sqlite:///q.db", store=lambda name, seats: None)
+async def test_closed_a_caller_books_a_callback_for_opening(job, tmp_path):
+    api = await backend(tmp_path, hours=opens_soon(), offer_callback_after=0)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(api))
+        await asyncio.sleep(0.2)
+        await press_keys(job, "11")  # yes, and yes to the caller ID
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        assert agent.wait and agent.wait.outcome == "callback"
+    await job.shut_down()
+    (booked,) = await api.store.callbacks()
+    assert booked.state == "pending"
+    assert await api.store.sweep() == []  # not while it is closed
 
 
-async def test_a_broken_sentence_keeps_the_caller_and_the_microphone_comes_back(
-    job, queue
-):
-    other = await fill(queue)
+async def test_closed_and_no_key_is_false_with_the_caller_still_there(job, tmp_path):
+    api = await backend(tmp_path, hours=opens_soon(), offer_callback_after=0)
+    async with AgentSession() as session:
+        await session.start(agent := FrontDesk(api))
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        assert agent.wait and agent.wait.outcome == "closed"
+        assert not job.deleted
+    await job.shut_down()
+    assert await api.store.callbacks() == []
 
-    def broken(position: int) -> str:
-        raise ZeroDivisionError
 
-    queue.announce = broken
-    heard: list[str] = []
-
-    class Microphone(io.AudioInput):
-        def __init__(self) -> None:
-            super().__init__(label="test")
-
-        async def __anext__(self) -> rtc.AudioFrame:
-            await asyncio.Event().wait()
-            raise StopAsyncIteration
-
-        def on_attached(self) -> None:
-            heard.append("on")
-
-        def on_detached(self) -> None:
-            heard.append("off")
-
-    async with AgentSession(tts=_tts()) as session:
-        session.input.audio = Microphone()
-        await session.start(agent := FrontDesk(queue))
+async def test_the_1_books_the_caller_id_before_the_number_is_read_back(job, tmp_path):
+    api = await backend(tmp_path, offer_callback_after=0)
+    await fill(api)
+    async with AgentSession() as session:
+        await session.start(FrontDesk(api))
         await until(lambda: Player.playing == 1)
-        await asyncio.sleep(0.05)
-        assert heard == ["on", "off"]
-        await other.leave("other", "t")
-        assert await asyncio.wait_for(agent.answer, 5) is True
-        assert heard == ["on", "off", "on"]
+        await asyncio.sleep(0.1)
+        await press_keys(job, "1")
+        # Booked already, while "press 1 if that is right" still plays: hanging up keeps it.
+        await until(api.store.callbacks)
+        assert any(api.keyed)  # the key went to the backend on the next beat
     await job.shut_down()
+    (booked,) = await api.store.callbacks()
+    assert booked.call.number == "+14165550134"
 
 
-async def test_a_wrong_address_is_raised_not_waited_out(job, queue):
-    queue.url = "http://example.com"
+class LostReply(StoreAPI):
+    """Books the callback, then the reply never arrives."""
+
+    async def callback(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        await super().callback(*args, **kwargs)
+        raise TimeoutError
+
+
+async def test_a_lost_booking_reply_still_ends_with_goodbye(job, tmp_path):
+    store = SQLiteStore(
+        "front-desk", Rules(seats=1, offer_callback_after=0), tmp_path / "q.db"
+    )
+    await store.open()
+    api = LostReply(store)
+    await fill(api)
     async with AgentSession() as session:
-        await session.start(agent := FrontDesk(queue))
-        with pytest.raises(ValueError, match="redis://"):
-            await asyncio.wait_for(agent.answer, 5)
-        assert Player.playing == 0
-
-
-def _tts() -> Any:
-    from livekit.agents import tts
-
-    class Voice(tts.TTS):
-        def __init__(self) -> None:
-            super().__init__(
-                capabilities=tts.TTSCapabilities(streaming=False),
-                sample_rate=24000,
-                num_channels=1,
-            )
-
-        def synthesize(self, text: str, **_: Any) -> Any:
-            raise AssertionError("not reached")
-
-    return Voice()
-
-
-async def test_the_place_is_said_when_it_changes_and_not_too_often(
-    job, queue, monkeypatch
-):
-    said: list[str] = []
-    other = await fill(queue)
-    await other.step(Call("ahead"), "t", join=True)
-    queue.announce_every = 0.1
-
-    def say(self: Any, text: str, **options: Any) -> Any:
-        said.append(text)
-        return SimpleNamespace(done=lambda: True)
-
-    monkeypatch.setattr(AgentSession, "say", say)
-    async with AgentSession(tts=_tts()) as session:
-        await session.start(agent := FrontDesk(queue))
-        await until(lambda: said)
-        await asyncio.sleep(0.25)
-        assert said == ["You are number 2 in line."]
-        await other.leave("ahead", "t")
-        await until(lambda: len(said) == 2)
-        assert said[1] == "You are number 1 in line."
-        await other.leave("other", "t")
-        assert await asyncio.wait_for(agent.answer, 5) is True
+        await session.start(agent := FrontDesk(api))
+        await until(lambda: Player.playing == 1)
+        await asyncio.sleep(0.1)
+        await press_keys(job, "1")
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        assert agent.wait and agent.wait.outcome == "callback"
+    assert job.deleted  # said goodbye and hung up, no silence
     await job.shut_down()
+    assert len(await store.callbacks()) == 1
 
 
-async def test_a_console_run_has_a_seat(job, queue, monkeypatch):
-    monkeypatch.setattr(Job, "is_fake_job", lambda self: True)
+async def test_after_the_goodbye_the_agent_lets_the_callback_ring(job, tmp_path):
+    api = await backend(tmp_path, offer_callback_after=0)
+    await fill(api)
     async with AgentSession() as session:
-        await session.start(agent := FrontDesk(queue))
-        assert await asyncio.wait_for(agent.answer, 5) is True
+        await session.start(agent := FrontDesk(api))
+        await until(lambda: Player.playing == 1)
+        await asyncio.sleep(0.1)
+        await press_keys(job, "11")
+        assert await asyncio.wait_for(agent.answer, 5) is False
+        await until(lambda: api.gone == ["job-1"])  # said so right after the goodbye
+    await api.store.leave("other", "token-other")
+    (picked,) = await api.store.sweep()  # rings now, not a lease later
+    assert picked.call.number == "+14165550134"
+    await job.shut_down()

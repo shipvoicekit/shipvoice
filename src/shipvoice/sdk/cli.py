@@ -43,14 +43,24 @@ def main(argv: list[str] | None = None) -> int:
         default=Path.cwd(),
         help="the repository root (default: here)",
     )
-    queue = commands.add_parser("queue", help="a call queue's data for its page")
+    queue = commands.add_parser("queue", help="run a call queue's backend")
     serve = queue.add_subparsers(dest="action", required=True).add_parser(
-        "serve", help="serve a queue as JSON, for @shipvoice/queue-ui"
+        "serve", help="the queue's API for agents and for @shipvoice/queue-ui"
     )
     serve.add_argument("name", help="the queue's name, as in Queue(name, seats=...)")
     serve.add_argument("--seats", type=int, required=True)
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8090)
+    serve.add_argument(
+        "--db",
+        help="postgresql://... or sqlite:///... (default: SHIPVOICE_QUEUE_DB, or a file here)",
+    )
+    serve.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="processes to run; more than 1 needs Postgres",
+    )
     serve.add_argument(
         "--origin",
         action="append",
@@ -112,6 +122,8 @@ def main(argv: list[str] | None = None) -> int:
                 host=args.host,
                 port=args.port,
                 origins=args.origin,
+                db=args.db,
+                workers=args.workers,
             )
         except MissingExtra as missing:
             refused = str(missing)

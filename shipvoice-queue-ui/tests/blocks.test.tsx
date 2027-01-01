@@ -11,7 +11,7 @@ import {
   WaitingList,
   type QueueSource,
 } from "../src/index.js";
-import { BUSY, EMPTY } from "./snapshot.js";
+import { BUSY, CLOSED, EMPTY, OPEN } from "./snapshot.js";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -159,4 +159,48 @@ it("useQueue says what is missing", () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   expect(() => render(<Lost />)).toThrow("QueueProvider");
   vi.restoreAllMocks();
+});
+
+describe("hours and callbacks", () => {
+  const rowsOf = (header: string) =>
+    within(screen.getByRole("columnheader", { name: header }).closest("table")!)
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) =>
+        within(r)
+          .getAllByRole("cell")
+          .map((c) => c.textContent),
+      );
+
+  it("says closed, today's hours and when it opens", () => {
+    page(staticSource(CLOSED));
+    expect(screen.getByText("Closed")).toBeTruthy();
+    expect(screen.getByText(/9:00\sAM to 5:00\sPM/)).toBeTruthy();
+    expect(screen.getByText(/Opens Thu 9:00\sAM/)).toBeTruthy();
+  });
+
+  it("lists callbacks in line order, each by its last three digits, for opening", () => {
+    page(staticSource(CLOSED));
+    const rows = rowsOf("Rings");
+    expect(rows.map((r) => [r[0], r[1], r[2]])).toEqual([
+      ["1", "John Doe", "…101"],
+      ["2", "Caller", "…109"],
+    ]);
+    expect(rows[0]![3]).toMatch(/At opening, Thu 9:00\sAM/);
+    expect(screen.queryByText("+14165550101")).toBeNull();
+  });
+
+  it("shows the one ringing now, and a second try, while open", () => {
+    page(staticSource(OPEN));
+    expect(screen.getByText("Open")).toBeTruthy();
+    expect(screen.getByText(/Closes 5:00\sPM/)).toBeTruthy();
+    const rows = rowsOf("Rings");
+    expect(rows.map((r) => r[3])).toEqual(["Ringing now", "Next free seat, try 2"]);
+  });
+
+  it("leaves both out for a queue that never closes and books no callbacks", () => {
+    page(staticSource(BUSY));
+    expect(screen.queryByText("Hours today")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Rings" })).toBeNull();
+  });
 });
