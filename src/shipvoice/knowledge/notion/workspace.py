@@ -227,12 +227,17 @@ async def call(
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
 
-    http.headers["Authorization"] = f"Bearer {s.token}"
-    http.timeout = httpx.Timeout(TIMEOUT)
+    from shipvoice.sdk.plugins.lent import own_client
+
     try:
         with anyio.fail_after(TIMEOUT):
             async with (
-                streamable_http_client(s.base or MCP, http_client=http) as (
+                own_client(
+                    http,
+                    headers={"Authorization": f"Bearer {s.token}"},
+                    timeout=httpx.Timeout(TIMEOUT),
+                ) as own,
+                streamable_http_client(s.base or MCP, http_client=own) as (
                     read,
                     write,
                     _,

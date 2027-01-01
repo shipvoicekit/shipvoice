@@ -66,6 +66,18 @@ def test_the_agent_reads_what_the_caller_wrote_before(monkeypatch):
     )
 
 
+def test_a_call_from_the_business_s_own_number_reads_no_one_s_messages(monkeypatch):
+    photon = Photon()
+    photon.received.append(_message("Hi, what time do you open?"))
+    business = "+15555550100"  # the line every customer's message came to
+    monkeypatch.setattr(
+        "tests.plugins.photon.test_agent_tools.CALLER", business, raising=True
+    )
+    said = _say(_tools(photon, monkeypatch)["get_recent_messages"])
+    assert said == "Messages cannot be read on this call."
+    assert "what time" not in said
+
+
 def test_one_call_writes_to_two_people_at_most(monkeypatch):
     photon = Photon()
     photon.received.append(_message("Hi"))

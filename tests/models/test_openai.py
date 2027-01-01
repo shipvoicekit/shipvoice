@@ -45,3 +45,22 @@ def test_an_answer_goes_back_on_the_delegation_it_answers():
     plugin = PluginRegistry(discover()).load(("provider", "openai"))
     plugin.answer_delegation(session, "d1", "It is covered.")
     assert said == [("It is covered.", "d1")]
+
+
+def test_an_endpoint_of_the_agencys_own_never_gets_the_environment_key(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-agency-env-key")
+    plugin = PluginRegistry(discover()).load(("provider", "openai"))
+    keyless = plugin.build("llm", "m", base_url="https://llm.example/v1")
+    assert keyless._client.api_key != "sk-agency-env-key"
+    own = plugin.build("llm", "m", base_url="https://llm.example/v1", api_key="k2")
+    assert own._client.api_key == "k2"
+
+
+def test_another_vendor_refuses_an_address_without_a_key_of_its_own():
+    import pytest
+
+    from shipvoice.sdk.errors import ConfigurationError
+
+    plugin = PluginRegistry(discover()).load(("provider", "deepgram"))
+    with pytest.raises(ConfigurationError, match="no api_key"):
+        plugin.build("stt", "nova-3", base_url="https://stt.example")

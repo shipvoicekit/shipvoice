@@ -5,6 +5,10 @@ from typing import Any
 
 from shipvoice.models._duplex import DuplexProvider
 
+# Sent as the key to an endpoint set with a base URL and no key of its own, so the
+# OpenAI plugin does not fall back to OPENAI_API_KEY. Self-hosted servers ignore it.
+NO_KEY = "no-key"
+
 
 @dataclass(frozen=True)
 class OpenAIProvider(DuplexProvider):
@@ -16,6 +20,9 @@ class OpenAIProvider(DuplexProvider):
         if stage == "llm" and "base_url" in extra:
             from livekit.plugins import openai
 
+            # An endpoint of the agency's own never gets OPENAI_API_KEY from the
+            # environment: it takes the key set next to it, or none at all.
+            extra = {**extra, "api_key": extra.get("api_key") or NO_KEY}
             return openai.LLM(**({"model": model} if model else {}), **extra)
         if stage == "duplex":
             # Client delegation: GPT-Live hands its work to the agent, which

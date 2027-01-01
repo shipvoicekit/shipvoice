@@ -12,6 +12,7 @@ caller's number (Call.caller); without it the agent is told to take a message.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -21,11 +22,16 @@ from typing import Any
 from shipvoice.sdk.plugins.crm import CrmRefused, Deal, Session
 from shipvoice.sdk.tools import AgentTool, Call, Connection
 from shipvoice.sdk.tools.booking import _ADDRESS, _schema, _string, _text
+from shipvoice.sdk.tools.caller import caller_number
 
 logger = logging.getLogger("shipvoice.tools.crm")
 
 NO_CRM = "No CRM with pipelines is connected. Offer to take a message."
 LOOKUP_SECONDS = 10.0
+# Deals opened, details saved and tasks left, together, by one set of tools: build
+# the tools once per call.
+WRITES_PER_CALL = 5
+ENOUGH = "This call has made all the changes it may. Offer to take a message."
 
 
 @dataclass(frozen=True)
@@ -47,7 +53,19 @@ def _said(error: Exception, otherwise: str) -> str:
 
 def crm_tools(crm: Any, connection: Connection) -> list[AgentTool]:
     """find_deal, create_deal, move_deal, update_contact and, where the CRM
-    keeps tasks, create_task."""
+    keeps tasks, create_task. The caller is found by the number they call from;
+    a withheld number finds no one."""
+    writes = 0
+    lock = asyncio.Lock()
+
+    async def take_write() -> bool:
+        """Count one change against this call's limit, before it is made."""
+        nonlocal writes
+        async with lock:
+            if writes >= WRITES_PER_CALL:
+                return False
+            writes += 1
+            return True
 
     async def session() -> Session:
         opened: Session = await crm.open(connection.http(), connection.values)
@@ -80,11 +98,12 @@ def crm_tools(crm: Any, connection: Connection) -> list[AgentTool]:
         return [d for d in every if d.contact == who]
 
     async def find_deal(args: Mapping[str, Any], call: Call) -> str:
-        if not call.caller:
+        caller = caller_number(call.caller)
+        if caller is None:
             return "Deals cannot be read on this call. Offer to take a message."
         try:
             s = await session()
-            found = await theirs(s, call.caller)
+            found = await theirs(s, caller)
             names = {c.pipeline_id: c.name for c in await choices(s)}
         except Exception as error:
             logger.exception("[find_deal] could not read")
@@ -102,7 +121,8 @@ def crm_tools(crm: Any, connection: Connection) -> list[AgentTool]:
         return f"Their deals: {said}. Never read the deal_id aloud."
 
     async def create_deal(args: Mapping[str, Any], call: Call) -> str:
-        if not call.caller:
+        caller = caller_number(call.caller)
+        if caller is None:
             return "A deal cannot be opened on this call. Offer to take a message."
         name = _text(args, "name")[:200]
         pipeline = _text(args, "pipeline").lower()
@@ -125,7 +145,9 @@ def crm_tools(crm: Any, connection: Connection) -> list[AgentTool]:
                     + ", ".join(c.name + (f", {c.sub}" if c.sub else "") for c in every)
                     + "."
                 )
-            who = await contact(s, call.caller, create=True)
+            if not await take_write():
+                return ENOUGH
+            who = await contact(s, caller, create=True)
             await crm.create_deal(
                 connection.http(),
                 s,
@@ -143,12 +165,13 @@ def crm_tools(crm: Any, connection: Connection) -> list[AgentTool]:
         return f"Opened {name} at {chosen.stages[0]}."
 
     async def move_deal(args: Mapping[str, Any], call: Call) -> str:
-        if not call.caller:
+        caller = caller_number(call.caller)
+        if caller is None:
             return "A deal cannot be moved on this call. Offer to take a message."
         stage = _text(args, "stage")
         try:
             s = await session()
-            mine = {d.external_id: d for d in await theirs(s, call.caller)}
+            mine = {d.external_id: d for d in await theirs(s, caller)}
             deal = mine.get(_text(args, "deal_id"))
             if deal is None:
                 return "That deal is not the caller's."
@@ -180,7 +203,8 @@ def crm_tools(crm: Any, connection: Connection) -> list[AgentTool]:
         return f"Moved {deal.name} to {stage}."
 
     async def update_contact(args: Mapping[str, Any], call: Call) -> str:
-        if not call.caller:
+        caller = caller_number(call.caller)
+        if caller is None:
             return (
                 "Their details cannot be saved on this call. Offer to take a message."
             )
@@ -197,9 +221,11 @@ def crm_tools(crm: Any, connection: Connection) -> list[AgentTool]:
             changes["name"] = name
         if email:
             changes["email"] = email
+        if not await take_write():
+            return ENOUGH
         try:
             s = await session()
-            who = await contact(s, call.caller, create=True)
+            who = await contact(s, caller, create=True)
             await crm.update_contact(
                 connection.http(), s, who, crm.person_fields(changes)
             )
@@ -211,7 +237,8 @@ def crm_tools(crm: Any, connection: Connection) -> list[AgentTool]:
         return "Saved on their record."
 
     async def create_task(args: Mapping[str, Any], call: Call) -> str:
-        if not call.caller:
+        caller = caller_number(call.caller)
+        if caller is None:
             return "A task cannot be left on this call. Offer to take a message."
         due = _text(args, "due_date") or None
         if due:
@@ -219,9 +246,11 @@ def crm_tools(crm: Any, connection: Connection) -> list[AgentTool]:
                 datetime.strptime(due, "%Y-%m-%d")
             except ValueError:
                 return f"{due} is not a date. Give it as year-month-day."
+        if not await take_write():
+            return ENOUGH
         try:
             s = await session()
-            who = await contact(s, call.caller, create=True)
+            who = await contact(s, caller, create=True)
             await crm.create_task(
                 connection.http(),
                 s,

@@ -128,6 +128,8 @@ def chat_tools(chats: Any, connection: Connection) -> list[AgentTool]:
         last: Exception | None = None
         made: ChatMessage | None = None
         used = tries[0] if tries else ""
+        # Counted before the send, so messages sent at once stay within the limits.
+        sent_to.append(address)
         try:
             s = await session()
             for platform in tries:
@@ -156,13 +158,14 @@ def chat_tools(chats: Any, connection: Connection) -> list[AgentTool]:
                 used = platform
                 break
         except Exception:
+            sent_to.remove(address)
             logger.exception("[send_message] not sent")
             return f"The message could not be sent. {OTHERWISE}"
         if made is None:
+            sent_to.remove(address)
             if last is not None:
                 return f"Photon did not take the message: {last} {OTHERWISE}"
             return f"There is no line that can write to them yet. {OTHERWISE}"
-        sent_to.append(address)
         if made.id:
             sent_ids.add(made.id)
         said = f" Its ID is {made.id}, for check_message." if made.id else ""
@@ -176,6 +179,7 @@ def chat_tools(chats: Any, connection: Connection) -> list[AgentTool]:
         except (TypeError, ValueError):
             wanted = 10
         found: list[tuple[str, str, str, str]] = []
+        own_line = False  # the caller ID is one of the business's own lines
         try:
             s = await session()
             for platform in ("imessage", "sms", "whatsapp_business"):
@@ -189,12 +193,17 @@ def chat_tools(chats: Any, connection: Connection) -> list[AgentTool]:
                     continue
                 for item in items:
                     who, line = item.sent_by, item.line
-                    if not (
-                        _same_number(who.handle if who else None, call.caller)
-                        or _same_number(line.handle if line else None, call.caller)
-                    ):
-                        continue
                     agent = who is not None and who.kind == "agent"
+                    # The business's own line: who sent it when the business wrote,
+                    # the line it came to when a customer wrote.
+                    ours = who if agent else line
+                    if _same_number(ours.handle if ours else None, call.caller):
+                        own_line = True
+                        continue
+                    # The customer: who it went to, or who wrote it.
+                    theirs = line if agent else who
+                    if not _same_number(theirs.handle if theirs else None, call.caller):
+                        continue
                     found.append(
                         (
                             item.created_at,
@@ -206,6 +215,10 @@ def chat_tools(chats: Any, connection: Connection) -> list[AgentTool]:
         except Exception:
             logger.exception("[get_recent_messages] not read")
             return "The messages could not be read right now."
+        if own_line:
+            # A call that shows the business's own number would otherwise read every
+            # customer's messages; the number is easy to fake.
+            return "Messages cannot be read on this call."
         if not found:
             return "The caller has not written to this business before."
         found.sort(key=lambda m: m[0])

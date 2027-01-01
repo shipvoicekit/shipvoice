@@ -96,3 +96,30 @@ def test_without_a_sending_number_the_agent_offers_email(monkeypatch):
     assert _say(found["send_sms"], body="a") == (
         "Texts cannot be sent on this call. Offer to email it instead."
     )
+
+
+class Slow(Texting):
+    """Twilio taking a moment to answer, so texts asked for at once overlap."""
+
+    async def __call__(self, request: httpx.Request) -> httpx.Response:  # type: ignore[override]
+        await asyncio.sleep(0.01)
+        return super().__call__(request)
+
+
+def test_texts_sent_at_once_stay_within_the_limit(monkeypatch):
+    account = Slow()
+    send = _tools(account, monkeypatch)["send_sms"]
+
+    async def at_once() -> list[str]:
+        async def one() -> str:
+            args, kwargs = prepare_function_arguments(
+                fnc=send, json_arguments=json.dumps({"body": "Hello"})
+            )
+            said: str = await send(*args, **kwargs)
+            return said
+
+        return await asyncio.gather(*(one() for _ in range(6)))
+
+    said = asyncio.run(at_once())
+    assert len(account.texts) == 3
+    assert sum("all the texts it may" in s for s in said) == 3

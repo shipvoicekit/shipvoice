@@ -155,7 +155,11 @@ def _run(stand: Any, body: Any) -> Any:
     async def go() -> Any:
         async with httpx.AsyncClient(transport=httpx.MockTransport(stand)) as client:
             s = await MARKET.open(client, {"token": TOKEN})
-            return await body(client, s)
+            out = await body(client, s)
+            # The token went on this call only: the lent client is as it was, and open.
+            assert "authorization" not in client.headers
+            assert not client.is_closed
+            return out
 
     return asyncio.run(go())
 

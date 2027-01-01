@@ -99,7 +99,7 @@ def agent_tools(
     client: httpx.AsyncClient | None = None,
 ) -> list[AgentTool]:
     """Every tool this integration gives an agent, by the roles it fills. A
-    memory feature (Mem0, Zep) gives remember and recall; no other feature
+    memory feature (Mem0, Zep, Memanto) gives remember and recall; no other feature
     gives tools yet."""
     if isinstance(plugin, Feature):
         if plugin.slot != "memory":

@@ -56,12 +56,14 @@ def mail_tools(factory: Any, connection: Connection) -> list[AgentTool]:
         mime["To"] = to
         mime["Subject"] = subject
         mime.set_content(text)
+        # Counted before the send, so emails sent at once stay within the limits.
+        sent_to.append(to)
         try:
             await factory(connection.http(), token).send(mime, None)
         except Exception:
+            sent_to.remove(to)
             logger.exception("[send_email] not sent")
             return f"The email could not be sent. {OTHERWISE}"
-        sent_to.append(to)
         return "Sent. Tell the caller to check their inbox."
 
     return [

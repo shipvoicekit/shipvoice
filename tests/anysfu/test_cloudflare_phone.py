@@ -16,6 +16,7 @@ from livekit.agents import Agent, AgentServer, AgentSession, JobContext
 
 from shipvoice.anysfu.transports import cloudflare
 from shipvoice.anysfu.transports.cloudflare import CloudflareError, packet
+from shipvoice.anysfu.transports.cloudflare import server as cf_server
 from shipvoice.anysfu.transports.cloudflare.phone import (
     ALAW,
     ULAW,
@@ -408,7 +409,7 @@ async def test_answers_with_caller_and_agent_hangs_up(env):
             )
         )
     for _ in range(200):
-        calls = await (await client.get("/api/phone")).json()
+        calls = await (await client.get("/api/phone/tok-123")).json()
         if calls and calls["call-1"]["inbound"]["packets"] == 20:
             break
         await asyncio.sleep(0.02)
@@ -450,7 +451,7 @@ async def test_two_calls_at_once(env):
     # one caller hanging up leaves the other call running
     await send_event(client, cf, "sip.call_ended", "call-1")
     await wait_for(lambda: jobs.shutdowns == 1)
-    calls = await (await client.get("/api/phone")).json()
+    calls = await (await client.get("/api/phone/tok-123")).json()
     assert list(calls) == ["call-2"]
     await send_event(client, cf, "sip.call_ended", "call-2")
     await wait_for(lambda: jobs.shutdowns == 2)
@@ -465,7 +466,24 @@ async def test_failed_accept_rejects_and_frees_the_line(env):
     )  # never answered: reject, no ring
     await wait_for(lambda: "ingest-call-1" in cf.closed)
     assert not jobs.callers
-    assert await (await client.get("/api/phone")).json() == {}
+    assert await (await client.get("/api/phone/tok-123")).json() == {}
+
+
+async def test_phone_stats_need_the_token_and_leave_out_what_was_said(env):
+    client, cf, jobs = env
+    assert (await client.get("/api/phone")).status == 404
+    assert (await client.get("/api/phone/wrong")).status == 404
+    await send_event(client, cf, "sip.incoming_call")
+    await wait_for(lambda: len(jobs.callers) == 1)
+    line = client.server.app[cf_server._STATE].phone
+    line.calls["call-1"].stats.turns.turns.append(
+        {"e2e_latency": 0.5, "text": "secret"}
+    )
+    calls = await (await client.get("/api/phone/tok-123")).json()
+    assert calls["call-1"]["turns"]["turns"] == [{"e2e_latency": 500.0}]
+    assert "secret" not in json.dumps(calls)
+    await send_event(client, cf, "sip.call_ended")
+    await wait_for(lambda: jobs.shutdowns == 1)
 
 
 async def test_twiml_route(env):

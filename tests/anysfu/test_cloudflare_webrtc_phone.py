@@ -32,7 +32,7 @@ from shipvoice.anysfu.transports.cloudflare.webrtc import (  # noqa: E402
 
 SECRET = "ab" * 32
 APP, CONFIG = "app-1", "cfg-1"
-CONFIG_OBJ = PhoneConfig(config_id=CONFIG, signing_secret=SECRET)
+CONFIG_OBJ = PhoneConfig(config_id=CONFIG, signing_secret=SECRET, twiml_token="tok-1")
 
 
 class PhoneTone(aiortc.MediaStreamTrack):
@@ -304,7 +304,7 @@ async def test_webrtc_phone_call(env):
 
     # the PCMA caller reaches the agent, decoded and resampled
     for _ in range(300):
-        calls = await (await client.get("/api/phone")).json()
+        calls = await (await client.get("/api/phone/tok-1")).json()
         if calls.get("call-1", {}).get("inbound", {}).get("packets", 0) >= 20:
             break
         await asyncio.sleep(0.05)
