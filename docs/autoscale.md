@@ -141,7 +141,7 @@ The backend reads these; arguments to `Autoscale` and `enable` win.
 | `SHIPVOICE_AUTOSCALE_MIN_UPTIME_S`   | 120       | A worker runs at least this long                |
 | `SHIPVOICE_AUTOSCALE_IDLE_GRACE_S`   | 60        | Empty this long before it may stop              |
 | `SHIPVOICE_AUTOSCALE_MAX_UPTIME_S`   | 72000     | Up this long, it is replaced and drains         |
-| `SHIPVOICE_AUTOSCALE_PROVIDER`       | none      | `modal` to start workers on Modal               |
+| `SHIPVOICE_AUTOSCALE_PROVIDER`       | none      | `modal`, or `cloudflare` (set for you there)    |
 | `SHIPVOICE_AUTOSCALE_MODAL_APP`      |           | The deployed Modal app                          |
 | `SHIPVOICE_AUTOSCALE_MODAL_FUNCTION` | `worker`  | Its worker function                             |
 
@@ -198,6 +198,37 @@ It is off by default.
 
 If the backend itself may be down for long, `autoscale_modal.run_fallback("front-desk")` on a
 schedule makes one decision straight against the database, so the minimum comes back.
+
+## On Cloudflare
+
+You need the Workers Paid plan, Docker and Node.js. Your packages are in `requirements.txt` or
+`uv.lock`, with `shipvoice[autoscale]` among them, and your keys are in `.env.local`, with a
+`SHIPVOICE_AUTOSCALE_TOKEN` you make up. In your agent's folder:
+
+```bash
+shipvoice-sdk autoscale cloudflare agent.py --name front-desk --seats 3
+cd cloudflare
+npm install
+npx wrangler login
+npx wrangler deploy --secrets-file ../.env.local
+```
+
+The first command writes a `cloudflare` folder and changes none of your files: a Worker, its
+settings in `wrangler.jsonc`, and a Dockerfile that installs your packages and copies your
+folder without your `.env` files. Everything in `.env.local` becomes a secret of that Worker
+and reaches your agent, so your model keys work as they do on your machine.
+
+The backend runs there too, in one small container, so you don't add the router to an app of
+your own. Your first request starts it, and two empty workers come up:
+
+```bash
+curl -H "Authorization: Bearer $SHIPVOICE_AUTOSCALE_TOKEN" https://front-desk-autoscale.<you>.workers.dev/autoscale/fleet
+```
+
+`POST /fleet/down` stops it all: live calls finish first. `POST /fleet/up` starts it again.
+Each call runs in its own process, so a worker needs about 0.5 GiB and 0.4 GiB per seat; the
+command sets the memory from `--seats`. When you deploy again, each running worker gets up to
+15 minutes to finish its calls.
 
 A provider is one method, `async spawn(worker_id)`; Railway or Fly can be another.
 

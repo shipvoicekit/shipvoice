@@ -4847,7 +4847,7 @@ wheels = [
 
 [[package]]
 name = "shipvoice"
-version = "0.32.0"
+version = "0.33.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -4961,6 +4961,7 @@ autoscale = [
     { name = "modal" },
     { name = "psycopg", extra = ["binary"] },
     { name = "psycopg-pool" },
+    { name = "uvicorn" },
 ]
 azure-search = [
     { name = "aiohttp" },
@@ -5443,6 +5444,7 @@ requires-dist = [
     { name = "shipvoice", extras = ["zilliz"], marker = "extra == 'plugins'" },
     { name = "slack-sdk", marker = "extra == 'slack'", specifier = "==3.46.0" },
     { name = "turbopuffer", marker = "extra == 'turbopuffer'", specifier = "==3.5.1" },
+    { name = "uvicorn", marker = "extra == 'autoscale'", specifier = ">=0.40.0,<1" },
     { name = "uvicorn", marker = "extra == 'queue'", specifier = ">=0.40.0,<1" },
     { name = "wasmtime", marker = "extra == 'redact'", specifier = "==51.0.0" },
     { name = "weaviate-client", marker = "extra == 'weaviate'", specifier = "==4.25.1" },

@@ -6,11 +6,22 @@
 # pytest==9.1.1 (see .github/workflows/ci.yml).
 [project]
 name = "shipvoice"
-version = "0.32.0"
-description = "Open source plugins, models, transports and registers for LiveKit Agents voice agents, and the SDK to build your own"
+version = "0.33.0"
+description = "Open source building blocks for LiveKit voice agents: calendar booking (Cal.com, Google Calendar, Setmore), caller memory, a knowledge base, CRM, call queues and SIP phone lines."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
+keywords = [
+    "livekit", "livekit-agents", "voice-agent", "voice-ai",
+    "calendar-booking", "cal-com", "google-calendar",
+    "agent-memory", "knowledge-base", "sip", "telephony",
+]
+classifiers = [
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Communications :: Telephony",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
 dependencies = [
     # Ranges, not pins: shipvoice installs beside a host on any pydantic 2 and
     # httpx from the ones it was built on, and the host keeps its own pins.
@@ -140,7 +151,7 @@ queue = ["livekit-agents>=1.9.1,<2", "redis>=5.3.1,<9", "fastapi>=0.135.0,<1", "
 # Seat-based load for LiveKit workers and a warm-spare scaler in your backend
 # (shipvoice.autoscale): its FastAPI router, Postgres for several replicas, Modal starts
 # the workers.
-autoscale = ["livekit-agents>=1.9.1,<2", "fastapi>=0.135.0,<1", "psycopg[binary]>=3.2.3,<4", "psycopg-pool>=3.2.4,<4", "modal==1.5.1"]
+autoscale = ["livekit-agents>=1.9.1,<2", "fastapi>=0.135.0,<1", "uvicorn>=0.40.0,<1", "psycopg[binary]>=3.2.3,<4", "psycopg-pool>=3.2.4,<4", "modal==1.5.1"]
 # A SIP line signed in from your FastAPI app, its calls relayed to LiveKit. FastAPI 0.112.2
 # is the first release that runs a router's own lifespan. livekit-api makes and keeps current
 # what LiveKit needs: the inbound trunk, its dispatch rule and the outbound trunk.
@@ -150,6 +161,8 @@ redact = ["wasmtime==51.0.0"]
 all = ["shipvoice[livekit,serve,plugins,models,anysfu,registers,queue,livekit-cloud,sipline,redact,learning]"]
 
 [project.urls]
+Homepage = "https://shipvoice.dev"
+Documentation = "https://docs.shipvoice.dev"
 Repository = "https://github.com/shipvoicekit/shipvoice"
 Issues = "https://github.com/shipvoicekit/shipvoice/issues"
 

@@ -1,10 +1,12 @@
 """Run autoscaled LiveKit workers on Cloudflare Containers.
 
-Two pieces, and a Worker you deploy with wrangler (``examples/autoscale/cloudflare``):
+``shipvoice-sdk autoscale cloudflare agent.py --name front-desk`` writes the Worker you deploy
+with wrangler into a ``cloudflare`` folder beside your agent. The rest runs in its containers:
 
 - ``CloudflareProvider``: how the scaler starts a worker, by asking your Worker to start a
   container for it (``POST <url>/workers/<id>/start``). Each worker is one container behind
   its own Durable Object.
+- ``backend``: the FastAPI app that decides how many workers to keep.
 - ``python -m shipvoice.autoscale.cloudflare <agent>``: the container's command. It answers
   the Durable Object's health check, keeps the Durable Object awake while calls run (it
   stops its container after a stretch with no requests, and calls send none), runs your
@@ -27,13 +29,17 @@ import time
 import urllib.request
 from collections.abc import Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ._process import run_agent
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 URL_ENV = "SHIPVOICE_AUTOSCALE_CLOUDFLARE_URL"
 ID_ENV = "SHIPVOICE_AUTOSCALE_ID"
 API_ENV = "SHIPVOICE_AUTOSCALE_API"
+AGENT_NAME_ENV = "AUTOSCALE_AGENT_NAME"
 TOKEN_ENV = "SHIPVOICE_AUTOSCALE_TOKEN"
 PORT_ENV = "PORT"
 # how often the container tells its Durable Object it is still busy
@@ -68,6 +74,24 @@ class CloudflareProvider:
             http.post(f"{self.url}/workers/{worker_id}/start") as r,
         ):
             r.raise_for_status()
+
+
+def backend() -> FastAPI:
+    """The backend's app, run in its own small container: the autoscale router, and the
+    health check its Durable Object waits for."""
+    from fastapi import FastAPI
+
+    from ._server import Autoscale
+
+    app = FastAPI()
+    fleet = Autoscale(os.environ[AGENT_NAME_ENV])
+    app.include_router(fleet.router(), prefix="/autoscale")
+
+    @app.get("/health")
+    async def health() -> dict[str, bool]:
+        return {"ok": True}
+
+    return app
 
 
 def _post(url: str, token: str, body: dict[str, Any] | None = None) -> None:
