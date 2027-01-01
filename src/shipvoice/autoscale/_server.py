@@ -21,7 +21,9 @@ import contextlib
 import hmac
 import logging
 import os
+import time
 import uuid
+from collections import deque
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
@@ -54,6 +56,18 @@ class Beat(BaseModel):
     uptime: float | None = Field(default=None, ge=0, le=30 * 24 * 3600)
 
 
+class Exit(BaseModel):
+    """How a worker ended, sent by its host's runner (or its host) after the agent exits."""
+
+    code: int | None = Field(default=None, ge=-255, le=255)
+    ran_s: float | None = Field(default=None, ge=0, le=30 * 24 * 3600)
+    reason: str | None = Field(default=None, max_length=200)
+
+
+# how many recent exits GET /fleet lists (this backend's own, newest last)
+EXITS_KEPT = 50
+
+
 def _new_id() -> str:
     return f"w-{uuid.uuid4().hex[:8]}"
 
@@ -77,6 +91,16 @@ class Autoscale:
         self.store: Store = open_store(fleet, db)
         self.last: Step | None = None
         self._starting: set[asyncio.Task[None]] = set()
+        self.exits: deque[dict[str, Any]] = deque(maxlen=EXITS_KEPT)
+
+    def exited(self, worker_id: str, how: "Exit") -> None:
+        """Keep how a worker ended; an exit code other than 0 is logged as a warning."""
+        self.exits.append({"id": worker_id, "at": time.time(), **how.model_dump()})
+        if how.code not in (None, 0):
+            log.warning(
+                "autoscale: worker %s exited with code %s (%s)",
+                worker_id, how.code, how.reason or "no reason given",
+            )  # fmt: skip
 
     async def step(self) -> Plan:
         """One decision, then start what it decided."""
@@ -138,6 +162,7 @@ class Autoscale:
             "rate_per_s": last.rate if last else 0.0,
             "need_seats": last.plan.need_seats if last else None,
             "free_seats": last.plan.free_seats if last else None,
+            "exits": list(self.exits),
         }
 
     def router(self, *, token: str | None = None) -> "APIRouter":
@@ -194,9 +219,13 @@ class Autoscale:
             return {"stop": bool(order), "retire": order == "retire"}
 
         @made.post("/workers/{worker_id}/gone")
-        async def gone(request: Request, worker_id: str) -> dict[str, Any]:
+        async def gone(
+            request: Request, worker_id: str, how: Exit | None = None
+        ) -> dict[str, Any]:
             guard(request)
             await self.store.gone(worker_id)
+            if how is not None:
+                self.exited(worker_id, how)
             return {"ok": True}
 
         @made.get("/fleet")

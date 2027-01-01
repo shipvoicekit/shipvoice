@@ -269,6 +269,10 @@ def provider_from_env(environ: Any = None) -> Provider:
         from .modal import ModalProvider
 
         return ModalProvider.from_env(env)
+    if name == "cloudflare":
+        from .cloudflare import CloudflareProvider
+
+        return CloudflareProvider.from_env(env)
     if name in ("", "none"):
         return NoProvider()
     raise ValueError(f"unknown SHIPVOICE_AUTOSCALE_PROVIDER: {name}")

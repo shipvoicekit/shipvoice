@@ -270,3 +270,18 @@ def test_a_restarted_backend_waits_for_reports_first(
                 )
             time.sleep(0.05)
         assert spawns.ids == []
+
+
+def test_gone_keeps_how_a_worker_ended(tmp_path: Path) -> None:
+    c, _ = client(tmp_path, Spawns())
+    with c:
+        c.post("/autoscale/workers/a/gone", headers=AUTH)  # no body: still fine
+        c.post(
+            "/autoscale/workers/b/gone",
+            json={"code": 1, "ran_s": 12.5, "reason": "out of memory"},
+            headers=AUTH,
+        )
+        exits = c.get("/autoscale/fleet", headers=AUTH).json()["exits"]
+    assert [(e["id"], e["code"], e["reason"]) for e in exits] == [
+        ("b", 1, "out of memory")
+    ]
