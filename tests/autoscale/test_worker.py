@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import signal
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
@@ -29,9 +31,17 @@ class FakeServer:
     id: str = "AW_test"
     draining: bool = False
     active_jobs: list[_Running] = field(default_factory=list)
+    drained: int = 0
 
     def take(self, job_id: str) -> None:
         self.active_jobs.append(_Running(_Job(job_id)))
+
+    async def drain(self) -> None:
+        """LiveKit's drain: no new call; returns once the live ones have ended."""
+        self.draining = True
+        self.drained += 1
+        while self.active_jobs:
+            await asyncio.sleep(0)
 
 
 def test_seat_load_and_threshold() -> None:
@@ -117,6 +127,7 @@ async def test_stops_only_when_told_and_empty(monkeypatch: Any) -> None:
     assert killed == []
     server.active_jobs.clear()
     await r.beat()
+    await r._leaving  # type: ignore[misc]
     assert len(killed) == 1 and r.stopping
     await r.beat()
     assert len(killed) == 1  # once
@@ -159,9 +170,48 @@ async def test_retire_drains_even_with_calls(monkeypatch: Any) -> None:
     r, http = reporter(server)
     http.stop = http.retire = True
     await r.beat()
-    # SIGTERM: LiveKit's CLI takes no new call and lets job-a finish
-    assert len(killed) == 1 and r.stopping
+    # drains with no signal: no new call, and job-a keeps going
+    await asyncio.sleep(0)
+    assert server.draining and r.stopping and killed == []
     assert http.sent[-1][1]["active"] == 1
+    server.active_jobs.clear()  # job-a ends on its own
+    await r._leaving  # type: ignore[misc]
+    assert killed == [signal.SIGTERM]  # then the CLI's stop, with no call live
+
+
+async def test_a_hosts_stop_during_a_retire_is_its_first(monkeypatch: Any) -> None:
+    """A retire drains; a host's SIGTERM then (a redeploy) reaches the CLI's handler as
+    its first signal, so the CLI drains too instead of ending the call, and the worker
+    sends no signal of its own after."""
+    killed: list[int] = []
+    monkeypatch.setattr(_worker.os, "kill", lambda pid, sig: killed.append(sig))
+    cli: list[int] = []
+    previous = signal.signal(signal.SIGTERM, lambda signum, _: cli.append(signum))
+    try:
+        server = FakeServer()
+        server.take("job-a")
+        r, http = reporter(server)
+        http.stop = http.retire = True
+        await r.beat()
+        await asyncio.sleep(0)
+        signal.raise_signal(signal.SIGTERM)  # the host's stop
+        assert cli == [signal.SIGTERM]  # the CLI's handler got it, once
+        server.active_jobs.clear()
+        await r._leaving  # type: ignore[misc]
+        assert killed == []  # the CLI is already stopping: no second signal from us
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+async def test_no_retire_signal_once_the_host_is_draining(monkeypatch: Any) -> None:
+    killed: list[int] = []
+    monkeypatch.setattr(_worker.os, "kill", lambda pid, sig: killed.append(sig))
+    server = FakeServer(draining=True)  # the host's SIGTERM came first
+    server.take("job-a")
+    r, http = reporter(server)
+    http.stop = http.retire = True
+    await r.beat()
+    assert killed == [] and r._leaving is None and server.drained == 0
 
 
 def test_max_uptime_comes_from_the_environment() -> None:

@@ -121,6 +121,32 @@ def _started_at() -> float:
         return time.time()
 
 
+class _HostStop:
+    """Notes a host's SIGTERM or SIGINT, then hands it to the handler it replaced (the
+    CLI's), so the CLI still drains and exits on it as before."""
+
+    SIGNALS = (signal.SIGTERM, signal.SIGINT)
+
+    def __init__(self) -> None:
+        self.signalled = False
+        self._previous: dict[int, Any] = {}
+
+    def install(self) -> None:
+        for s in self.SIGNALS:
+            self._previous[s] = signal.signal(s, self._on_signal)
+
+    def _on_signal(self, signum: int, frame: Any) -> None:
+        self.signalled = True
+        previous = self._previous.get(signum)
+        if callable(previous):
+            previous(signum, frame)
+        elif (
+            previous != signal.SIG_IGN
+        ):  # the default: end the process, as it would have
+            signal.signal(signum, signal.SIG_DFL)
+            os.kill(os.getpid(), signum)
+
+
 class Reporter:
     """Sends this worker's seats to the backend every second; stops when told to."""
 
@@ -136,6 +162,7 @@ class Reporter:
         self.stopping = False
         self.born = _started_at()
         self._task: asyncio.Task[None] | None = None
+        self._leaving: asyncio.Task[None] | None = None
         self._http: aiohttp.ClientSession | None = None
 
     def start(self) -> None:
@@ -198,7 +225,33 @@ class Reporter:
         return stop
 
     def leave(self) -> None:
-        # the CLI's own SIGTERM handler drains: no new call, the live ones finish
+        """Drain, then exit through the CLI's own stop.
+
+        LiveKit's CLI ends live calls at once on a second SIGTERM. Signalling ourselves
+        to drain would make a host's stop that follows (a redeploy, a retire that ends the
+        container) that second one. So this worker drains first, with no signal, and
+        signals only once no call is live, and only if the host has not stopped it in
+        the meantime: then the CLI's stop is a clean exit, and the host's first stop
+        during the drain is still only a drain."""
+        if self.server.draining:
+            return  # the host's stop came first; the CLI is draining already
+        host = _HostStop()
+        host.install()
+        self._leaving = asyncio.get_running_loop().create_task(
+            self._drain_then_exit(host)
+        )
+
+    async def _drain_then_exit(self, host: _HostStop) -> None:
+        try:
+            await self.server.drain()
+        except TimeoutError:
+            logger.warning("drain timed out; stopping with calls still live")
+        except Exception:
+            logger.exception("drain failed; stopping")
+        if not host.signalled:
+            self._signal_stop()
+
+    def _signal_stop(self) -> None:
         os.kill(os.getpid(), signal.SIGTERM)
 
     async def close(self) -> None:
@@ -241,7 +294,8 @@ class CallReporter(Reporter):
         if self.calls.draining:
             return  # the host's stop came first; a second signal would end the calls
         self.calls.asked_to_leave = True  # so the host's stop, if it follows, doesn't
-        super().leave()
+        # its own stop handler drains on this signal and does not count it as the first
+        self._signal_stop()
 
 
 @dataclass(frozen=True)

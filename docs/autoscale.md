@@ -98,6 +98,7 @@ the stop is called off.
 A worker up `max_uptime_s` (20 hours) is retired before its host ends it (Modal caps one run
 at 24 hours): its seats stop counting, so a replacement starts first; once registered workers
 cover the rule without it, the old worker takes no new call, finishes its live ones and exits.
+If the host stops it while it does (a redeploy), the live calls still finish.
 One worker retires at a time. Each worker reports its own age, so a backend that loses its
 database (a redeploy with the default SQLite file) still retires workers on time.
 
