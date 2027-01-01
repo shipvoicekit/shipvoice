@@ -153,6 +153,14 @@ jobs:
         run: uv sync --locked --extra autoscale
       - name: Pytest
         run: uv run --no-sync --with pytest==9.1.1 --with pytest-asyncio==1.5.0 --with pytest-timeout==2.4.0 pytest -q tests/autoscale
+      # The Worker 'shipvoice-sdk autoscale cloudflare' writes, checked with the types of its own settings.
+      - name: The Cloudflare Worker (tsc)
+        run: |
+          cp -r src/shipvoice/autoscale/_cloudflare "$RUNNER_TEMP/worker" && cd "$RUNNER_TEMP/worker"
+          sed -i 's/@@NAME@@/front-desk/; s/@@SEATS@@/3/; s/@@MEMORY@@/2048/' wrangler.jsonc
+          npm ci
+          npx wrangler types
+          npx --yes -p typescript@5.9.3 tsc --noEmit --strict --skipLibCheck --target es2024 --module esnext --moduleResolution bundler --lib es2024 index.ts worker-configuration.d.ts
 
   # The npm package integrations build their console page on.
   sdk-ui:

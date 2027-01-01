@@ -256,8 +256,8 @@ and [try the example](https://github.com/shipvoicekit/shipvoice/tree/main/exampl
 
 Each worker takes a fixed number of calls and says no to the next, which LiveKit gives to
 another worker at once. A seat frees the moment the caller hangs up. Your backend keeps enough
-empty seats for the calls that arrive while a new worker boots, starts workers on Modal, and
-stops only workers with no call.
+empty seats for the calls that arrive while a new worker boots, starts workers on Modal or
+Cloudflare, and stops only workers with no call.
 
 ```sh
 pip install "shipvoice[autoscale]"
