@@ -40,6 +40,10 @@ model = inference.DecisionModel(
 
 ## Notes
 
+- On one NVIDIA L40S, typed calls: the guardrail's question took 39 to 46 ms and the
+  register's four questions 44 to 48 ms. With two calls at once, up to 97 ms. The first
+  text of a new length can take about 0.3 s, and the register stops waiting after 0.2 s.
+  Slower cards may miss that limit often.
 - `Mobius()` also goes to `Register(..., decision_model=Mobius())`. The guardrail asks
   first and the register after it, so a turn waits for both.
 - Download the model first: LiveKit gives a model five minutes to load.
