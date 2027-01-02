@@ -23,6 +23,8 @@ from shipvoice.sdk.plugins import (
     WRITES,
     CallLog,
     CrmRefused,
+    DealDetails,
+    DealTask,
     NewDeal,
     RouteRequest,
 )
@@ -105,6 +107,9 @@ class Bigin:
         self.noted: list[tuple[str, Any]] = []
         self.refuse_call = False
         self.contacts: dict[str, dict[str, Any]] = {}
+        self.deals: list[dict[str, Any]] = DEALS
+        self.fields: list[dict[str, Any]] = []
+        self.tasks: list[dict[str, Any]] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.asked.append(request)
@@ -175,8 +180,16 @@ class Bigin:
             return httpx.Response(200, json={"data": [{"status": "success"}]})
         if path == "/bigin/v2/settings/layouts":
             return httpx.Response(200, json={"layouts": LAYOUTS})
+        if path == "/bigin/v2/settings/fields":
+            return httpx.Response(200, json={"fields": self.fields})
+        if path == "/bigin/v2/Tasks/deleted":
+            return httpx.Response(200, json={"data": [{"id": "t9"}]})
+        if path == "/bigin/v2/Tasks" and request.method == "GET":
+            at = int(request.url.params.get("page") or 1) - 1
+            more = {"more_records": at + 1 < len(self.tasks), "page": at + 1}
+            return httpx.Response(200, json={"data": [self.tasks[at]], "info": more})
         if path == "/bigin/v2/Pipelines" and request.method == "GET":
-            return httpx.Response(200, json={"data": DEALS, "info": {}})
+            return httpx.Response(200, json={"data": self.deals, "info": {}})
         if path.startswith("/bigin/v2/Contacts/") and request.method == "GET":
             found = self.contacts.get(path.rsplit("/", 1)[1])
             return (
@@ -694,3 +707,135 @@ def test_a_refused_deal_says_bigin_own_words_and_the_field():
         _run(go)
     assert "required field not found" in str(said.value)
     assert "Closing_Date" in str(said.value)
+
+
+def field_of(name: str, kind: str, label: str | None = None) -> dict[str, str]:
+    return {"api_name": name, "data_type": kind, "field_label": label or name}
+
+
+def test_a_deal_brings_the_clients_own_fields_its_tags_and_its_currency():
+    bigin = Bigin()
+    bigin.fields = [
+        field_of("Deal_Name", "text"),
+        field_of("Amount", "currency"),
+        field_of("Tag", "text"),
+        field_of("Last_Activity_Time", "datetime"),
+        field_of("Owner", "ownerlookup", "In charge"),
+        field_of("Deadline", "date"),
+        field_of("Work", "multiselectpicklist"),
+        field_of("Insurer", "picklist"),
+        field_of("Paid", "currency", "Paid to date"),
+        field_of("Visits", "integer"),
+        field_of("Urgent", "boolean"),
+        field_of("Notes", "textarea"),
+        field_of("Account_Name", "lookup", "Company"),
+        field_of("Rows", "subform"),
+    ]
+    bigin.deals = [
+        DEALS[0]
+        | {
+            "Owner": {"id": "u1", "name": "Lena Ortiz", "email": "l@example.com"},
+            "Deadline": "2027-02-01",
+            "Work": ["Implant", "Crown"],
+            "Insurer": None,
+            "Paid": 400,
+            "Visits": "3",
+            "Urgent": True,
+            "Notes": "  ",
+            "Account_Name": {"id": "a1", "name": "Maple"},
+            "Tag": [{"name": "High priority", "id": "g1", "color_code": None}],
+            "$currency_symbol": "$",
+        }
+    ]
+    c = crm.BiginCrm()
+
+    async def read():
+        async with client(bigin) as http:
+            s = await c.open(http, GOOD)
+            fields = await c.deal_fields(http, s)
+            return fields, await c.detailed_deals(http, s, None, fields)
+
+    fields, (deal,) = asyncio.run(read())
+    assert [(f.name, f.kind) for f in fields] == [
+        ("In charge", "person"),
+        ("Deadline", "date"),
+        ("Work", "choices"),
+        ("Insurer", "choice"),
+        ("Paid to date", "money"),
+        ("Visits", "number"),
+        ("Urgent", "choice"),
+        ("Notes", "long"),
+        ("Company", "text"),
+    ]
+    assert deal.values == {
+        "Owner": "Lena Ortiz",
+        "Deadline": "2027-02-01",
+        "Work": ("Implant", "Crown"),
+        "Paid": 400.0,
+        "Visits": 3.0,
+        "Urgent": "Yes",
+        "Account_Name": "Maple",
+    }
+    assert deal.tags == ("High priority",)
+    assert deal.currency == "$"
+
+
+def test_a_read_never_asks_bigin_for_more_fields_than_it_answers():
+    bigin = Bigin()
+    bigin.fields = [field_of(f"Own_{i}", "text") for i in range(70)]
+    c = crm.BiginCrm()
+
+    async def read():
+        async with client(bigin) as http:
+            s = await c.open(http, GOOD)
+            await c.detailed_deals(http, s, None, await c.deal_fields(http, s))
+
+    asyncio.run(read())
+    assert len(bigin.asked[-1].url.params["fields"].split(",")) == 50
+
+
+def test_the_tasks_of_a_deal_are_read_from_every_page_and_a_contacts_are_not():
+    bigin = Bigin()
+    bigin.tasks = [
+        {
+            "id": "t1",
+            "Subject": "Call the lab",
+            "Status": "In Progress",
+            "Due_Date": "2027-01-09",
+            "Related_To": {"id": "d1", "name": "Acme"},
+            "$related_module": "Deals",
+        },
+        {
+            "id": "t2",
+            "Subject": "Ring back",
+            "Status": "In Progress",
+            "Related_To": {"id": "b1", "name": "John"},
+            "$related_module": "Contacts",
+        },
+        {
+            "id": "t3",
+            "Subject": "Send the plan",
+            "Status": "Completed",
+            "Related_To": {"id": "d1", "name": "Acme"},
+            "$related_module": "Deals",
+        },
+    ]
+    c = crm.BiginCrm()
+
+    async def read():
+        async with client(bigin) as http:
+            s = await c.open(http, GOOD)
+            return await c.deal_tasks(http, s, None), await c.deleted_tasks(
+                http, s, datetime(2027, 1, 1, tzinfo=UTC)
+            )
+
+    tasks, gone = asyncio.run(read())
+    assert tasks == [
+        DealTask("t1", "d1", "Call the lab", "2027-01-09", False),
+        DealTask("t3", "d1", "Send the plan", None, True),
+    ]
+    assert gone == ["t9"]
+
+
+def test_bigin_offers_the_deal_details_a_host_asks_for():
+    assert isinstance(crm.BiginCrm(), DealDetails)

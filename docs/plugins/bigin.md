@@ -4,7 +4,8 @@ Bigin by Zoho for ShipVoice. Once a client connects it:
 
 - every call is kept on the caller's contact in Bigin, as a Call record and a Note;
 - the agent knows a caller's name, email and company before it speaks;
-- team pipelines and deals stay in step both ways with ShipVoice's boards.
+- team pipelines and deals stay in step both ways with ShipVoice's boards;
+- each deal brings your own fields (up to 38), its tags and its tasks, read only.
 
 A new account is only read. Turn on **Write to Bigin** in its settings when you are ready: until then calls, names, emails and cards stay in ShipVoice, and nothing in Bigin changes.
 
