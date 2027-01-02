@@ -8,10 +8,10 @@ httpx.AsyncClient). The SDK names it for type checking only.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     import httpx
@@ -103,6 +103,40 @@ class Deal:
     # Who last changed the deal in the CRM, as it names them.
     modified_by: str | None = None
     created_at: datetime | None = None
+    # The CRM's own fields on it, by 'DealField.key': text, a number, an ISO
+    # date, or a tuple of words for 'choices'. A field with nothing in it is
+    # left out.
+    values: Mapping[str, str | float | tuple[str, ...]] = field(default_factory=dict)
+    tags: tuple[str, ...] = ()
+    # The sign its amounts are written with, such as '$'.
+    currency: str | None = None
+
+
+# What a deal field holds: 'long' is text of several lines, 'choice' one of a
+# list, 'choices' several of it, 'person' someone on the client's team.
+DealFieldKind = Literal[
+    "text", "long", "money", "number", "date", "choice", "choices", "person"
+]
+
+
+@dataclass(frozen=True)
+class DealField:
+    """One of the CRM's own fields on a deal, named as the client sees it."""
+
+    key: str
+    name: str
+    kind: DealFieldKind
+
+
+@dataclass(frozen=True)
+class DealTask:
+    """A task on a deal in the CRM."""
+
+    external_id: str
+    deal: str
+    title: str
+    due: str | None = None
+    done: bool = False
 
 
 @dataclass(frozen=True)
@@ -176,6 +210,38 @@ class CrmPipelines(Protocol):
         sub_pipeline: str,
         stage: str,
     ) -> str: ...
+
+
+@runtime_checkable
+class DealDetails(Protocol):
+    """A CRM whose deals carry fields of the client's own, tags and tasks."""
+
+    async def deal_fields(
+        self, client: httpx.AsyncClient, s: Session
+    ) -> list[DealField]:
+        """Every field a deal has past the ones 'Deal' names, in the CRM's order."""
+        ...
+
+    async def detailed_deals(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        since: datetime | None,
+        fields: Sequence[DealField],
+    ) -> list[Deal]:
+        """'CrmPipelines.deals', with each deal's values of these fields, its
+        tags and its currency."""
+        ...
+
+    async def deal_tasks(
+        self, client: httpx.AsyncClient, s: Session, since: datetime | None
+    ) -> list[DealTask]:
+        """Every task on a deal, or those changed since a moment."""
+        ...
+
+    async def deleted_tasks(
+        self, client: httpx.AsyncClient, s: Session, since: datetime | None
+    ) -> list[str]: ...
 
 
 @runtime_checkable

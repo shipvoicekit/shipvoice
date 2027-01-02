@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import time
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
@@ -24,6 +24,9 @@ from shipvoice.sdk.plugins import (
     CallLog,
     CrmRefused,
     Deal,
+    DealField,
+    DealFieldKind,
+    DealTask,
     Person,
     Pipeline,
     Session,
@@ -215,11 +218,56 @@ DEAL_FIELDS = (
     "Deal_Name,Stage,Sub_Pipeline,Layout,Amount,Contact_Name,Closing_Date,Modified_Time,"
     "Modified_By,Created_Time"
 )
+# Bigin answers at most 50 fields a read, and the ones above, a deal's tags and
+# its currency sign take 12.
+DETAIL_FIELDS = 38
+# Fields 'Deal' already names, and what Bigin keeps for itself.
+NAMED = {
+    *DEAL_FIELDS.split(","),
+    "Tag",
+    "Pipeline",
+    "Created_By",
+    "Last_Activity_Time",
+    "Record_Creation_Source_ID__s",
+}
+# Bigin's kinds of field, as the console shows them. Any other kind (a small
+# table, a file) has no one value to show, and is left out.
+KINDS: dict[str, DealFieldKind] = {
+    "text": "text",
+    "email": "text",
+    "phone": "text",
+    "website": "text",
+    "autonumber": "text",
+    "lookup": "text",
+    "textarea": "long",
+    "currency": "money",
+    "double": "number",
+    "integer": "number",
+    "bigint": "number",
+    "decimal": "number",
+    "percent": "number",
+    "date": "date",
+    "datetime": "date",
+    "picklist": "choice",
+    "boolean": "choice",
+    "multiselectpicklist": "choices",
+    "multiselectlookup": "choices",
+    "ownerlookup": "person",
+}
+TASK_FIELDS = "Subject,Status,Due_Date,Related_To,Modified_Time"
 # 200 deals a page: 40,000 deals at most a read.
 DEAL_PAGES = 200
 # Bigin's default pipeline makes a deal's Closing_Date mandatory. A deal an
 # agent opens is due this many days on; the team moves it as the matter goes.
 CLOSING_DAYS = 30
+
+
+def _since(moment: datetime | None) -> dict[str, str]:
+    """The header that asks only for what changed since a moment."""
+    if moment is None:
+        return {}
+    at = moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    return {"If-Modified-Since": at}
 
 
 def _closing_date() -> str:
@@ -268,7 +316,34 @@ def _lookup(value: Any) -> tuple[str | None, str | None]:
     return None, None
 
 
-def _deal(row: Mapping[str, Any]) -> Deal:
+def _word(value: Any) -> str:
+    """One thing in words: a linked record by its name, a tick as Yes or No."""
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, Mapping):
+        return str(value.get("name") or "")
+    return "" if value is None else str(value)
+
+
+def _value(kind: DealFieldKind, raw: Any) -> str | float | tuple[str, ...] | None:
+    """What a deal holds in one field, or None when it holds nothing."""
+    if kind == "choices":
+        return tuple(w for w in map(_word, raw or []) if w) or None
+    if kind in ("money", "number"):
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            return None
+    return _word(raw).strip() or None
+
+
+def _names(tags: Any) -> tuple[str, ...]:
+    return tuple(
+        str(t["name"]) for t in tags or [] if isinstance(t, Mapping) and t.get("name")
+    )
+
+
+def _deal(row: Mapping[str, Any], fields: Sequence[DealField] = ()) -> Deal:
     pipeline, _ = _lookup(row.get("Layout") or row.get("Pipeline"))
     contact, contact_name = _lookup(row.get("Contact_Name"))
     amount = row.get("Amount")
@@ -287,6 +362,13 @@ def _deal(row: Mapping[str, Any]) -> Deal:
         modified_at=datetime.fromisoformat(modified) if modified else None,
         modified_by=_lookup(row.get("Modified_By"))[1],
         created_at=datetime.fromisoformat(created) if created else None,
+        values={
+            f.key: held
+            for f in fields
+            if (held := _value(f.kind, row.get(f.key))) is not None
+        },
+        tags=_names(row.get("Tag")),
+        currency=str(row.get("$currency_symbol") or "") or None,
     )
 
 
@@ -468,42 +550,99 @@ class BiginCrm:
         self, client: httpx.AsyncClient, s: Session, since: datetime | None
     ) -> list[Deal]:
         """Every deal, or those changed since a moment, page by page."""
-        headers = self._h(s)
-        if since is not None:
-            headers["If-Modified-Since"] = since.astimezone(UTC).strftime(
-                "%Y-%m-%dT%H:%M:%S+00:00"
+        return await self.detailed_deals(client, s, since, ())
+
+    async def detailed_deals(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        since: datetime | None,
+        fields: Sequence[DealField],
+    ) -> list[Deal]:
+        """The deals with their values of these fields, the first 38 of them."""
+        fields = fields[:DETAIL_FIELDS]
+        asked = ",".join(
+            [DEAL_FIELDS, "Tag", "$currency_symbol", *(f.key for f in fields)]
+        )
+        return [
+            deal
+            async for row in self._rows(
+                client, s, "Pipelines", asked, since, "read deals"
             )
-        out: list[Deal] = []
-        params: dict[str, str] = {"fields": DEAL_FIELDS, "per_page": "200"}
+            if self._kept(s, (deal := _deal(row, fields)).pipeline)
+        ]
+
+    async def deal_fields(
+        self, client: httpx.AsyncClient, s: Session
+    ) -> list[DealField]:
+        """The fields a deal has in Bigin, the client's own included."""
+        answer = await client.get(
+            self._url(s, "settings/fields"),
+            params={"module": "Pipelines"},
+            headers=self._h(s),
+            timeout=TIMEOUT_S,
+        )
+        found = _checked(self.name, answer, "read deal fields").get("fields") or []
+        return [
+            DealField(key, str(f.get("field_label") or key), KINDS[kind])
+            for f in found
+            if (key := str(f.get("api_name") or ""))
+            and key not in NAMED
+            and (kind := str(f.get("data_type"))) in KINDS
+        ][:DETAIL_FIELDS]
+
+    async def deal_tasks(
+        self, client: httpx.AsyncClient, s: Session, since: datetime | None
+    ) -> list[DealTask]:
+        """Every task on a deal, or those changed since a moment."""
+        return [
+            DealTask(
+                external_id=str(row["id"]),
+                deal=deal,
+                title=str(row.get("Subject") or "Task"),
+                due=str(row["Due_Date"]) if row.get("Due_Date") else None,
+                done=row.get("Status") == "Completed",
+            )
+            async for row in self._rows(
+                client, s, "Tasks", TASK_FIELDS, since, "read tasks"
+            )
+            if row.get("$related_module") == "Deals"
+            and (deal := _lookup(row.get("Related_To"))[0])
+        ]
+
+    async def _rows(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        module: str,
+        fields: str,
+        since: datetime | None,
+        what: str,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """A module's records, every one or those changed since a moment."""
+        headers = self._h(s) | _since(since)
+        asked = {"fields": fields, "per_page": "200"}
+        params = asked
         for _ in range(DEAL_PAGES):
             answer = await client.get(
-                self._url(s, "Pipelines"),
-                params=params,
-                headers=headers,
-                timeout=TIMEOUT_S,
+                self._url(s, module), params=params, headers=headers, timeout=TIMEOUT_S
             )
-            if answer.status_code == 304:
-                break
-            body = _checked(self.name, answer, "read deals")
-            out += [
-                deal
-                for deal in (
-                    _deal(row) for row in body.get("data") or [] if row.get("id")
-                )
-                if self._kept(s, deal.pipeline)
-            ]
+            if answer.status_code in (204, 304):
+                return
+            body = _checked(self.name, answer, what)
+            for row in body.get("data") or []:
+                if row.get("id"):
+                    yield dict(row)
             info = body.get("info") or {}
             if not info.get("more_records"):
-                break
+                return
             # Past 2,000 records Bigin pages by token, not by number.
             token = info.get("next_page_token")
-            page = int(info.get("page") or 1) + 1
-            params = {"fields": DEAL_FIELDS, "per_page": "200"}
-            if token:
-                params["page_token"] = str(token)
-            else:
-                params["page"] = str(page)
-        return out
+            params = asked | (
+                {"page_token": str(token)}
+                if token
+                else {"page": str(int(info.get("page") or 1) + 1)}
+            )
 
     async def move_deal(
         self,
@@ -693,34 +832,8 @@ class BiginCrm:
         self, client: httpx.AsyncClient, s: Session, since: datetime | None
     ) -> list[dict[str, Any]]:
         """Contacts changed since a moment, or every one, page by page."""
-        headers = self._h(s)
-        if since is not None:
-            headers["If-Modified-Since"] = since.astimezone(UTC).strftime(
-                "%Y-%m-%dT%H:%M:%S+00:00"
-            )
-        out: list[dict[str, Any]] = []
-        params: dict[str, str] = {"fields": CONTACT_FIELDS, "per_page": "200"}
-        for _ in range(DEAL_PAGES):
-            answer = await client.get(
-                self._url(s, "Contacts"),
-                params=params,
-                headers=headers,
-                timeout=TIMEOUT_S,
-            )
-            if answer.status_code in (204, 304):
-                break
-            body = _checked(self.name, answer, "read contacts")
-            out += [dict(r) for r in body.get("data") or [] if r.get("id")]
-            info = body.get("info") or {}
-            if not info.get("more_records"):
-                break
-            token = info.get("next_page_token")
-            params = {"fields": CONTACT_FIELDS, "per_page": "200"}
-            if token:
-                params["page_token"] = str(token)
-            else:
-                params["page"] = str(int(info.get("page") or 1) + 1)
-        return out
+        rows = self._rows(client, s, "Contacts", CONTACT_FIELDS, since, "read contacts")
+        return [row async for row in rows]
 
     async def contacts_by_ids(
         self, client: httpx.AsyncClient, s: Session, ids: list[str]
@@ -787,13 +900,7 @@ class BiginCrm:
             name=name or None,
             email=str(row.get("Email") or "").strip().lower() or None,
             phone=phone or None,
-            tags=tuple(
-                sorted(
-                    str(t.get("name"))
-                    for t in row.get("Tag") or []
-                    if isinstance(t, Mapping) and t.get("name")
-                )
-            ),
+            tags=tuple(sorted(_names(row.get("Tag")))),
             at=at,
         )
 
@@ -828,15 +935,25 @@ class BiginCrm:
     ) -> list[str]:
         """Deals deleted since a moment, by id. Empty when Bigin does not
         say: the next full read finds them gone instead."""
-        headers = self._h(s)
-        if since is not None:
-            headers["If-Modified-Since"] = since.astimezone(UTC).strftime(
-                "%Y-%m-%dT%H:%M:%S+00:00"
-            )
+        return await self._deleted(client, s, "Pipelines", since)
+
+    async def deleted_tasks(
+        self, client: httpx.AsyncClient, s: Session, since: datetime | None
+    ) -> list[str]:
+        """Tasks deleted since a moment, by id. Empty when Bigin does not say."""
+        return await self._deleted(client, s, "Tasks", since)
+
+    async def _deleted(
+        self,
+        client: httpx.AsyncClient,
+        s: Session,
+        module: str,
+        since: datetime | None,
+    ) -> list[str]:
         answer = await client.get(
-            self._url(s, "Pipelines/deleted"),
+            self._url(s, f"{module}/deleted"),
             params={"type": "all", "per_page": "200"},
-            headers=headers,
+            headers=self._h(s) | _since(since),
             timeout=TIMEOUT_S,
         )
         if answer.status_code in (204, 304) or answer.status_code >= 400:
