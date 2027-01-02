@@ -11,6 +11,8 @@
 //   POST /workers/:id/alive   a busy worker keeps its Durable Object (and container) awake
 //   POST /fleet/down          stop the backend, then ask every worker to finish and exit
 //   POST /fleet/up            start the backend again after a down
+//   GET /fleet                whether the fleet is down, and which of the workers it had
+//                             then still run: an old fleet finishing its calls after a switch
 //
 // A cron trigger wakes the backend every minute, so the fleet comes back on its own after
 // a host restart. Nothing else here decides anything: the backend does.
@@ -121,11 +123,21 @@ export class Backend extends DurableObject<Env> {
       }
       container.signal(15); // SIGTERM: the backend stops starting workers
     }
+    await this.ctx.storage.put("finishing", ids);
     return ids;
   }
 
   async up(): Promise<void> {
     await this.ctx.storage.delete("down");
+    await this.ctx.storage.delete("finishing");
+  }
+
+  // Answered by the Durable Object, so it works while the backend's container is stopped.
+  async status(): Promise<{ down: boolean; finishing: string[] }> {
+    return {
+      down: Boolean(await this.ctx.storage.get("down")),
+      finishing: ((await this.ctx.storage.get("finishing")) as string[] | undefined) ?? [],
+    };
   }
 }
 
@@ -199,6 +211,16 @@ export default {
     if (url.pathname.startsWith("/autoscale/")) return backend.fetch(request);
 
     const [, kind, id, action] = url.pathname.split("/");
+    if (request.method === "GET" && kind === "fleet" && !id) {
+      const { down, finishing } = await backend.status();
+      const running = await Promise.all(
+        finishing.map((w) => env.AGENT_WORKER.getByName(w).alive()),
+      );
+      return Response.json({
+        down,
+        workers: finishing.map((w, i) => ({ id: w, running: running[i] })),
+      });
+    }
     if (request.method !== "POST") return new Response("not found", { status: 404 });
     if (kind === "workers" && id && /^[\w-]{1,64}$/.test(id)) {
       const worker = env.AGENT_WORKER.getByName(id);
