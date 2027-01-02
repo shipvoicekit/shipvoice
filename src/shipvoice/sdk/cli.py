@@ -14,7 +14,64 @@ from shipvoice.sdk.pro import fit_problems, load
 from shipvoice.sdk.version import CONTRACT_VERSION, __version__
 
 
+def _switch(argv: list[str]) -> int:
+    """'autoscale cloudflare switch': the other Worker goes live, the old fleet finishes."""
+    parser = argparse.ArgumentParser(
+        prog="shipvoice-sdk autoscale cloudflare switch",
+        description="Release a new version on Cloudflare without cutting a live call: deploy"
+        " the Worker that is not live, wait for its spare workers, then stop the old fleet.",
+    )
+    parser.add_argument(
+        "--secrets-file",
+        type=Path,
+        required=True,
+        help="the file you deploy with, such as ../.env.local",
+    )
+    parser.add_argument(
+        "--dir",
+        type=Path,
+        default=None,
+        help="the cloudflare folder (default: here, or ./cloudflare)",
+    )
+    parser.add_argument(
+        "--live", help="the Worker that is live now, when .switch.json can't tell"
+    )
+    parser.add_argument(
+        "--ready-timeout",
+        type=float,
+        default=300.0,
+        help="seconds to wait for the new spare workers (default: 300)",
+    )
+    parser.add_argument(
+        "--delete-old-after",
+        action="store_true",
+        help="wait until the old fleet's calls are over, then delete its Worker and containers",
+    )
+    args = parser.parse_args(argv)
+    from shipvoice.sdk.autoscale_switch import Switch, SwitchError
+
+    folder = args.dir
+    if folder is None:
+        here = Path.cwd()
+        folder = here if (here / "wrangler.jsonc").is_file() else here / "cloudflare"
+    try:
+        Switch(
+            folder=folder,
+            secrets=args.secrets_file.resolve(),
+            live=args.live,
+            ready_timeout_s=args.ready_timeout,
+            delete_old=args.delete_old_after,
+        )()
+    except SwitchError as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    given = sys.argv[1:] if argv is None else argv
+    if given[:3] == ["autoscale", "cloudflare", "switch"]:
+        return _switch(given[3:])
     parser = argparse.ArgumentParser(
         prog="shipvoice-sdk", description="Tools for ShipVoice plugins and agents."
     )
@@ -63,7 +120,11 @@ def main(argv: list[str] | None = None) -> int:
     cloudflare = autoscale.add_subparsers(dest="host", required=True).add_parser(
         "cloudflare", help="write what Cloudflare needs, beside your agent"
     )
-    cloudflare.add_argument("agent", help="your agent's file, such as agent.py")
+    cloudflare.add_argument(
+        "agent",
+        help="your agent's file, such as agent.py; or 'switch' to release a new version"
+        " (see 'autoscale cloudflare switch --help')",
+    )
     cloudflare.add_argument(
         "--name", required=True, help="the agent_name in your agent, such as front-desk"
     )

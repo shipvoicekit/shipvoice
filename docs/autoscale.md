@@ -227,8 +227,29 @@ curl -H "Authorization: Bearer $SHIPVOICE_AUTOSCALE_TOKEN" https://front-desk-au
 
 `POST /fleet/down` stops it all: live calls finish first. `POST /fleet/up` starts it again.
 Each call runs in its own process, so a worker needs about 0.5 GiB and 0.4 GiB per seat; the
-command sets the memory from `--seats`. When you deploy again, each running worker gets up to
-15 minutes to finish its calls.
+command sets the memory from `--seats`.
+
+### A new version
+
+Don't run `wrangler deploy` again once calls come in. A few minutes after a deploy, Cloudflare
+replaces every running container with about 20 seconds' notice, so a call still on it is cut.
+Switch instead, in the `cloudflare` folder:
+
+```bash
+shipvoice-sdk autoscale cloudflare switch --secrets-file ../.env.local
+```
+
+Your agent lives on two Workers in turn, `front-desk-autoscale` and `front-desk-autoscale-b`,
+with the same `agent_name`. A switch deploys the one that is not live, waits until its empty
+workers are registered with LiveKit, then stops the old fleet as `POST /fleet/down` does:
+LiveKit sends every new call to the new version, and each old call runs to its end. If the new
+workers don't come up within 5 minutes, it stops them and leaves the live fleet as it was.
+`.switch.json` in the folder keeps which Worker is live; the next switch goes back to the first.
+
+`GET /fleet` on the old Worker lists the workers still finishing calls. Once none runs, delete
+it: `npx wrangler delete --name front-desk-autoscale`, then its two container apps
+(`npx wrangler containers list`). `--delete-old-after` waits for that and does both. A switch
+never deploys over a Worker that is up or still finishing calls.
 
 A provider is one method, `async spawn(worker_id)`; Railway or Fly can be another.
 
